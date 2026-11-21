@@ -8,6 +8,7 @@
  */
 import { eq } from "drizzle-orm";
 import { db, paymentGatewaysTable, systemSettingsTable } from "@workspace/db";
+import type { BanffPayCredentials } from "./banffpay";
 
 export interface PawaPayCredentials {
   token: string;
@@ -18,6 +19,8 @@ export interface ClapayCredentials {
   token: string;
   baseUrl?: string;
 }
+
+export type BanffPayGatewayCredentials = BanffPayCredentials;
 
 export async function resolvePawaPayCredentials(): Promise<PawaPayCredentials | null> {
   const token = process.env.PAWAPAY_API_TOKEN?.trim() || null;
@@ -68,4 +71,29 @@ export async function resolveClapayGatewayCredentials(
     return null;
   }
   return resolveClapayCredentials(gateway.apiUrl);
+}
+
+export async function resolveBanffPayCredentials(): Promise<BanffPayGatewayCredentials | null> {
+  const baseUrl = process.env.BANFFPAY_BASE_URL?.trim() || "";
+  const clientId = process.env.BANFFPAY_CLIENT_ID?.trim() || "";
+  const walletId = process.env.BANFFPAY_WALLET_ID?.trim() || "";
+  const banffId = process.env.BANFFPAY_BANFF_ID?.trim() || "";
+  const banffSecret = process.env.BANFFPAY_BANFF_SECRET?.trim() || "";
+  if (!baseUrl || !clientId || !walletId || !banffId || !banffSecret) return null;
+  return { baseUrl, clientId, walletId, banffId, banffSecret };
+}
+
+export async function resolveBanffPayGatewayCredentials(
+  gatewayId: string,
+): Promise<BanffPayGatewayCredentials | null> {
+  const [gateway] = await db.select({
+    id: paymentGatewaysTable.id,
+    slug: paymentGatewaysTable.slug,
+  }).from(paymentGatewaysTable)
+    .where(eq(paymentGatewaysTable.id, gatewayId))
+    .limit(1);
+  // Existing pending deposits still need authoritative reconciliation after an
+  // administrator disables the gateway for new charges.
+  if (!gateway || !gateway.slug.toLowerCase().includes("banffpay")) return null;
+  return resolveBanffPayCredentials();
 }

@@ -20,7 +20,7 @@ interface GatewayStats {
   days: DayEntry[];
 }
 interface GatewayStatsResponse {
-  gateways: { clapay: GatewayStats; pawapay: GatewayStats };
+  gateways: { clapay: GatewayStats; pawapay: GatewayStats; banffpay: GatewayStats };
   generatedAt: string;
 }
 
@@ -209,10 +209,11 @@ function PaymentStatsContent() {
 
   const clapay  = data?.gateways.clapay;
   const pawapay = data?.gateways.pawapay;
+  const banffpay = data?.gateways.banffpay;
 
-  const totalToday = (clapay ? totalAttempts(clapay.today) : 0) + (pawapay ? totalAttempts(pawapay.today) : 0);
-  const totalSuccess = (clapay?.today.success ?? 0) + (pawapay?.today.success ?? 0);
-  const totalPending = (clapay?.pending ?? 0) + (pawapay?.pending ?? 0);
+  const totalToday = (clapay ? totalAttempts(clapay.today) : 0) + (pawapay ? totalAttempts(pawapay.today) : 0) + (banffpay ? totalAttempts(banffpay.today) : 0);
+  const totalSuccess = (clapay?.today.success ?? 0) + (pawapay?.today.success ?? 0) + (banffpay?.today.success ?? 0);
+  const totalPending = (clapay?.pending ?? 0) + (pawapay?.pending ?? 0) + (banffpay?.pending ?? 0);
 
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-6">
@@ -224,7 +225,7 @@ function PaymentStatsContent() {
             Tableau de bord Paiements
           </h1>
           <p className="text-xs text-zinc-500 mt-1">
-            Clapay & PawaPay · Données en temps réel
+            Clapay, PawaPay & BanffPay · Données en temps réel
             {lastRefresh && ` · Mis à jour ${lastRefresh.toLocaleTimeString("fr-FR")}`}
           </p>
         </div>
@@ -287,6 +288,14 @@ function PaymentStatsContent() {
             color="text-blue-400"
             bgColor="bg-blue-950/20"
             borderColor="border-blue-700/30"
+          />
+          <GatewayCard
+            name="BanffPay"
+            slug="banffpay"
+            stats={data.gateways.banffpay}
+            color="text-emerald-400"
+            bgColor="bg-emerald-950/20"
+            borderColor="border-emerald-700/30"
           />
         </div>
       )}

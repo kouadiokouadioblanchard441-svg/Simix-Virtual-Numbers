@@ -10,7 +10,9 @@ import { eq } from "drizzle-orm";
 import { resolvePaymentRoute, type ResolvedRoute } from "../routes/admin-payment-routing";
 import { PawaPayClient, getProviderForCountry } from "./pawapay";
 import { ClapayClient } from "./clapay";
-import { resolvePawaPayCredentials, resolveClapayCredentials } from "./gateway-credentials";
+import { BanffPayClient } from "./banffpay";
+import { resolveBanffPayCollectionConfig } from "./banffpay-collection";
+import { resolveBanffPayCredentials, resolvePawaPayCredentials, resolveClapayCredentials } from "./gateway-credentials";
 import { logger } from "./logger";
 
 /* ── Operator slug normalizer ────────────────────────────────────────────
@@ -81,7 +83,16 @@ export interface RouterResultClapay {
   routeId: string;
   priority: "primary" | "secondary" | "tertiary";
 }
-export type RouterResult = RouterResultPawaPay | RouterResultClapay;
+export interface RouterResultBanffPay {
+  type: "banffpay";
+  client: BanffPayClient;
+  gatewayId: string;
+  gatewaySlug: string;
+  gatewayName: string;
+  routeId: string;
+  priority: "primary" | "secondary" | "tertiary";
+}
+export type RouterResult = RouterResultPawaPay | RouterResultClapay | RouterResultBanffPay;
 
 export class GatewayRouteUnavailableError extends Error {
   constructor(message: string) {
@@ -102,6 +113,12 @@ async function buildClapayClient(route: ResolvedRoute): Promise<ClapayClient | n
   const creds = await resolveClapayCredentials(route.apiUrl);
   if (!creds) return null;
   return new ClapayClient(creds.token, creds.baseUrl);
+}
+
+async function buildBanffPayClient(): Promise<BanffPayClient | null> {
+  const creds = await resolveBanffPayCredentials();
+  if (!creds) return null;
+  return new BanffPayClient(creds);
 }
 
 /* ════════════════════════════════════════════════════════════════════
@@ -151,6 +168,22 @@ export async function resolveGateway(
       throw new GatewayRouteUnavailableError("Configurez CLAPAY_API_TOKEN dans les variables d’environnement Plesk.");
     }
     return { type: "clapay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
+  }
+
+  if (slug.includes("banffpay")) {
+    try {
+      resolveBanffPayCollectionConfig(country, operatorSlug);
+    } catch (error) {
+      throw new GatewayRouteUnavailableError((error as Error).message);
+    }
+    const client = await buildBanffPayClient();
+    if (!client) {
+      logger.warn({ routeId: route.routeId }, "[PaymentRouter] BanffPay route found but environment credentials are unavailable");
+      throw new GatewayRouteUnavailableError(
+        "BanffPay doit être configuré dans les variables d’environnement Plesk.",
+      );
+    }
+    return { type: "banffpay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
   }
 
   logger.warn({ gatewaySlug: route.gatewaySlug }, "[PaymentRouter] Unknown gateway slug — cannot build client");

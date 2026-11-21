@@ -12,7 +12,7 @@ export interface DepositDiagnosticRow {
   countryCode: string;
   methodSlug: string;
   methodName: string;
-  gateway: "clapay" | "pawapay" | null;
+  gateway: "clapay" | "pawapay" | "banffpay" | null;
   routingSource: "dynamic" | "legacy" | null;
   status: DepositDiagnosticStatus;
   operatorCode: string | null;
@@ -124,7 +124,7 @@ export class DepositCatalogueCache {
 
 export interface EnabledDepositMethod { countryCode: string; methodSlug: string; methodName: string | null }
 export interface DiagnosticGateway {
-  gateway: "clapay" | "pawapay" | null;
+  gateway: "clapay" | "pawapay" | "banffpay" | null;
   routingSource: "dynamic" | "legacy";
   clapayCtx: { client: ClapayClient } | null;
 }

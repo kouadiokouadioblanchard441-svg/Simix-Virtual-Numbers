@@ -85,6 +85,9 @@ export async function resolvePaymentRoute(
       .limit(1);
 
     if (gw) {
+      if (transactionType === "withdrawal" && gw.slug.toLowerCase().includes("banffpay")) {
+        continue;
+      }
       return {
         gatewayId: gw.id,
         gatewaySlug: gw.slug,
@@ -169,7 +172,7 @@ router.get("/admin/payment-routing/gateways", requireAdmin, async (_req: Request
   const rows = await db.select().from(paymentGatewaysTable).orderBy(asc(paymentGatewaysTable.name));
   /* Mask API keys in list view */
   const masked = rows.map(g => {
-    const environmentCredentials = /pawapay|clapay/i.test(g.slug);
+    const environmentCredentials = /pawapay|clapay|banffpay/i.test(g.slug);
     return {
       ...g,
       apiKey: environmentCredentials
@@ -196,21 +199,27 @@ router.post("/admin/payment-routing/gateways", requireAdmin, async (req: Request
     res.status(400).json({ error: "Nom et slug requis" });
     return;
   }
-  const environmentCredentials = /pawapay|clapay/i.test(slug);
+  const normalizedSlug = slug.trim().toLowerCase();
+  const isBanffPay = normalizedSlug.includes("banffpay");
+  const environmentCredentials = /pawapay|clapay|banffpay/i.test(normalizedSlug);
   if (environmentCredentials && [apiKey, apiSecret, webhookSecret].some(value => value?.trim())) {
-    const envName = slug.toLowerCase().includes("pawapay") ? "PAWAPAY_API_TOKEN" : "CLAPAY_API_TOKEN";
+    const envName = normalizedSlug.includes("pawapay")
+      ? "PAWAPAY_API_TOKEN"
+      : normalizedSlug.includes("banffpay")
+        ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET"
+        : "CLAPAY_API_TOKEN";
     res.status(400).json({ error: `Les identifiants doivent être configurés dans ${envName} sur Plesk.` });
     return;
   }
   const [gw] = await db.insert(paymentGatewaysTable).values({
     name: name.trim(),
-    slug: slug.trim().toLowerCase(),
+    slug: normalizedSlug,
     logoUrl: logoUrl || null,
-    apiUrl: apiUrl || null,
+    apiUrl: isBanffPay ? null : (apiUrl || null),
     apiKey: environmentCredentials ? null : apiKey || null,
     apiSecret: environmentCredentials ? null : apiSecret || null,
     webhookSecret: environmentCredentials ? null : webhookSecret || null,
-    type: type || "both",
+    type: slug.toLowerCase().includes("banffpay") ? "deposit" : (type || "both"),
     supportedCountries: supportedCountries ?? [],
     supportedOperators: supportedOperators ?? [],
     active: active ?? true,
@@ -236,12 +245,19 @@ router.put("/admin/payment-routing/gateways/:id", requireAdmin, async (req: Requ
     .limit(1);
   if (!currentGateway) { res.status(404).json({ error: "Passerelle introuvable" }); return; }
   const resultingSlug = (body.slug?.trim() ? body.slug : currentGateway.slug).trim().toLowerCase();
+  const isBanffPay = resultingSlug.includes("banffpay");
   const environmentCredentials =
-    /pawapay|clapay/i.test(currentGateway.slug) || /pawapay|clapay/i.test(resultingSlug);
+    /pawapay|clapay|banffpay/i.test(currentGateway.slug) || /pawapay|clapay|banffpay/i.test(resultingSlug);
+  if (resultingSlug.includes("banffpay") && body.type && body.type !== "deposit") {
+    res.status(400).json({ error: "BanffPay est configuré uniquement pour les recharges." });
+    return;
+  }
   if (environmentCredentials && [body.apiKey, body.apiSecret, body.webhookSecret].some(value => value?.trim())) {
     const envName = /pawapay/i.test(currentGateway.slug) || resultingSlug.includes("pawapay")
       ? "PAWAPAY_API_TOKEN"
-      : "CLAPAY_API_TOKEN";
+      : /banffpay/i.test(currentGateway.slug) || resultingSlug.includes("banffpay")
+        ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET"
+        : "CLAPAY_API_TOKEN";
     res.status(400).json({ error: `Les identifiants doivent être configurés dans ${envName} sur Plesk.` });
     return;
   }
@@ -250,11 +266,11 @@ router.put("/admin/payment-routing/gateways/:id", requireAdmin, async (req: Requ
       ...(body.name && { name: body.name.trim() }),
       ...(body.slug && { slug: body.slug.trim().toLowerCase() }),
       ...(body.logoUrl !== undefined && { logoUrl: body.logoUrl }),
-      ...(body.apiUrl !== undefined && { apiUrl: body.apiUrl }),
+      ...(body.apiUrl !== undefined && { apiUrl: isBanffPay ? null : body.apiUrl }),
       ...(!environmentCredentials && body.apiKey !== undefined && body.apiKey !== "••••••••••••" && { apiKey: body.apiKey }),
       ...(!environmentCredentials && body.apiSecret !== undefined && body.apiSecret !== "••••••••••••" && { apiSecret: body.apiSecret }),
       ...(!environmentCredentials && body.webhookSecret !== undefined && body.webhookSecret !== "••••••••••••" && { webhookSecret: body.webhookSecret }),
-      ...(body.type && { type: body.type }),
+      ...(body.type && { type: resultingSlug.includes("banffpay") ? "deposit" : body.type }),
       ...(body.supportedCountries !== undefined && { supportedCountries: body.supportedCountries }),
       ...(body.supportedOperators !== undefined && { supportedOperators: body.supportedOperators }),
       ...(body.active !== undefined && { active: body.active }),
@@ -358,6 +374,45 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
         responseTimeMs, errorMessage: (err as Error).message, adminId: adminId(req),
       });
       res.json({ status: "error", responseTimeMs, message: `Erreur Clapay: ${(err as Error).message}` });
+    }
+    return;
+  }
+
+  if (slug.includes("banffpay")) {
+    const { resolveBanffPayCredentials } = await import("../lib/gateway-credentials");
+    const creds = await resolveBanffPayCredentials();
+    if (!creds) {
+      res.json({
+        status: "no_token",
+        message: "Configurez BANFFPAY_BASE_URL, BANFFPAY_CLIENT_ID, BANFFPAY_WALLET_ID, BANFFPAY_BANFF_ID et BANFFPAY_BANFF_SECRET dans les variables d’environnement Plesk.",
+      });
+      return;
+    }
+    try {
+      const { BanffPayClient } = await import("../lib/banffpay");
+      const client = new BanffPayClient(creds);
+      await client.checkCredentials();
+      const responseTimeMs = Date.now() - start;
+      await db.insert(paymentRouteLogsTable).values({
+        gatewayId: gw.id, eventType: "test", status: "success",
+        responseTimeMs, adminId: adminId(req),
+      });
+      res.json({
+        status: "connected",
+        responseTimeMs,
+        message: `BanffPay connecté (${responseTimeMs}ms) — authentification vérifiée`,
+      });
+    } catch (err) {
+      const responseTimeMs = Date.now() - start;
+      await db.insert(paymentRouteLogsTable).values({
+        gatewayId: gw.id, eventType: "test", status: "error",
+        responseTimeMs, errorMessage: (err as Error).message, adminId: adminId(req),
+      });
+      res.json({
+        status: "error",
+        responseTimeMs,
+        message: `Erreur BanffPay: ${(err as Error).message}`,
+      });
     }
     return;
   }
@@ -948,7 +1003,7 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
     FROM payment_route_logs
     WHERE event_type = 'payment'
       AND created_at >= ${sevenDaysAgo}
-      AND metadata->>'gateway' IN ('clapay','pawapay')
+      AND metadata->>'gateway' IN ('clapay','pawapay','banffpay')
     GROUP BY 1, 2, 3
     ORDER BY 3 DESC
   `);
@@ -956,7 +1011,11 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
   /* ── Pending deposits by gateway ─────────────────────────────── */
   const pendingRaw = await db.execute(sql`
     SELECT
-      CASE WHEN external_deposit_id LIKE 'clapay:%' THEN 'clapay' ELSE 'pawapay' END AS gateway,
+      CASE
+        WHEN external_deposit_id LIKE 'clapay:%' THEN 'clapay'
+        WHEN external_deposit_id LIKE 'banffpay:%' THEN 'banffpay'
+        ELSE 'pawapay'
+      END AS gateway,
       COUNT(*)::int AS pending_count
     FROM transactions
     WHERE type = 'recharge' AND status = 'pending'
@@ -978,10 +1037,11 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
   const gateways: Record<string, GatewayData> = {
     clapay:  { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
     pawapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
+    banffpay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
   };
 
   /* Map logs into structure */
-  const dayMap: Record<string, Record<string, DayEntry>> = { clapay: {}, pawapay: {} };
+  const dayMap: Record<string, Record<string, DayEntry>> = { clapay: {}, pawapay: {}, banffpay: {} };
   for (const row of (logsRaw as { rows: Record<string, unknown>[] }).rows ?? (logsRaw as unknown as Record<string, unknown>[])) {
     const gw = String(row.gateway ?? "");
     if (!(gw in gateways)) continue;
@@ -1011,7 +1071,7 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
     const d = new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000);
     return d.toISOString().slice(0, 10);
   });
-  for (const gw of ["clapay", "pawapay"]) {
+  for (const gw of ["clapay", "pawapay", "banffpay"]) {
     gateways[gw].days = dayLabels.map(d => dayMap[gw][d] ?? { day: d, success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 });
   }
 

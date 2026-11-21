@@ -53,8 +53,24 @@ import {
   settleVerifiedClapayDeposit,
   type NormalizedClapayGatewayMeta,
 } from "../lib/clapay-settlement";
+import {
+  BanffPayCollectionConfigError,
+  formatBanffPayMsisdn,
+  isValidBanffPayLocalAmount,
+  resolveBanffPayCollectionConfig,
+} from "../lib/banffpay-collection";
+import {
+  failVerifiedBanffPayDeposit,
+  failRejectedBanffPayDeposit,
+  getBanffPayStatusCode,
+  isBanffPayDeposit,
+  makeBanffPayDepositId,
+  parseBanffPayMeta,
+  serializeBanffPayMeta,
+  settleVerifiedBanffPayDeposit,
+} from "../lib/banffpay-settlement";
 import { logger } from "../lib/logger";
-import { getClapayClient, getEnabledMobileOperator, getPawaPayClient, resolveWalletGateway } from "../lib/wallet-gateway";
+import { getBanffPayClient, getClapayClient, getEnabledMobileOperator, getPawaPayClient, resolveWalletGateway } from "../lib/wallet-gateway";
 import { getMinDepositFcfa, getMaxBalanceFcfa } from "../lib/settings";
 import { broadcastNotification } from "./notifications";
 import { notificationsTable } from "@workspace/db";
@@ -66,6 +82,7 @@ const router: IRouter = Router();
 
 function serializeWalletTransaction(tx: typeof transactionsTable.$inferSelect) {
   const base = toTransaction(tx);
+  if (isBanffPayDeposit(tx.externalDepositId ?? "")) return { ...base, gateway: "banffpay" };
   if (!isClapayDeposit(tx.externalDepositId ?? "")) return base;
   const meta = parseClapayMeta(tx.gatewayMeta);
   return {
@@ -183,8 +200,8 @@ router.get("/wallet/payment-options", requireAuth, async (req, res): Promise<voi
       operatorCode: clapayOperator.codeoperator,
     });
   } catch (error) {
-    logger.warn({ countryCode, methodSlug, error: (error as Error).message }, "[Clapay] Payment options lookup failed");
-    res.status(502).json({ error: "Impossible de charger les options de paiement auprès de Clapay. Réessayez plus tard." });
+    logger.warn({ countryCode, methodSlug, error: (error as Error).message }, "[Wallet] Payment options lookup failed");
+    res.status(502).json({ error: "Impossible de charger les options de paiement. Réessayez plus tard." });
   }
 });
 
@@ -340,6 +357,7 @@ router.post(
         gateway: activeGateway,
         pawaPayCtx,
         clapayCtx,
+        banffPayCtx,
         gatewayConfigId,
         routingSource,
         unavailableReason,
@@ -700,6 +718,188 @@ router.post(
           message: persistedMeta.message ?? message,
         });
         return;
+      }
+
+      /* ── BanffPay collection path ── */
+      if (activeGateway === "banffpay") {
+        const { client } = banffPayCtx!;
+        if (!gatewayConfigId) {
+          res.status(503).json({ error: "La configuration BanffPay sélectionnée est introuvable." });
+          return;
+        }
+        if (!isValidBanffPayLocalAmount(localAmount)) {
+          res.status(422).json({ error: "BanffPay accepte uniquement des montants entiers dans la devise locale." });
+          return;
+        }
+
+        let collection;
+        let msisdn: string;
+        try {
+          collection = resolveBanffPayCollectionConfig(countryCode, mobileOperator.slug);
+          if (collection.currencyCode !== currencyCode.toUpperCase()) {
+            throw new BanffPayCollectionConfigError(
+              `BanffPay attend ${collection.currencyCode} pour ${countryCode}, mais le dépôt utilise ${currencyCode.toUpperCase()}.`,
+            );
+          }
+          msisdn = formatBanffPayMsisdn(phoneNumber, dialCode ?? "");
+        } catch (error) {
+          const message = error instanceof BanffPayCollectionConfigError
+            ? error.message
+            : "La configuration BanffPay de ce pays/opérateur est invalide.";
+          res.status(422).json({ error: message });
+          return;
+        }
+
+        const merchantTransactionId = generateDepositId();
+        const externalDepositId = makeBanffPayDepositId(merchantTransactionId);
+        const metadata = {
+          gatewayConfigId,
+          merchantTransactionId,
+          countryCode: collection.countryCode,
+          currencyCode: collection.currencyCode,
+          amountLocal: localAmount,
+          paymentCode: collection.paymentCode,
+          ...(collection.paymentProvider ? { paymentProvider: collection.paymentProvider } : {}),
+        };
+
+        /* Persist pending transaction before calling BanffPay; uncertain network results
+           must be reconciled by the same unique merchantTransactionID, never re-submitted. */
+        const pendingTx = await createPendingDepositWithFx({
+          userId: user.id,
+          type: "recharge",
+          amount: amountXof,
+          status: "pending",
+          method: method?.name ?? methodSlug,
+          description,
+          externalDepositId,
+          gatewayMeta: serializeBanffPayMeta(metadata),
+        }, fxMeta && !isXofCurrency ? {
+          currency: currencyCode,
+          localAmount: String(localAmount),
+          realRate: String(fxMeta.realRate),
+          clientRate: String(fxMeta.clientRate),
+          amountXof: String(amountXof),
+          profitXof: String(fxMeta.profitXof),
+          status: "pending",
+        } : undefined);
+
+        const requestStartedAt = Date.now();
+        auditLog({
+          userId: user.id,
+          userName: user.fullName,
+          action: "deposit_initiated",
+          entity: "transaction",
+          entityId: pendingTx.id,
+          ip: req.ip ?? "unknown",
+          userAgent: req.headers["user-agent"] ?? "",
+          severity: "info",
+          description: `Recharge ${amountXof} FCFA via BanffPay (${methodSlug})`,
+        });
+
+        try {
+          const initiated = await client.initiateCharge({
+            merchantTransactionID: merchantTransactionId,
+            requestOrigin: process.env.BANFFPAY_REQUEST_ORIGIN?.trim() || "Simix",
+            msisdn,
+            countryCode: collection.countryCode,
+            currencyCode: collection.currencyCode,
+            paymentCode: collection.paymentCode,
+            ...(collection.paymentProvider ? { paymentProvider: collection.paymentProvider } : {}),
+            amount: String(localAmount),
+            requestType: "Async",
+            description: `Recharge Simix ${method?.name ?? methodSlug}`,
+            ...(collection.extraData ? { extraData: collection.extraData } : {}),
+          });
+
+          const result = initiated.results?.[0];
+          if (
+            result?.merchantTransactionID &&
+            result.merchantTransactionID !== merchantTransactionId
+          ) {
+            logger.error(
+              { transactionId: pendingTx.id },
+              "[BanffPay] Initiation returned a different merchant transaction ID; deposit left pending",
+            );
+            res.status(502).json({
+              error: "BanffPay a renvoyé une référence différente. Le dépôt reste en attente de vérification; ne relancez pas le paiement.",
+              depositId: externalDepositId,
+              pending: true,
+            });
+            return;
+          }
+
+          await db.insert(paymentRouteLogsTable).values({
+            eventType: "payment",
+            status: "success",
+            gatewayId: gatewayConfigId,
+            transactionId: externalDepositId,
+            responseTimeMs: Date.now() - requestStartedAt,
+            metadata: {
+              gateway: "banffpay",
+              country: collection.countryCode,
+              methodSlug,
+              paymentCode: collection.paymentCode,
+              currency: collection.currencyCode,
+              localAmount,
+              amountXof,
+              status: result?.statusCode ?? "UNKNOWN",
+              routingSource,
+            },
+          }).catch(() => {});
+
+          res.json({
+            ...toTransaction(pendingTx),
+            pending: true,
+            depositId: externalDepositId,
+            gateway: "banffpay",
+            paymentMode: "API",
+            payment_url: null,
+            operatorPaymentUrl: null,
+            paymentOtp: null,
+            message: "Confirmez la demande sur votre téléphone. Votre solde sera crédité après confirmation BanffPay.",
+          });
+          return;
+        } catch (error) {
+          const err = error as Error & { statusCode?: number };
+          const statusCode = Number(err.statusCode);
+          const definitiveClientRejection = statusCode >= 400 && statusCode < 500 &&
+            ![408, 409, 425, 429].includes(statusCode);
+          await db.insert(paymentRouteLogsTable).values({
+            eventType: "payment",
+            status: definitiveClientRejection ? "error" : "timeout",
+            gatewayId: gatewayConfigId,
+            transactionId: externalDepositId,
+            responseTimeMs: Date.now() - requestStartedAt,
+            errorMessage: err.message,
+            metadata: {
+              gateway: "banffpay",
+              country: collection.countryCode,
+              methodSlug,
+              paymentCode: collection.paymentCode,
+              currency: collection.currencyCode,
+              amountXof,
+              routingSource,
+            },
+          }).catch(() => {});
+
+          if (definitiveClientRejection) {
+            await failRejectedBanffPayDeposit(externalDepositId);
+            res.status(422).json({
+              error: "BanffPay a refusé la demande de paiement. Vérifiez le numéro et réessayez.",
+            });
+          } else {
+            logger.warn(
+              { transactionId: pendingTx.id, statusCode: Number.isFinite(statusCode) ? statusCode : undefined },
+              "[BanffPay] Initiation outcome is uncertain; deposit remains pending",
+            );
+            res.status(502).json({
+              error: "La réponse BanffPay est incertaine. Le dépôt reste en attente de vérification; ne relancez pas le paiement.",
+              depositId: externalDepositId,
+              pending: true,
+            });
+          }
+          return;
+        }
       }
     }
 
@@ -1077,10 +1277,44 @@ router.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res): P
   if (!tx) { res.status(404).json({ error: "Dépôt introuvable" }); return; }
 
   const clapayDeposit = isClapayDeposit(depositId);
+  const banffPayDeposit = isBanffPayDeposit(depositId);
   let clapayMeta: NormalizedClapayGatewayMeta | null = null;
 
   /* Only poll if transaction is still pending */
   if (tx.status === "pending") {
+    if (banffPayDeposit) {
+      const meta = parseBanffPayMeta(tx.gatewayMeta);
+      const context = meta ? await getBanffPayClient(meta.gatewayConfigId) : null;
+      if (context && meta) {
+        try {
+          const providerStatus = await context.client.getTransactionStatus(meta.merchantTransactionId);
+          const statusCode = getBanffPayStatusCode(providerStatus);
+          if (statusCode === "00") {
+            const outcome = await settleVerifiedBanffPayDeposit(depositId, providerStatus);
+            if (outcome.settled && outcome.userId && outcome.amount !== undefined) {
+              void creditReferralDepositCommission({
+                depositorId: outcome.userId,
+                referredBy: user.referredBy,
+                depositAmount: outcome.amount,
+                sourceLabel: tx.method ?? "Mobile Money",
+              });
+            }
+          } else if (statusCode === "99") {
+            await failVerifiedBanffPayDeposit(depositId, providerStatus);
+          }
+        } catch (error) {
+          logger.warn(
+            { depositId, error: (error as Error).message },
+            "[BanffPay Poll] Status check failed; transaction remains pending",
+          );
+        }
+      }
+      const [updated] = await db.select().from(transactionsTable)
+        .where(eq(transactionsTable.id, tx.id)).limit(1);
+      res.json(serializeWalletTransaction(updated ?? tx));
+      return;
+    }
+
     if (clapayDeposit) {
       clapayMeta = await persistClapayDepositMeta(depositId);
       const clapayContext = await getClapayClient(clapayMeta?.gatewayConfigId);

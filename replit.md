@@ -76,6 +76,13 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - Keep operator OTPs transient; never request the customer's Mobile Money PIN or persist submitted OTPs.
 - Supabase is shared with Plesk: payment tests must use isolated mocks, not real deposits or changes to customer balances.
 
+## BanffPay collections
+
+- BanffPay is enabled only for wallet recharges; never route withdrawals through it.
+- Keep `BANFFPAY_CLIENT_ID`, `BANFFPAY_WALLET_ID`, `BANFFPAY_BANFF_ID`, and `BANFFPAY_BANFF_SECRET` in Plesk environment variables only. `BANFFPAY_BASE_URL` must explicitly select the provider's staging or production URL.
+- `BANFFPAY_REQUEST_ORIGIN` is an optional merchant label. Côte d’Ivoire provider identifiers must be obtained from BanffPay and configured as `BANFFPAY_PROVIDER_CODE_CI_ORANGE`, `BANFFPAY_PROVIDER_CODE_CI_MOOV`, or `BANFFPAY_PROVIDER_CODE_CI_WAVE` as applicable.
+- BanffPay collection tests must use mocked requests; do not run real charges or credit customer balances from Replit.
+
 ## Replit setup
 
 The `Start application` workflow runs `bash start-replit.sh` and serves the combined

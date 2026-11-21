@@ -5,10 +5,13 @@ import {
   systemSettingsTable,
 } from "@workspace/db";
 import { ClapayClient } from "./clapay";
+import { BanffPayClient } from "./banffpay";
 import { PawaPayClient } from "./pawapay";
 import { GatewayRouteUnavailableError, resolveGateway, type RouterResult } from "./payment-router";
 import {
   resolvePawaPayCredentials,
+  resolveBanffPayCredentials,
+  resolveBanffPayGatewayCredentials,
   resolveClapayCredentials,
   resolveClapayGatewayCredentials,
 } from "./gateway-credentials";
@@ -29,6 +32,14 @@ export async function getClapayClient(gatewayConfigId?: string | null): Promise<
   return { client: new ClapayClient(creds.token, creds.baseUrl) };
 }
 
+export async function getBanffPayClient(gatewayConfigId?: string | null): Promise<{ client: BanffPayClient } | null> {
+  const creds = gatewayConfigId
+    ? await resolveBanffPayGatewayCredentials(gatewayConfigId)
+    : await resolveBanffPayCredentials();
+  if (!creds) return null;
+  return { client: new BanffPayClient(creds) };
+}
+
 /* ── Active gateway preference from env or DB ── */
 type GatewayPref = "pawapay" | "clapay" | "auto_pawapay_first" | "auto_clapay_first";
 
@@ -42,9 +53,10 @@ async function getGatewayPreference(): Promise<GatewayPref> {
 }
 
 type ResolvedWalletGateway = {
-  gateway: "pawapay" | "clapay" | null;
+  gateway: "pawapay" | "clapay" | "banffpay" | null;
   pawaPayCtx: { client: PawaPayClient; env: string } | null;
   clapayCtx: { client: ClapayClient } | null;
+  banffPayCtx: { client: BanffPayClient } | null;
   gatewayConfigId: string | null;
   routingSource: "dynamic" | "legacy";
   unavailableReason: string | null;
@@ -53,6 +65,7 @@ type ResolvedWalletGateway = {
 export async function resolveWalletGateway(countryCode: string, methodSlug: string, amountXof: number): Promise<ResolvedWalletGateway> {
   let pawaPayCtx: ResolvedWalletGateway["pawaPayCtx"] = null;
   let clapayCtx: ResolvedWalletGateway["clapayCtx"] = null;
+  let banffPayCtx: ResolvedWalletGateway["banffPayCtx"] = null;
   let gatewayConfigId: string | null = null;
   let gateway: ResolvedWalletGateway["gateway"] = null;
   let routingSource: ResolvedWalletGateway["routingSource"] = "legacy";
@@ -66,6 +79,7 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
       gateway: null,
       pawaPayCtx: null,
       clapayCtx: null,
+      banffPayCtx: null,
       gatewayConfigId: null,
       routingSource: "dynamic",
       unavailableReason: error.message,
@@ -78,8 +92,13 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
       pawaPayCtx = { client: dynamicRoute.client, env: pawaPayEnv === "production" ? "production" : "sandbox" };
       gateway = "pawapay";
     } else {
-      clapayCtx = { client: dynamicRoute.client };
-      gateway = "clapay";
+      if (dynamicRoute.type === "clapay") {
+        clapayCtx = { client: dynamicRoute.client };
+        gateway = "clapay";
+      } else {
+        banffPayCtx = { client: dynamicRoute.client };
+        gateway = "banffpay";
+      }
     }
     gatewayConfigId = dynamicRoute.gatewayId;
   }
@@ -99,7 +118,7 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
     if (gateway === "clapay") clapayCtx = legacyClapay;
   }
 
-  return { gateway, pawaPayCtx, clapayCtx, gatewayConfigId, routingSource, unavailableReason: null };
+  return { gateway, pawaPayCtx, clapayCtx, banffPayCtx, gatewayConfigId, routingSource, unavailableReason: null };
 }
 
 export async function getEnabledMobileOperator(methodSlug: string, methodName: string, countryCode: string) {
