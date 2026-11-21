@@ -86046,6 +86046,8 @@ var init_pawapay = __esm({
 // src/lib/gateway-credentials.ts
 var gateway_credentials_exports = {};
 __export(gateway_credentials_exports, {
+  resolveBanffPayCredentials: () => resolveBanffPayCredentials,
+  resolveBanffPayGatewayCredentials: () => resolveBanffPayGatewayCredentials,
   resolveClapayCredentials: () => resolveClapayCredentials,
   resolveClapayGatewayCredentials: () => resolveClapayGatewayCredentials,
   resolvePawaPayCredentials: () => resolvePawaPayCredentials
@@ -86082,6 +86084,23 @@ async function resolveClapayGatewayCredentials(gatewayId) {
     return null;
   }
   return resolveClapayCredentials(gateway.apiUrl);
+}
+async function resolveBanffPayCredentials() {
+  const baseUrl = process.env.BANFFPAY_BASE_URL?.trim() || "";
+  const clientId = process.env.BANFFPAY_CLIENT_ID?.trim() || "";
+  const walletId = process.env.BANFFPAY_WALLET_ID?.trim() || "";
+  const banffId = process.env.BANFFPAY_BANFF_ID?.trim() || "";
+  const banffSecret = process.env.BANFFPAY_BANFF_SECRET?.trim() || "";
+  if (!baseUrl || !clientId || !walletId || !banffId || !banffSecret) return null;
+  return { baseUrl, clientId, walletId, banffId, banffSecret };
+}
+async function resolveBanffPayGatewayCredentials(gatewayId) {
+  const [gateway] = await db.select({
+    id: paymentGatewaysTable.id,
+    slug: paymentGatewaysTable.slug
+  }).from(paymentGatewaysTable).where(eq(paymentGatewaysTable.id, gatewayId)).limit(1);
+  if (!gateway || !gateway.slug.toLowerCase().includes("banffpay")) return null;
+  return resolveBanffPayCredentials();
 }
 var init_gateway_credentials = __esm({
   "src/lib/gateway-credentials.ts"() {
@@ -86436,6 +86455,163 @@ var init_clapay = __esm({
   }
 });
 
+// src/lib/banffpay.ts
+var banffpay_exports = {};
+__export(banffpay_exports, {
+  BanffPayClient: () => BanffPayClient,
+  BanffPayError: () => BanffPayError
+});
+function safeBaseUrl(raw) {
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new BanffPayError("BanffPay base URL is invalid");
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+    throw new BanffPayError("BanffPay requires a credential-free HTTPS base URL");
+  }
+  return parsed.href.replace(/\/+$/, "");
+}
+var BanffPayError, tokenCache, REQUEST_TIMEOUT_MS, BanffPayClient;
+var init_banffpay = __esm({
+  "src/lib/banffpay.ts"() {
+    "use strict";
+    init_logger2();
+    BanffPayError = class extends Error {
+      constructor(message, statusCode) {
+        super(message);
+        this.statusCode = statusCode;
+        this.name = "BanffPayError";
+      }
+      statusCode;
+    };
+    tokenCache = /* @__PURE__ */ new Map();
+    REQUEST_TIMEOUT_MS = 15e3;
+    BanffPayClient = class {
+      constructor(credentials) {
+        this.credentials = credentials;
+        this.baseUrl = safeBaseUrl(credentials.baseUrl);
+        this.cacheKey = `${this.baseUrl}:${credentials.clientId}:${credentials.banffId}`;
+      }
+      credentials;
+      baseUrl;
+      cacheKey;
+      async checkCredentials() {
+        await this.authenticate();
+      }
+      async authenticate(force = false) {
+        const cached2 = tokenCache.get(this.cacheKey);
+        if (cached2?.pending) return cached2.pending;
+        if (!force && cached2 && cached2.expiresAt > Date.now() + 5e3) return cached2.accessToken;
+        const entry = cached2 ?? { accessToken: "", expiresAt: 0 };
+        const pending = (async () => {
+          let response;
+          try {
+            response = await fetch(`${this.baseUrl}/auth/login`, {
+              method: "POST",
+              headers: {
+                "X-ClientId": this.credentials.clientId,
+                "Content-Type": "application/json",
+                Accept: "application/json"
+              },
+              body: JSON.stringify({
+                banff_id: this.credentials.banffId,
+                banff_secret: this.credentials.banffSecret
+              }),
+              signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+            });
+          } catch (error62) {
+            throw new BanffPayError(
+              error62 instanceof Error && error62.name === "TimeoutError" ? "BanffPay authentication timed out" : "BanffPay authentication request failed"
+            );
+          }
+          if (!response.ok) {
+            throw new BanffPayError(`BanffPay authentication failed (HTTP ${response.status})`, response.status);
+          }
+          let body;
+          try {
+            body = await response.json();
+          } catch {
+            throw new BanffPayError("BanffPay authentication returned invalid JSON");
+          }
+          const accessToken = body?.access_token;
+          if (typeof accessToken !== "string" || !accessToken.trim()) {
+            throw new BanffPayError("BanffPay authentication response did not contain an access token");
+          }
+          const rawExpiry = body.expires_in;
+          const expiryValue = typeof rawExpiry === "number" && Number.isFinite(rawExpiry) && rawExpiry > 0 ? rawExpiry : 24e4;
+          const expiryMs = Math.min(expiryValue > 1e4 ? expiryValue : expiryValue * 1e3, 24e4);
+          entry.accessToken = accessToken;
+          entry.expiresAt = Date.now() + Math.max(1e3, expiryMs - 1e4);
+          entry.pending = void 0;
+          tokenCache.set(this.cacheKey, entry);
+          return accessToken;
+        })();
+        entry.pending = pending;
+        tokenCache.set(this.cacheKey, entry);
+        try {
+          return await pending;
+        } catch (error62) {
+          entry.pending = void 0;
+          tokenCache.set(this.cacheKey, entry);
+          logger.warn({ statusCode: error62 instanceof BanffPayError ? error62.statusCode : void 0 }, "[BanffPay] Authentication failed");
+          throw error62;
+        }
+      }
+      async request(path6, init = {}, retryUnauthorized = false) {
+        const token = await this.authenticate();
+        let response;
+        try {
+          response = await fetch(`${this.baseUrl}${path6}`, {
+            ...init,
+            headers: {
+              "X-ClientId": this.credentials.clientId,
+              "Banff-wallet-id": this.credentials.walletId,
+              Accept: "application/json",
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+              ...init.headers
+            },
+            signal: init.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+          });
+        } catch (error62) {
+          throw new BanffPayError(
+            error62 instanceof Error && error62.name === "TimeoutError" ? "BanffPay request timed out" : "BanffPay request failed"
+          );
+        }
+        if (response.status === 401 && retryUnauthorized) {
+          const current = tokenCache.get(this.cacheKey);
+          if (current) current.expiresAt = 0;
+          await this.authenticate(true);
+          return this.request(path6, init, false);
+        }
+        if (!response.ok) {
+          throw new BanffPayError(`BanffPay request failed (HTTP ${response.status})`, response.status);
+        }
+        try {
+          return await response.json();
+        } catch {
+          throw new BanffPayError("BanffPay returned invalid JSON");
+        }
+      }
+      initiateCharge(body) {
+        return this.request("/api/manager/v1/charge", {
+          method: "POST",
+          body: JSON.stringify(body)
+        });
+      }
+      getTransactionStatus(merchantTransactionId) {
+        return this.request(
+          `/v1/api/report/transactionId/${encodeURIComponent(merchantTransactionId)}`,
+          { method: "GET" },
+          true
+        );
+      }
+    };
+  }
+});
+
 // src/lib/fivesim-sync.ts
 var fivesim_sync_exports = {};
 __export(fivesim_sync_exports, {
@@ -86758,9 +86934,9 @@ async function syncFiveSimProducts(triggeredBy = "scheduler") {
         AND ABS(price::numeric - ROUND(provider_price::numeric * (1.0 + margin::numeric / 100.0))) > 10
     `);
     const [{ existingCount }] = await db.select({ existingCount: sql`count(*)::int` }).from(servicesTable);
-    const BATCH_SIZE4 = 100;
-    for (let i2 = 0; i2 < productList.length; i2 += BATCH_SIZE4) {
-      const batch = productList.slice(i2, i2 + BATCH_SIZE4);
+    const BATCH_SIZE5 = 100;
+    for (let i2 = 0; i2 < productList.length; i2 += BATCH_SIZE5) {
+      const batch = productList.slice(i2, i2 + BATCH_SIZE5);
       const rows = batch.map(([slug, info]) => {
         const priceInFcfa = Math.round(info.price * eurRate);
         const priceWithMarkup = Math.round(priceInFcfa * (1 + markup / 100));
@@ -133759,6 +133935,200 @@ async function failClapayDeposit(externalDepositId, database = db) {
   });
 }
 
+// src/lib/banffpay-collection.ts
+var COLLECTION_CONFIG = {
+  BJ: {
+    mtn: { currencyCode: "XOF", paymentCode: "110" },
+    moov: { currencyCode: "XOF", paymentCode: "120" }
+  },
+  TG: {
+    mtn: { currencyCode: "XOF", paymentCode: "130" },
+    moov: { currencyCode: "XOF", paymentCode: "140" }
+  },
+  SN: {
+    orange: { currencyCode: "XOF", paymentCode: "201", paymentProvider: "orange-senegal", extraData: { provider: "orange-senegal" } },
+    wave: { currencyCode: "XOF", paymentCode: "201", paymentProvider: "wave-senegal", extraData: { provider: "wave-senegal" } }
+  },
+  CM: {
+    mtn: { currencyCode: "XAF", paymentCode: "202", paymentProvider: "mtn-momo-cameroon", extraData: { provider: "mtn-momo-cameroon" } }
+  },
+  CI: {
+    orange: { currencyCode: "XOF", paymentCode: "204" },
+    moov: { currencyCode: "XOF", paymentCode: "204" },
+    wave: { currencyCode: "XOF", paymentCode: "204" }
+  },
+  ML: {
+    orange: { currencyCode: "XOF", paymentCode: "205", paymentProvider: "orange-mali", extraData: { provider: "orange-mali" } },
+    moov: { currencyCode: "XOF", paymentCode: "205", paymentProvider: "moov-mali", extraData: { provider: "moov-mali" } }
+  }
+};
+var BanffPayCollectionConfigError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "BanffPayCollectionConfigError";
+  }
+};
+function canonicalOperator(operatorSlug) {
+  const slug = operatorSlug.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const candidate of ["mtn", "moov", "orange", "wave"]) {
+    if (slug === candidate || slug.startsWith(candidate)) return candidate;
+  }
+  return slug;
+}
+function getIvoryCoastProvider(operator) {
+  const envName = `BANFFPAY_PROVIDER_CODE_CI_${operator.toUpperCase()}`;
+  const value = process.env[envName]?.trim();
+  if (!value) {
+    throw new BanffPayCollectionConfigError(
+      `Configurez ${envName} avec l\u2019identifiant op\xE9rateur communiqu\xE9 par BanffPay.`
+    );
+  }
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(value)) {
+    throw new BanffPayCollectionConfigError(`${envName} contient un format invalide.`);
+  }
+  return value;
+}
+function resolveBanffPayCollectionConfig(countryCode, operatorSlug) {
+  const country = countryCode.trim().toUpperCase();
+  const operator = canonicalOperator(operatorSlug);
+  const config2 = COLLECTION_CONFIG[country]?.[operator];
+  if (!config2) {
+    throw new BanffPayCollectionConfigError(
+      `BanffPay ne documente pas encore de recharge pour ${country} / ${operatorSlug}.`
+    );
+  }
+  if (country === "CI") {
+    const provider = getIvoryCoastProvider(operator);
+    return {
+      countryCode: country,
+      ...config2,
+      paymentProvider: provider,
+      extraData: { provider }
+    };
+  }
+  return { countryCode: country, ...config2 };
+}
+function formatBanffPayMsisdn(phoneNumber, dialCode) {
+  const phone = phoneNumber.replace(/\D/g, "");
+  const dial = dialCode.replace(/\D/g, "");
+  if (!phone || !dial) throw new BanffPayCollectionConfigError("Le num\xE9ro de t\xE9l\xE9phone et l\u2019indicatif sont requis.");
+  const national = (phone.startsWith(dial) && phone.length > dial.length + 6 ? phone.slice(dial.length) : phone).replace(/^0+/, "");
+  const msisdn = `${dial}${national}`;
+  if (msisdn.length < 8 || msisdn.length > 15) {
+    throw new BanffPayCollectionConfigError("Le num\xE9ro Mobile Money n\u2019a pas un format valide.");
+  }
+  return msisdn;
+}
+function isValidBanffPayLocalAmount(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+// src/lib/banffpay-settlement.ts
+init_drizzle_orm();
+init_src();
+init_logger2();
+var BANFFPAY_DEPOSIT_PREFIX = "banffpay:";
+function makeBanffPayDepositId(merchantTransactionId) {
+  return `${BANFFPAY_DEPOSIT_PREFIX}${merchantTransactionId}`;
+}
+function isBanffPayDeposit(externalDepositId) {
+  return externalDepositId.startsWith(BANFFPAY_DEPOSIT_PREFIX);
+}
+function extractBanffPayTransactionId(externalDepositId) {
+  if (!isBanffPayDeposit(externalDepositId)) return null;
+  const id = externalDepositId.slice(BANFFPAY_DEPOSIT_PREFIX.length);
+  return id.length > 0 ? id : null;
+}
+function serializeBanffPayMeta(meta3) {
+  return JSON.stringify(meta3);
+}
+function parseBanffPayMeta(raw) {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw);
+    if (typeof value.gatewayConfigId !== "string" || typeof value.merchantTransactionId !== "string" || typeof value.countryCode !== "string" || typeof value.currencyCode !== "string" || typeof value.amountLocal !== "number" || !Number.isSafeInteger(value.amountLocal) || typeof value.paymentCode !== "string" || value.paymentProvider !== void 0 && typeof value.paymentProvider !== "string") return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+function getBanffPayStatusCode(status) {
+  return String(status.statusCode ?? "").trim();
+}
+function banffPayStatusMatches(deposit, status, meta3) {
+  const trackingId = deposit.externalDepositId ? extractBanffPayTransactionId(deposit.externalDepositId) : null;
+  if (!trackingId || trackingId !== meta3.merchantTransactionId || status.merchantTransactionId !== trackingId) return false;
+  if (getBanffPayStatusCode(status) !== "00") return false;
+  if (String(status.countryCode ?? "").toUpperCase() !== meta3.countryCode.toUpperCase()) return false;
+  if (String(status.currencyCode ?? "").toUpperCase() !== meta3.currencyCode.toUpperCase()) return false;
+  const reportedAmount = typeof status.amount === "number" ? status.amount : Number(status.amount);
+  if (!Number.isFinite(reportedAmount) || reportedAmount !== meta3.amountLocal) return false;
+  return Number.isSafeInteger(deposit.amount) && deposit.amount > 0;
+}
+async function settleVerifiedBanffPayDeposit(externalDepositId, status, database = db) {
+  const outcome = await database.transaction(async (tx) => {
+    const [deposit] = await tx.select().from(transactionsTable).where(and(
+      eq(transactionsTable.externalDepositId, externalDepositId),
+      eq(transactionsTable.type, "recharge")
+    )).for("update").limit(1);
+    if (!deposit || deposit.status !== "pending" || !isBanffPayDeposit(deposit.externalDepositId ?? "")) {
+      return { settled: false };
+    }
+    const meta3 = parseBanffPayMeta(deposit.gatewayMeta);
+    if (!meta3 || !banffPayStatusMatches(deposit, status, meta3)) {
+      logger.warn({ transactionId: deposit.id }, "[BanffPay] Status evidence did not match the stored deposit");
+      return { settled: false };
+    }
+    const [completed] = await tx.update(transactionsTable).set({ status: "completed" }).where(and(
+      eq(transactionsTable.id, deposit.id),
+      eq(transactionsTable.status, "pending")
+    )).returning({ id: transactionsTable.id });
+    if (!completed) return { settled: false };
+    await tx.update(usersTable).set({ balance: sql`${usersTable.balance} + ${deposit.amount}` }).where(eq(usersTable.id, deposit.userId));
+    await tx.update(fxProfitsTable).set({ status: "completed" }).where(eq(fxProfitsTable.transactionId, deposit.id));
+    return {
+      settled: true,
+      transactionId: deposit.id,
+      userId: deposit.userId,
+      amount: deposit.amount
+    };
+  });
+  if (database === db && outcome.settled && outcome.transactionId && outcome.userId && outcome.amount !== void 0) {
+    void sendDepositCreditAlert({
+      userId: outcome.userId,
+      amount: outcome.amount,
+      gateway: "BanffPay",
+      operator: "Mobile Money",
+      transactionId: outcome.transactionId
+    });
+  }
+  return outcome;
+}
+async function failVerifiedBanffPayDeposit(externalDepositId, status, database = db) {
+  if (getBanffPayStatusCode(status) !== "99" || status.merchantTransactionId !== extractBanffPayTransactionId(externalDepositId)) return false;
+  return markPendingBanffPayDepositFailed(externalDepositId, database);
+}
+async function failRejectedBanffPayDeposit(externalDepositId, database = db) {
+  return markPendingBanffPayDepositFailed(externalDepositId, database);
+}
+async function markPendingBanffPayDepositFailed(externalDepositId, database) {
+  return database.transaction(async (tx) => {
+    const [deposit] = await tx.select().from(transactionsTable).where(and(
+      eq(transactionsTable.externalDepositId, externalDepositId),
+      eq(transactionsTable.type, "recharge"),
+      eq(transactionsTable.status, "pending")
+    )).for("update").limit(1);
+    if (!deposit || !isBanffPayDeposit(deposit.externalDepositId ?? "")) return false;
+    const [failed] = await tx.update(transactionsTable).set({ status: "failed" }).where(and(
+      eq(transactionsTable.id, deposit.id),
+      eq(transactionsTable.status, "pending")
+    )).returning({ id: transactionsTable.id });
+    if (!failed) return false;
+    await tx.update(fxProfitsTable).set({ status: "failed" }).where(eq(fxProfitsTable.transactionId, deposit.id));
+    return true;
+  });
+}
+
 // src/routes/wallet.ts
 init_logger2();
 
@@ -133766,6 +134136,7 @@ init_logger2();
 init_drizzle_orm();
 init_src();
 init_clapay();
+init_banffpay();
 init_pawapay();
 
 // src/lib/payment-router.ts
@@ -133813,6 +134184,9 @@ async function resolvePaymentRoute(countryCode, operatorSlug, transactionType = 
     if (!id) continue;
     const [gw] = await db.select().from(paymentGatewaysTable).where(and(eq(paymentGatewaysTable.id, id), eq(paymentGatewaysTable.active, true))).limit(1);
     if (gw) {
+      if (transactionType === "withdrawal" && gw.slug.toLowerCase().includes("banffpay")) {
+        continue;
+      }
       return {
         gatewayId: gw.id,
         gatewaySlug: gw.slug,
@@ -133875,7 +134249,7 @@ router10.delete("/admin/payment-routing/operators/:id", requireAdmin, async (req
 router10.get("/admin/payment-routing/gateways", requireAdmin, async (_req, res) => {
   const rows = await db.select().from(paymentGatewaysTable).orderBy(asc(paymentGatewaysTable.name));
   const masked = rows.map((g) => {
-    const environmentCredentials = /pawapay|clapay/i.test(g.slug);
+    const environmentCredentials = /pawapay|clapay|banffpay/i.test(g.slug);
     return {
       ...g,
       apiKey: environmentCredentials ? null : g.apiKey ? `${g.apiKey.slice(0, 4)}${"\u2022".repeat(Math.max(0, g.apiKey.length - 4))}` : null,
@@ -133905,21 +134279,23 @@ router10.post("/admin/payment-routing/gateways", requireAdmin, async (req, res) 
     res.status(400).json({ error: "Nom et slug requis" });
     return;
   }
-  const environmentCredentials = /pawapay|clapay/i.test(slug);
+  const normalizedSlug = slug.trim().toLowerCase();
+  const isBanffPay = normalizedSlug.includes("banffpay");
+  const environmentCredentials = /pawapay|clapay|banffpay/i.test(normalizedSlug);
   if (environmentCredentials && [apiKey, apiSecret, webhookSecret].some((value) => value?.trim())) {
-    const envName = slug.toLowerCase().includes("pawapay") ? "PAWAPAY_API_TOKEN" : "CLAPAY_API_TOKEN";
+    const envName = normalizedSlug.includes("pawapay") ? "PAWAPAY_API_TOKEN" : normalizedSlug.includes("banffpay") ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET" : "CLAPAY_API_TOKEN";
     res.status(400).json({ error: `Les identifiants doivent \xEAtre configur\xE9s dans ${envName} sur Plesk.` });
     return;
   }
   const [gw] = await db.insert(paymentGatewaysTable).values({
     name: name2.trim(),
-    slug: slug.trim().toLowerCase(),
+    slug: normalizedSlug,
     logoUrl: logoUrl || null,
-    apiUrl: apiUrl || null,
+    apiUrl: isBanffPay ? null : apiUrl || null,
     apiKey: environmentCredentials ? null : apiKey || null,
     apiSecret: environmentCredentials ? null : apiSecret || null,
     webhookSecret: environmentCredentials ? null : webhookSecret || null,
-    type: type || "both",
+    type: slug.toLowerCase().includes("banffpay") ? "deposit" : type || "both",
     supportedCountries: supportedCountries ?? [],
     supportedOperators: supportedOperators ?? [],
     active: active ?? true,
@@ -133940,9 +134316,14 @@ router10.put("/admin/payment-routing/gateways/:id", requireAdmin, async (req, re
     return;
   }
   const resultingSlug = (body.slug?.trim() ? body.slug : currentGateway.slug).trim().toLowerCase();
-  const environmentCredentials = /pawapay|clapay/i.test(currentGateway.slug) || /pawapay|clapay/i.test(resultingSlug);
+  const isBanffPay = resultingSlug.includes("banffpay");
+  const environmentCredentials = /pawapay|clapay|banffpay/i.test(currentGateway.slug) || /pawapay|clapay|banffpay/i.test(resultingSlug);
+  if (resultingSlug.includes("banffpay") && body.type && body.type !== "deposit") {
+    res.status(400).json({ error: "BanffPay est configur\xE9 uniquement pour les recharges." });
+    return;
+  }
   if (environmentCredentials && [body.apiKey, body.apiSecret, body.webhookSecret].some((value) => value?.trim())) {
-    const envName = /pawapay/i.test(currentGateway.slug) || resultingSlug.includes("pawapay") ? "PAWAPAY_API_TOKEN" : "CLAPAY_API_TOKEN";
+    const envName = /pawapay/i.test(currentGateway.slug) || resultingSlug.includes("pawapay") ? "PAWAPAY_API_TOKEN" : /banffpay/i.test(currentGateway.slug) || resultingSlug.includes("banffpay") ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET" : "CLAPAY_API_TOKEN";
     res.status(400).json({ error: `Les identifiants doivent \xEAtre configur\xE9s dans ${envName} sur Plesk.` });
     return;
   }
@@ -133950,11 +134331,11 @@ router10.put("/admin/payment-routing/gateways/:id", requireAdmin, async (req, re
     ...body.name && { name: body.name.trim() },
     ...body.slug && { slug: body.slug.trim().toLowerCase() },
     ...body.logoUrl !== void 0 && { logoUrl: body.logoUrl },
-    ...body.apiUrl !== void 0 && { apiUrl: body.apiUrl },
+    ...body.apiUrl !== void 0 && { apiUrl: isBanffPay ? null : body.apiUrl },
     ...!environmentCredentials && body.apiKey !== void 0 && body.apiKey !== "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" && { apiKey: body.apiKey },
     ...!environmentCredentials && body.apiSecret !== void 0 && body.apiSecret !== "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" && { apiSecret: body.apiSecret },
     ...!environmentCredentials && body.webhookSecret !== void 0 && body.webhookSecret !== "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" && { webhookSecret: body.webhookSecret },
-    ...body.type && { type: body.type },
+    ...body.type && { type: resultingSlug.includes("banffpay") ? "deposit" : body.type },
     ...body.supportedCountries !== void 0 && { supportedCountries: body.supportedCountries },
     ...body.supportedOperators !== void 0 && { supportedOperators: body.supportedOperators },
     ...body.active !== void 0 && { active: body.active },
@@ -134064,6 +134445,51 @@ router10.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (r
         adminId: adminId(req)
       });
       res.json({ status: "error", responseTimeMs, message: `Erreur Clapay: ${err.message}` });
+    }
+    return;
+  }
+  if (slug.includes("banffpay")) {
+    const { resolveBanffPayCredentials: resolveBanffPayCredentials2 } = await Promise.resolve().then(() => (init_gateway_credentials(), gateway_credentials_exports));
+    const creds = await resolveBanffPayCredentials2();
+    if (!creds) {
+      res.json({
+        status: "no_token",
+        message: "Configurez BANFFPAY_BASE_URL, BANFFPAY_CLIENT_ID, BANFFPAY_WALLET_ID, BANFFPAY_BANFF_ID et BANFFPAY_BANFF_SECRET dans les variables d\u2019environnement Plesk."
+      });
+      return;
+    }
+    try {
+      const { BanffPayClient: BanffPayClient2 } = await Promise.resolve().then(() => (init_banffpay(), banffpay_exports));
+      const client = new BanffPayClient2(creds);
+      await client.checkCredentials();
+      const responseTimeMs = Date.now() - start2;
+      await db.insert(paymentRouteLogsTable).values({
+        gatewayId: gw.id,
+        eventType: "test",
+        status: "success",
+        responseTimeMs,
+        adminId: adminId(req)
+      });
+      res.json({
+        status: "connected",
+        responseTimeMs,
+        message: `BanffPay connect\xE9 (${responseTimeMs}ms) \u2014 authentification v\xE9rifi\xE9e`
+      });
+    } catch (err) {
+      const responseTimeMs = Date.now() - start2;
+      await db.insert(paymentRouteLogsTable).values({
+        gatewayId: gw.id,
+        eventType: "test",
+        status: "error",
+        responseTimeMs,
+        errorMessage: err.message,
+        adminId: adminId(req)
+      });
+      res.json({
+        status: "error",
+        responseTimeMs,
+        message: `Erreur BanffPay: ${err.message}`
+      });
     }
     return;
   }
@@ -134564,13 +134990,17 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
     FROM payment_route_logs
     WHERE event_type = 'payment'
       AND created_at >= ${sevenDaysAgo}
-      AND metadata->>'gateway' IN ('clapay','pawapay')
+      AND metadata->>'gateway' IN ('clapay','pawapay','banffpay')
     GROUP BY 1, 2, 3
     ORDER BY 3 DESC
   `);
   const pendingRaw = await db.execute(sql`
     SELECT
-      CASE WHEN external_deposit_id LIKE 'clapay:%' THEN 'clapay' ELSE 'pawapay' END AS gateway,
+      CASE
+        WHEN external_deposit_id LIKE 'clapay:%' THEN 'clapay'
+        WHEN external_deposit_id LIKE 'banffpay:%' THEN 'banffpay'
+        ELSE 'pawapay'
+      END AS gateway,
       COUNT(*)::int AS pending_count
     FROM transactions
     WHERE type = 'recharge' AND status = 'pending'
@@ -134578,9 +135008,10 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
   `);
   const gateways = {
     clapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
-    pawapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] }
+    pawapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
+    banffpay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] }
   };
-  const dayMap = { clapay: {}, pawapay: {} };
+  const dayMap = { clapay: {}, pawapay: {}, banffpay: {} };
   for (const row of logsRaw.rows ?? logsRaw) {
     const gw = String(row.gateway ?? "");
     if (!(gw in gateways)) continue;
@@ -134609,7 +135040,7 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
     const d = new Date(Date.now() - (6 - i2) * 24 * 60 * 60 * 1e3);
     return d.toISOString().slice(0, 10);
   });
-  for (const gw of ["clapay", "pawapay"]) {
+  for (const gw of ["clapay", "pawapay", "banffpay"]) {
     gateways[gw].days = dayLabels.map((d) => dayMap[gw][d] ?? { day: d, success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 });
   }
   for (const row of pendingRaw.rows ?? pendingRaw) {
@@ -134623,6 +135054,7 @@ var admin_payment_routing_default = router10;
 // src/lib/payment-router.ts
 init_pawapay();
 init_clapay();
+init_banffpay();
 init_gateway_credentials();
 init_logger2();
 var KNOWN_OPERATOR_SLUGS = [
@@ -134680,6 +135112,11 @@ async function buildClapayClient(route) {
   if (!creds) return null;
   return new ClapayClient(creds.token, creds.baseUrl);
 }
+async function buildBanffPayClient() {
+  const creds = await resolveBanffPayCredentials();
+  if (!creds) return null;
+  return new BanffPayClient(creds);
+}
 async function resolveGateway(countryCode, methodSlug, _amount) {
   const country = countryCode.toUpperCase();
   let operatorSlug = await resolveOperatorSlugFromDb(methodSlug);
@@ -134709,6 +135146,21 @@ async function resolveGateway(countryCode, methodSlug, _amount) {
       throw new GatewayRouteUnavailableError("Configurez CLAPAY_API_TOKEN dans les variables d\u2019environnement Plesk.");
     }
     return { type: "clapay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
+  }
+  if (slug.includes("banffpay")) {
+    try {
+      resolveBanffPayCollectionConfig(country, operatorSlug);
+    } catch (error62) {
+      throw new GatewayRouteUnavailableError(error62.message);
+    }
+    const client = await buildBanffPayClient();
+    if (!client) {
+      logger.warn({ routeId: route.routeId }, "[PaymentRouter] BanffPay route found but environment credentials are unavailable");
+      throw new GatewayRouteUnavailableError(
+        "BanffPay doit \xEAtre configur\xE9 dans les variables d\u2019environnement Plesk."
+      );
+    }
+    return { type: "banffpay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
   }
   logger.warn({ gatewaySlug: route.gatewaySlug }, "[PaymentRouter] Unknown gateway slug \u2014 cannot build client");
   throw new GatewayRouteUnavailableError("La passerelle s\xE9lectionn\xE9e n'est pas prise en charge.");
@@ -134743,6 +135195,11 @@ async function getClapayClient(gatewayConfigId) {
   if (!creds) return null;
   return { client: new ClapayClient(creds.token, creds.baseUrl) };
 }
+async function getBanffPayClient(gatewayConfigId) {
+  const creds = gatewayConfigId ? await resolveBanffPayGatewayCredentials(gatewayConfigId) : await resolveBanffPayCredentials();
+  if (!creds) return null;
+  return { client: new BanffPayClient(creds) };
+}
 async function getGatewayPreference() {
   const envPref = process.env.MOBILE_MONEY_GATEWAY;
   if (envPref) return envPref;
@@ -134752,6 +135209,7 @@ async function getGatewayPreference() {
 async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
   let pawaPayCtx = null;
   let clapayCtx = null;
+  let banffPayCtx = null;
   let gatewayConfigId = null;
   let gateway = null;
   let routingSource = "legacy";
@@ -134764,6 +135222,7 @@ async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
       gateway: null,
       pawaPayCtx: null,
       clapayCtx: null,
+      banffPayCtx: null,
       gatewayConfigId: null,
       routingSource: "dynamic",
       unavailableReason: error62.message
@@ -134776,8 +135235,13 @@ async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
       pawaPayCtx = { client: dynamicRoute.client, env: pawaPayEnv === "production" ? "production" : "sandbox" };
       gateway = "pawapay";
     } else {
-      clapayCtx = { client: dynamicRoute.client };
-      gateway = "clapay";
+      if (dynamicRoute.type === "clapay") {
+        clapayCtx = { client: dynamicRoute.client };
+        gateway = "clapay";
+      } else {
+        banffPayCtx = { client: dynamicRoute.client };
+        gateway = "banffpay";
+      }
     }
     gatewayConfigId = dynamicRoute.gatewayId;
   }
@@ -134793,7 +135257,7 @@ async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
     if (gateway === "pawapay") pawaPayCtx = legacyPawaPay;
     if (gateway === "clapay") clapayCtx = legacyClapay;
   }
-  return { gateway, pawaPayCtx, clapayCtx, gatewayConfigId, routingSource, unavailableReason: null };
+  return { gateway, pawaPayCtx, clapayCtx, banffPayCtx, gatewayConfigId, routingSource, unavailableReason: null };
 }
 async function getEnabledMobileOperator(methodSlug, methodName, countryCode) {
   const operators = await db.select().from(mobileOperatorsTable).where(and(
@@ -134852,6 +135316,7 @@ async function creditReferralDepositCommission(params) {
 var router11 = (0, import_express12.Router)();
 function serializeWalletTransaction(tx) {
   const base = toTransaction(tx);
+  if (isBanffPayDeposit(tx.externalDepositId ?? "")) return { ...base, gateway: "banffpay" };
   if (!isClapayDeposit(tx.externalDepositId ?? "")) return base;
   const meta3 = parseClapayMeta(tx.gatewayMeta);
   return {
@@ -134940,8 +135405,8 @@ router11.get("/wallet/payment-options", requireAuth, async (req, res) => {
       operatorCode: clapayOperator.codeoperator
     });
   } catch (error62) {
-    logger.warn({ countryCode, methodSlug, error: error62.message }, "[Clapay] Payment options lookup failed");
-    res.status(502).json({ error: "Impossible de charger les options de paiement aupr\xE8s de Clapay. R\xE9essayez plus tard." });
+    logger.warn({ countryCode, methodSlug, error: error62.message }, "[Wallet] Payment options lookup failed");
+    res.status(502).json({ error: "Impossible de charger les options de paiement. R\xE9essayez plus tard." });
   }
 });
 router11.post(
@@ -135037,6 +135502,7 @@ router11.post(
         gateway: activeGateway,
         pawaPayCtx,
         clapayCtx,
+        banffPayCtx,
         gatewayConfigId,
         routingSource,
         unavailableReason
@@ -135371,6 +135837,171 @@ router11.post(
         });
         return;
       }
+      if (activeGateway === "banffpay") {
+        const { client } = banffPayCtx;
+        if (!gatewayConfigId) {
+          res.status(503).json({ error: "La configuration BanffPay s\xE9lectionn\xE9e est introuvable." });
+          return;
+        }
+        if (!isValidBanffPayLocalAmount(localAmount)) {
+          res.status(422).json({ error: "BanffPay accepte uniquement des montants entiers dans la devise locale." });
+          return;
+        }
+        let collection;
+        let msisdn;
+        try {
+          collection = resolveBanffPayCollectionConfig(countryCode, mobileOperator.slug);
+          if (collection.currencyCode !== currencyCode3.toUpperCase()) {
+            throw new BanffPayCollectionConfigError(
+              `BanffPay attend ${collection.currencyCode} pour ${countryCode}, mais le d\xE9p\xF4t utilise ${currencyCode3.toUpperCase()}.`
+            );
+          }
+          msisdn = formatBanffPayMsisdn(phoneNumber, dialCode ?? "");
+        } catch (error62) {
+          const message = error62 instanceof BanffPayCollectionConfigError ? error62.message : "La configuration BanffPay de ce pays/op\xE9rateur est invalide.";
+          res.status(422).json({ error: message });
+          return;
+        }
+        const merchantTransactionId = generateDepositId();
+        const externalDepositId = makeBanffPayDepositId(merchantTransactionId);
+        const metadata = {
+          gatewayConfigId,
+          merchantTransactionId,
+          countryCode: collection.countryCode,
+          currencyCode: collection.currencyCode,
+          amountLocal: localAmount,
+          paymentCode: collection.paymentCode,
+          ...collection.paymentProvider ? { paymentProvider: collection.paymentProvider } : {}
+        };
+        const pendingTx = await createPendingDepositWithFx({
+          userId: user.id,
+          type: "recharge",
+          amount: amountXof,
+          status: "pending",
+          method: method?.name ?? methodSlug,
+          description,
+          externalDepositId,
+          gatewayMeta: serializeBanffPayMeta(metadata)
+        }, fxMeta && !isXofCurrency ? {
+          currency: currencyCode3,
+          localAmount: String(localAmount),
+          realRate: String(fxMeta.realRate),
+          clientRate: String(fxMeta.clientRate),
+          amountXof: String(amountXof),
+          profitXof: String(fxMeta.profitXof),
+          status: "pending"
+        } : void 0);
+        const requestStartedAt = Date.now();
+        auditLog({
+          userId: user.id,
+          userName: user.fullName,
+          action: "deposit_initiated",
+          entity: "transaction",
+          entityId: pendingTx.id,
+          ip: req.ip ?? "unknown",
+          userAgent: req.headers["user-agent"] ?? "",
+          severity: "info",
+          description: `Recharge ${amountXof} FCFA via BanffPay (${methodSlug})`
+        });
+        try {
+          const initiated = await client.initiateCharge({
+            merchantTransactionID: merchantTransactionId,
+            requestOrigin: process.env.BANFFPAY_REQUEST_ORIGIN?.trim() || "Simix",
+            msisdn,
+            countryCode: collection.countryCode,
+            currencyCode: collection.currencyCode,
+            paymentCode: collection.paymentCode,
+            ...collection.paymentProvider ? { paymentProvider: collection.paymentProvider } : {},
+            amount: String(localAmount),
+            requestType: "Async",
+            description: `Recharge Simix ${method?.name ?? methodSlug}`,
+            ...collection.extraData ? { extraData: collection.extraData } : {}
+          });
+          const result = initiated.results?.[0];
+          if (result?.merchantTransactionID && result.merchantTransactionID !== merchantTransactionId) {
+            logger.error(
+              { transactionId: pendingTx.id },
+              "[BanffPay] Initiation returned a different merchant transaction ID; deposit left pending"
+            );
+            res.status(502).json({
+              error: "BanffPay a renvoy\xE9 une r\xE9f\xE9rence diff\xE9rente. Le d\xE9p\xF4t reste en attente de v\xE9rification; ne relancez pas le paiement.",
+              depositId: externalDepositId,
+              pending: true
+            });
+            return;
+          }
+          await db.insert(paymentRouteLogsTable).values({
+            eventType: "payment",
+            status: "success",
+            gatewayId: gatewayConfigId,
+            transactionId: externalDepositId,
+            responseTimeMs: Date.now() - requestStartedAt,
+            metadata: {
+              gateway: "banffpay",
+              country: collection.countryCode,
+              methodSlug,
+              paymentCode: collection.paymentCode,
+              currency: collection.currencyCode,
+              localAmount,
+              amountXof,
+              status: result?.statusCode ?? "UNKNOWN",
+              routingSource
+            }
+          }).catch(() => {
+          });
+          res.json({
+            ...toTransaction(pendingTx),
+            pending: true,
+            depositId: externalDepositId,
+            gateway: "banffpay",
+            paymentMode: "API",
+            payment_url: null,
+            operatorPaymentUrl: null,
+            paymentOtp: null,
+            message: "Confirmez la demande sur votre t\xE9l\xE9phone. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation BanffPay."
+          });
+          return;
+        } catch (error62) {
+          const err = error62;
+          const statusCode = Number(err.statusCode);
+          const definitiveClientRejection = statusCode >= 400 && statusCode < 500 && ![408, 409, 425, 429].includes(statusCode);
+          await db.insert(paymentRouteLogsTable).values({
+            eventType: "payment",
+            status: definitiveClientRejection ? "error" : "timeout",
+            gatewayId: gatewayConfigId,
+            transactionId: externalDepositId,
+            responseTimeMs: Date.now() - requestStartedAt,
+            errorMessage: err.message,
+            metadata: {
+              gateway: "banffpay",
+              country: collection.countryCode,
+              methodSlug,
+              paymentCode: collection.paymentCode,
+              currency: collection.currencyCode,
+              amountXof,
+              routingSource
+            }
+          }).catch(() => {
+          });
+          if (definitiveClientRejection) {
+            await failRejectedBanffPayDeposit(externalDepositId);
+            res.status(422).json({
+              error: "BanffPay a refus\xE9 la demande de paiement. V\xE9rifiez le num\xE9ro et r\xE9essayez."
+            });
+          } else {
+            logger.warn(
+              { transactionId: pendingTx.id, statusCode: Number.isFinite(statusCode) ? statusCode : void 0 },
+              "[BanffPay] Initiation outcome is uncertain; deposit remains pending"
+            );
+            res.status(502).json({
+              error: "La r\xE9ponse BanffPay est incertaine. Le d\xE9p\xF4t reste en attente de v\xE9rification; ne relancez pas le paiement.",
+              depositId: externalDepositId,
+              pending: true
+            });
+          }
+          return;
+        }
+      }
     }
     res.status(422).json({
       error: "Aucun flux de paiement v\xE9rifi\xE9 n'est disponible pour ce mode. Le solde n'a pas \xE9t\xE9 cr\xE9dit\xE9."
@@ -135687,8 +136318,40 @@ router11.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res) 
     return;
   }
   const clapayDeposit = isClapayDeposit(depositId);
+  const banffPayDeposit = isBanffPayDeposit(depositId);
   let clapayMeta = null;
   if (tx.status === "pending") {
+    if (banffPayDeposit) {
+      const meta3 = parseBanffPayMeta(tx.gatewayMeta);
+      const context = meta3 ? await getBanffPayClient(meta3.gatewayConfigId) : null;
+      if (context && meta3) {
+        try {
+          const providerStatus = await context.client.getTransactionStatus(meta3.merchantTransactionId);
+          const statusCode = getBanffPayStatusCode(providerStatus);
+          if (statusCode === "00") {
+            const outcome = await settleVerifiedBanffPayDeposit(depositId, providerStatus);
+            if (outcome.settled && outcome.userId && outcome.amount !== void 0) {
+              void creditReferralDepositCommission({
+                depositorId: outcome.userId,
+                referredBy: user.referredBy,
+                depositAmount: outcome.amount,
+                sourceLabel: tx.method ?? "Mobile Money"
+              });
+            }
+          } else if (statusCode === "99") {
+            await failVerifiedBanffPayDeposit(depositId, providerStatus);
+          }
+        } catch (error62) {
+          logger.warn(
+            { depositId, error: error62.message },
+            "[BanffPay Poll] Status check failed; transaction remains pending"
+          );
+        }
+      }
+      const [updated2] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, tx.id)).limit(1);
+      res.json(serializeWalletTransaction(updated2 ?? tx));
+      return;
+    }
     if (clapayDeposit) {
       clapayMeta = await persistClapayDepositMeta(depositId);
       const clapayContext = await getClapayClient(clapayMeta?.gatewayConfigId);
@@ -140816,11 +141479,11 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
     status: "pending"
   })));
   res.status(202).json({ campaignId: campaign.id, totalRecipients: recipients.length, message: "Envoi en cours..." });
-  const BATCH_SIZE4 = 10;
+  const BATCH_SIZE5 = 10;
   const BATCH_DELAY = 1200;
   const sleep = (ms) => new Promise((r2) => setTimeout(r2, ms));
-  for (let i2 = 0; i2 < recipients.length; i2 += BATCH_SIZE4) {
-    const batch = recipients.slice(i2, i2 + BATCH_SIZE4).filter((r2) => !!r2.email);
+  for (let i2 = 0; i2 < recipients.length; i2 += BATCH_SIZE5) {
+    const batch = recipients.slice(i2, i2 + BATCH_SIZE5).filter((r2) => !!r2.email);
     if (batch.length === 0) continue;
     await Promise.all(batch.map(async (recipient) => {
       try {
@@ -140850,7 +141513,7 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
         ));
       }
     }));
-    if (i2 + BATCH_SIZE4 < recipients.length) {
+    if (i2 + BATCH_SIZE5 < recipients.length) {
       await sleep(BATCH_DELAY);
     }
   }
@@ -147133,19 +147796,83 @@ function startPawaPayReconciliation() {
   }, 6e4);
 }
 
+// src/lib/banffpay-reconciliation.ts
+init_drizzle_orm();
+init_src();
+init_logger2();
+var RECONCILE_INTERVAL_MS3 = 60 * 1e3;
+var BATCH_SIZE3 = 40;
+var readPendingBatch2 = createRotatingBatchReader(async (afterId, limit) => db.select().from(transactionsTable).where(and(
+  eq(transactionsTable.status, "pending"),
+  eq(transactionsTable.type, "recharge"),
+  like(transactionsTable.externalDepositId, "banffpay:%"),
+  afterId ? gt(transactionsTable.id, afterId) : void 0
+)).orderBy(asc(transactionsTable.id)).limit(limit), BATCH_SIZE3);
+async function reconcilePendingBanffPayTransactions() {
+  const pending = await readPendingBatch2();
+  for (const deposit of pending) {
+    const externalDepositId = deposit.externalDepositId ?? "";
+    const meta3 = parseBanffPayMeta(deposit.gatewayMeta);
+    if (!meta3) {
+      logger.warn({ transactionId: deposit.id }, "[BanffPay Reconcile] Missing or invalid stored payment metadata");
+      continue;
+    }
+    try {
+      const context = await getBanffPayClient(meta3.gatewayConfigId);
+      if (!context) continue;
+      const status = await context.client.getTransactionStatus(meta3.merchantTransactionId);
+      const statusCode = getBanffPayStatusCode(status);
+      if (statusCode === "00") {
+        const outcome = await settleVerifiedBanffPayDeposit(externalDepositId, status);
+        if (outcome.settled && outcome.userId && outcome.amount !== void 0) {
+          const [owner] = await db.select({ referredBy: usersTable.referredBy }).from(usersTable).where(eq(usersTable.id, outcome.userId)).limit(1);
+          void creditReferralDepositCommission({
+            depositorId: outcome.userId,
+            referredBy: owner?.referredBy,
+            depositAmount: outcome.amount,
+            sourceLabel: deposit.method ?? "Mobile Money"
+          });
+          logger.info({ transactionId: deposit.id }, "[BanffPay Reconcile] Verified payment settled");
+        }
+      } else if (statusCode === "99") {
+        const failed = await failVerifiedBanffPayDeposit(externalDepositId, status);
+        if (failed) logger.info({ transactionId: deposit.id }, "[BanffPay Reconcile] Verified payment failure recorded");
+      }
+    } catch (error62) {
+      logger.warn(
+        { transactionId: deposit.id, error: error62.message },
+        "[BanffPay Reconcile] Status verification failed; remains pending"
+      );
+    }
+  }
+}
+var reconcileTimer3 = null;
+var reconcileRunning2 = false;
+function startBanffPayReconciliation() {
+  if (reconcileTimer3) return;
+  logger.info({ intervalMs: RECONCILE_INTERVAL_MS3 }, "[BanffPay Reconcile] Background reconciliation started");
+  reconcileTimer3 = setInterval(() => {
+    if (reconcileRunning2) return;
+    reconcileRunning2 = true;
+    reconcilePendingBanffPayTransactions().catch((error62) => logger.error({ error: error62.message }, "[BanffPay Reconcile] Unhandled error")).finally(() => {
+      reconcileRunning2 = false;
+    });
+  }, RECONCILE_INTERVAL_MS3);
+}
+
 // src/lib/payout-reconciliation.ts
 init_drizzle_orm();
 init_src();
 init_logger2();
-var RECONCILE_INTERVAL_MS3 = 3e4;
-var BATCH_SIZE3 = 100;
-var reconcileTimer3 = null;
+var RECONCILE_INTERVAL_MS4 = 3e4;
+var BATCH_SIZE4 = 100;
+var reconcileTimer4 = null;
 var reconciling = false;
 async function reconcilePendingPayouts() {
   if (reconciling) return;
   reconciling = true;
   try {
-    const pending = await db.select({ id: payoutsTable.id }).from(payoutsTable).where(eq(payoutsTable.status, "pending")).orderBy(asc(payoutsTable.updatedAt), asc(payoutsTable.createdAt)).limit(BATCH_SIZE3);
+    const pending = await db.select({ id: payoutsTable.id }).from(payoutsTable).where(eq(payoutsTable.status, "pending")).orderBy(asc(payoutsTable.updatedAt), asc(payoutsTable.createdAt)).limit(BATCH_SIZE4);
     for (const item of pending) {
       await refreshPayout(item.id);
     }
@@ -147156,10 +147883,10 @@ async function reconcilePendingPayouts() {
   }
 }
 function startPayoutReconciliation() {
-  if (reconcileTimer3) return;
-  logger.info({ intervalMs: RECONCILE_INTERVAL_MS3 }, "[payout-reconcile] Background reconciliation started");
+  if (reconcileTimer4) return;
+  logger.info({ intervalMs: RECONCILE_INTERVAL_MS4 }, "[payout-reconcile] Background reconciliation started");
   void reconcilePendingPayouts();
-  reconcileTimer3 = setInterval(() => void reconcilePendingPayouts(), RECONCILE_INTERVAL_MS3);
+  reconcileTimer4 = setInterval(() => void reconcilePendingPayouts(), RECONCILE_INTERVAL_MS4);
 }
 
 // src/lib/seed-payment-methods.ts
@@ -147833,6 +148560,7 @@ async function start() {
         startFiveSimSyncScheduler();
         startClapayReconciliation();
         startPawaPayReconciliation();
+        startBanffPayReconciliation();
         startPayoutReconciliation();
         emailService.startBackgroundWorkers();
         void (async () => {
