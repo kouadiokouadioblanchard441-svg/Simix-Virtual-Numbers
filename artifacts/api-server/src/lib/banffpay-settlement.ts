@@ -77,12 +77,18 @@ export function banffPayStatusMatches(
     status.merchantTransactionId !== trackingId
   ) return false;
 
+  /*
+   * BanffPay's documented GET /v1/api/report/transactionId/:id response only
+   * includes statusCode, merchantTransactionId, paymentReference and remarks;
+   * it does not echo amount/country/currency. The query is authenticated and
+   * keyed by the unique merchantTransactionId created for this stored deposit,
+   * so reconcile against that exact ID and credit only the local amount stored
+   * before initiating the charge.
+   */
   if (getBanffPayStatusCode(status) !== "00") return false;
-  if (String(status.countryCode ?? "").toUpperCase() !== meta.countryCode.toUpperCase()) return false;
-  if (String(status.currencyCode ?? "").toUpperCase() !== meta.currencyCode.toUpperCase()) return false;
-  const reportedAmount = typeof status.amount === "number" ? status.amount : Number(status.amount);
-  if (!Number.isFinite(reportedAmount) || reportedAmount !== meta.amountLocal) return false;
-  return Number.isSafeInteger(deposit.amount) && deposit.amount > 0;
+  return Number.isSafeInteger(meta.amountLocal) && meta.amountLocal > 0 &&
+    Boolean(meta.countryCode.trim() && meta.currencyCode.trim() && meta.paymentCode.trim()) &&
+    Number.isSafeInteger(deposit.amount) && deposit.amount > 0;
 }
 
 export async function settleVerifiedBanffPayDeposit(
