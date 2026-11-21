@@ -126,6 +126,7 @@ export function WalletPendingOverlay(p: Props) {
   const amountStr = p.currencyCode === "XOF" || p.currencyCode === "XAF"
     ? formatFCFA(p.localAmount)
     : `${p.localAmount.toLocaleString("fr-FR")} ${p.currencyCode}`;
+  const canCancel = p.depositId.startsWith("clapay:");
   const minutes = Math.floor(elapsed / 60);
   const timeStr = minutes > 0 ? `${minutes}m ${elapsed % 60}s` : `${elapsed}s`;
   const legacyUrl = p.paymentUrl;
@@ -225,18 +226,20 @@ export function WalletPendingOverlay(p: Props) {
             </p>
           )}
 
-          {cancelError && (
+          {canCancel && cancelError && (
             <div className="mt-3 flex items-start gap-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-left text-xs text-rose-300" data-testid="text-cancel-error">
               <AlertCircle className="w-4 h-4 flex-shrink-0" /> <span className="break-words">{cancelError}</span>
             </div>
           )}
 
           <div className="mt-5 flex flex-col gap-2">
-            <button type="button" onClick={handleCancel} disabled={cancelling} data-testid="button-cancel-deposit"
-              className="w-full py-2.5 rounded-2xl border border-rose-500/40 text-rose-300 text-xs font-semibold disabled:opacity-50 flex items-center justify-center gap-2">
-              {cancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              Annuler ce paiement
-            </button>
+            {canCancel && (
+              <button type="button" onClick={handleCancel} disabled={cancelling} data-testid="button-cancel-deposit"
+                className="w-full py-2.5 rounded-2xl border border-rose-500/40 text-rose-300 text-xs font-semibold disabled:opacity-50 flex items-center justify-center gap-2">
+                {cancelling && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Annuler ce paiement
+              </button>
+            )}
             <button type="button" onClick={p.onHide} data-testid="button-hide-pending"
               className="text-xs text-muted-foreground/70 underline underline-offset-2 py-1">
               Masquer (le paiement reste en attente)

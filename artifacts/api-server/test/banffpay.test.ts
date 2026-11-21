@@ -50,10 +50,10 @@ test("BanffPay authenticates once and uses documented collection and status rout
       return new Response(JSON.stringify({ access_token: "test-access-token", expires_in: 300000 }), { status: 200 });
     }
     assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer test-access-token");
-    assert.equal(new Headers(init?.headers).get("Banff-wallet-id"), "wallet-test");
     if (url.pathname === "/api/manager/v1/charge") {
       chargeCount += 1;
       assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("Banff-wallet-id"), "wallet-test");
       const body = JSON.parse(String(init?.body));
       assert.equal(body.merchantTransactionID, "merchant-tx-1");
       assert.equal(body.paymentCode, "110");
@@ -67,12 +67,14 @@ test("BanffPay authenticates once and uses documented collection and status rout
     if (url.pathname === "/v1/api/report/transactionId/merchant-tx-1") {
       statusCount += 1;
       assert.equal(init?.method, "GET");
+      assert.equal(new Headers(init?.headers).get("Banff-wallet-id"), null);
       return new Response(JSON.stringify({
         statusCode: "00",
+        statusDescription: "SUCCESS",
+        paymentReference: "provider-reference-1",
         merchantTransactionId: "merchant-tx-1",
-        amount: 1000,
-        currencyCode: "XOF",
-        countryCode: "BJ",
+        transactionDate: "2025-07-08T06:20:15.849143",
+        remarks: "payment.completed",
       }), { status: 200 });
     }
     throw new Error(`Unexpected path: ${url.pathname}`);
@@ -147,15 +149,16 @@ const meta: BanffPayDepositMeta = {
 function successStatus(overrides: Partial<BanffPayTransactionStatus> = {}): BanffPayTransactionStatus {
   return {
     statusCode: "00",
+    statusDescription: "SUCCESS",
+    paymentReference: "provider-reference-test",
     merchantTransactionId: "merchant-tx-2",
-    amount: 1000,
-    currencyCode: "XOF",
-    countryCode: "BJ",
+    transactionDate: "2025-07-08T06:20:15.849143",
+    remarks: "payment.completed",
     ...overrides,
   };
 }
 
-test("settlement evidence must match ID, amount, country and currency exactly", () => {
+test("settlement accepts BanffPay's documented status fields only for the exact stored reference", () => {
   const deposit = {
     externalDepositId: makeBanffPayDepositId(meta.merchantTransactionId),
     amount: 1000,
@@ -163,11 +166,10 @@ test("settlement evidence must match ID, amount, country and currency exactly", 
   };
   assert.equal(parseBanffPayMeta(deposit.gatewayMeta)?.merchantTransactionId, meta.merchantTransactionId);
   assert.equal(banffPayStatusMatches(deposit, successStatus(), meta), true);
-  assert.equal(banffPayStatusMatches(deposit, successStatus({ amount: 999 }), meta), false);
-  assert.equal(banffPayStatusMatches(deposit, successStatus({ countryCode: "CI" }), meta), false);
-  assert.equal(banffPayStatusMatches(deposit, successStatus({ currencyCode: "XAF" }), meta), false);
   assert.equal(banffPayStatusMatches(deposit, successStatus({ merchantTransactionId: "other" }), meta), false);
   assert.equal(banffPayStatusMatches(deposit, successStatus({ statusCode: "01" }), meta), false);
+  assert.equal(banffPayStatusMatches({ ...deposit, amount: 0 }, successStatus(), meta), false);
+  assert.equal(banffPayStatusMatches({ ...deposit, externalDepositId: "banffpay:other" }, successStatus(), meta), false);
 });
 
 function fakeDatabase(deposit: Record<string, any>, fx: Record<string, any> | null = null) {
@@ -225,7 +227,7 @@ test("verified BanffPay completion credits stored wallet amount once; mismatch n
   const fake = fakeDatabase(deposit, fx);
   const wrong = await settleVerifiedBanffPayDeposit(
     deposit.externalDepositId,
-    successStatus({ amount: 999 }),
+    successStatus({ merchantTransactionId: "different-reference" }),
     fake.database as never,
   );
   assert.equal(wrong.settled, false);

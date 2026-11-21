@@ -165,6 +165,7 @@ export class BanffPayClient {
     path: string,
     init: Omit<RequestInit, "headers"> & { headers?: Record<string, string> } = {},
     retryUnauthorized = false,
+    includeWalletId = false,
   ): Promise<T> {
     const token = await this.authenticate();
     let response: Response;
@@ -173,7 +174,7 @@ export class BanffPayClient {
         ...init,
         headers: {
           "X-ClientId": this.credentials.clientId,
-          "Banff-wallet-id": this.credentials.walletId,
+          ...(includeWalletId ? { "Banff-wallet-id": this.credentials.walletId } : {}),
           Accept: "application/json",
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
@@ -193,7 +194,7 @@ export class BanffPayClient {
       const current = tokenCache.get(this.cacheKey);
       if (current) current.expiresAt = 0;
       await this.authenticate(true);
-      return this.request<T>(path, init, false);
+      return this.request<T>(path, init, false, includeWalletId);
     }
     if (!response.ok) {
       throw new BanffPayError(`BanffPay request failed (HTTP ${response.status})`, response.status);
@@ -209,7 +210,7 @@ export class BanffPayClient {
     return this.request("/api/manager/v1/charge", {
       method: "POST",
       body: JSON.stringify(body),
-    });
+    }, false, true);
   }
 
   getTransactionStatus(merchantTransactionId: string): Promise<BanffPayTransactionStatus> {
