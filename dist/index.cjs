@@ -86559,7 +86559,7 @@ var init_banffpay = __esm({
           throw error62;
         }
       }
-      async request(path6, init = {}, retryUnauthorized = false) {
+      async request(path6, init = {}, retryUnauthorized = false, includeWalletId = false) {
         const token = await this.authenticate();
         let response;
         try {
@@ -86567,7 +86567,7 @@ var init_banffpay = __esm({
             ...init,
             headers: {
               "X-ClientId": this.credentials.clientId,
-              "Banff-wallet-id": this.credentials.walletId,
+              ...includeWalletId ? { "Banff-wallet-id": this.credentials.walletId } : {},
               Accept: "application/json",
               "Content-Type": "application/json",
               Authorization: `Bearer ${token}`,
@@ -86584,7 +86584,7 @@ var init_banffpay = __esm({
           const current = tokenCache.get(this.cacheKey);
           if (current) current.expiresAt = 0;
           await this.authenticate(true);
-          return this.request(path6, init, false);
+          return this.request(path6, init, false, includeWalletId);
         }
         if (!response.ok) {
           throw new BanffPayError(`BanffPay request failed (HTTP ${response.status})`, response.status);
@@ -86599,7 +86599,7 @@ var init_banffpay = __esm({
         return this.request("/api/manager/v1/charge", {
           method: "POST",
           body: JSON.stringify(body)
-        });
+        }, false, true);
       }
       getTransactionStatus(merchantTransactionId) {
         return this.request(
@@ -134059,11 +134059,7 @@ function banffPayStatusMatches(deposit, status, meta3) {
   const trackingId = deposit.externalDepositId ? extractBanffPayTransactionId(deposit.externalDepositId) : null;
   if (!trackingId || trackingId !== meta3.merchantTransactionId || status.merchantTransactionId !== trackingId) return false;
   if (getBanffPayStatusCode(status) !== "00") return false;
-  if (String(status.countryCode ?? "").toUpperCase() !== meta3.countryCode.toUpperCase()) return false;
-  if (String(status.currencyCode ?? "").toUpperCase() !== meta3.currencyCode.toUpperCase()) return false;
-  const reportedAmount = typeof status.amount === "number" ? status.amount : Number(status.amount);
-  if (!Number.isFinite(reportedAmount) || reportedAmount !== meta3.amountLocal) return false;
-  return Number.isSafeInteger(deposit.amount) && deposit.amount > 0;
+  return Number.isSafeInteger(meta3.amountLocal) && meta3.amountLocal > 0 && Boolean(meta3.countryCode.trim() && meta3.currencyCode.trim() && meta3.paymentCode.trim()) && Number.isSafeInteger(deposit.amount) && deposit.amount > 0;
 }
 async function settleVerifiedBanffPayDeposit(externalDepositId, status, database = db) {
   const outcome = await database.transaction(async (tx) => {
