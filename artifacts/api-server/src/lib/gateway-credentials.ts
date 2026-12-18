@@ -9,6 +9,7 @@
 import { eq } from "drizzle-orm";
 import { db, paymentGatewaysTable, systemSettingsTable } from "@workspace/db";
 import type { BanffPayCredentials } from "./banffpay";
+import { FeexpayClient } from "./feexpay";
 
 export interface PawaPayCredentials {
   token: string;
@@ -21,6 +22,35 @@ export interface ClapayCredentials {
 }
 
 export type BanffPayGatewayCredentials = BanffPayCredentials;
+
+export interface FeexpayCredentials {
+  apiKey: string;
+  shopId: string;
+}
+
+export function resolveFeexpayCredentials(): FeexpayCredentials | null {
+  const apiKey = process.env.FEEXPAY_API_KEY?.trim() || "";
+  const shopId = process.env.FEEXPAY_SHOP_ID?.trim() || "";
+  if (!apiKey || !shopId) return null;
+  return { apiKey, shopId };
+}
+
+export function resolveFeexpayWebhookSecret(): string | null {
+  return process.env.FEEXPAY_WEBHOOK_SECRET?.trim() || null;
+}
+
+export async function resolveFeexpayGatewayClient(gatewayId: string): Promise<FeexpayClient | null> {
+  const [gateway] = await db.select({
+    id: paymentGatewaysTable.id,
+    slug: paymentGatewaysTable.slug,
+  }).from(paymentGatewaysTable)
+    .where(eq(paymentGatewaysTable.id, gatewayId))
+    .limit(1);
+  // Keep reconciliation available after an administrator disables new charges.
+  if (!gateway || !gateway.slug.toLowerCase().includes("feexpay")) return null;
+  const credentials = resolveFeexpayCredentials();
+  return credentials ? new FeexpayClient(credentials.apiKey, credentials.shopId) : null;
+}
 
 export async function resolvePawaPayCredentials(): Promise<PawaPayCredentials | null> {
   const token = process.env.PAWAPAY_API_TOKEN?.trim() || null;

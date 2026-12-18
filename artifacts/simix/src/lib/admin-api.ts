@@ -88,7 +88,7 @@ export interface DepositDiagnosticRow {
   countryCode: string;
   methodSlug: string;
   methodName: string;
-  gateway: "clapay" | "pawapay" | null;
+  gateway: "clapay" | "pawapay" | "banffpay" | "feexpay" | null;
   routingSource: "dynamic" | "legacy" | null;
   status: DepositDiagnosticStatus;
   operatorCode: string | null;

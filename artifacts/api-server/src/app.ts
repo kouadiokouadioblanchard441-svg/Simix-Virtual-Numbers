@@ -309,6 +309,7 @@ const WEBHOOK_PATHS_SET = new Set([
   "/api/wallet/pawapay/webhook",
   "/api/wallet/pawapay/refund-webhook",
   "/api/wallet/clapay/webhook",
+  "/api/wallet/feexpay/webhook",
 ]);
 
 declare global {

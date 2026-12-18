@@ -7,6 +7,7 @@ import {
 import { ClapayClient } from "./clapay";
 import { BanffPayClient } from "./banffpay";
 import { PawaPayClient } from "./pawapay";
+import { FeexpayClient } from "./feexpay";
 import { GatewayRouteUnavailableError, resolveGateway, type RouterResult } from "./payment-router";
 import {
   resolvePawaPayCredentials,
@@ -53,10 +54,11 @@ async function getGatewayPreference(): Promise<GatewayPref> {
 }
 
 type ResolvedWalletGateway = {
-  gateway: "pawapay" | "clapay" | "banffpay" | null;
+  gateway: "pawapay" | "clapay" | "banffpay" | "feexpay" | null;
   pawaPayCtx: { client: PawaPayClient; env: string } | null;
   clapayCtx: { client: ClapayClient } | null;
   banffPayCtx: { client: BanffPayClient } | null;
+  feexpayCtx: { client: FeexpayClient; network: string } | null;
   gatewayConfigId: string | null;
   routingSource: "dynamic" | "legacy";
   unavailableReason: string | null;
@@ -66,6 +68,7 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
   let pawaPayCtx: ResolvedWalletGateway["pawaPayCtx"] = null;
   let clapayCtx: ResolvedWalletGateway["clapayCtx"] = null;
   let banffPayCtx: ResolvedWalletGateway["banffPayCtx"] = null;
+  let feexpayCtx: ResolvedWalletGateway["feexpayCtx"] = null;
   let gatewayConfigId: string | null = null;
   let gateway: ResolvedWalletGateway["gateway"] = null;
   let routingSource: ResolvedWalletGateway["routingSource"] = "legacy";
@@ -80,6 +83,7 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
       pawaPayCtx: null,
       clapayCtx: null,
       banffPayCtx: null,
+      feexpayCtx: null,
       gatewayConfigId: null,
       routingSource: "dynamic",
       unavailableReason: error.message,
@@ -95,6 +99,9 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
       if (dynamicRoute.type === "clapay") {
         clapayCtx = { client: dynamicRoute.client };
         gateway = "clapay";
+        } else if (dynamicRoute.type === "feexpay") {
+          feexpayCtx = { client: dynamicRoute.client, network: dynamicRoute.network };
+          gateway = "feexpay";
       } else {
         banffPayCtx = { client: dynamicRoute.client };
         gateway = "banffpay";
@@ -118,7 +125,7 @@ export async function resolveWalletGateway(countryCode: string, methodSlug: stri
     if (gateway === "clapay") clapayCtx = legacyClapay;
   }
 
-  return { gateway, pawaPayCtx, clapayCtx, banffPayCtx, gatewayConfigId, routingSource, unavailableReason: null };
+  return { gateway, pawaPayCtx, clapayCtx, banffPayCtx, feexpayCtx, gatewayConfigId, routingSource, unavailableReason: null };
 }
 
 export async function getEnabledMobileOperator(methodSlug: string, methodName: string, countryCode: string) {

@@ -1,5 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { asc, desc, eq, sql, and, inArray } from "drizzle-orm";
+import { asc, desc, eq, sql, and, inArray, like } from "drizzle-orm";
 import {
   db,
   paymentMethodsTable,
@@ -69,6 +69,22 @@ import {
   serializeBanffPayMeta,
   settleVerifiedBanffPayDeposit,
 } from "../lib/banffpay-settlement";
+import {
+  FeexpayApiError,
+  getFeexpayNetworkCode,
+  verifyFeexpayWebhookSignature,
+  type FeexpayPaymentResponse,
+} from "../lib/feexpay";
+import {
+  failRejectedFeexpayDeposit,
+  getFeexpayClientForDeposit,
+  isFeexpayDeposit,
+  makeFeexpayDepositId,
+  parseFeexpayMeta,
+  persistFeexpayReference,
+  serializeFeexpayMeta,
+  settleVerifiedFeexpayDeposit,
+} from "../lib/feexpay-settlement";
 import { logger } from "../lib/logger";
 import { getBanffPayClient, getClapayClient, getEnabledMobileOperator, getPawaPayClient, resolveWalletGateway } from "../lib/wallet-gateway";
 import { getMinDepositFcfa, getMaxBalanceFcfa } from "../lib/settings";
@@ -83,6 +99,19 @@ const router: IRouter = Router();
 function serializeWalletTransaction(tx: typeof transactionsTable.$inferSelect) {
   const base = toTransaction(tx);
   if (isBanffPayDeposit(tx.externalDepositId ?? "")) return { ...base, gateway: "banffpay" };
+  if (isFeexpayDeposit(tx.externalDepositId ?? "")) {
+    const meta = parseFeexpayMeta(tx.gatewayMeta);
+    return {
+      ...base,
+      gateway: "feexpay",
+      ...(tx.status === "pending" && !meta?.providerReference
+        ? {
+            uncertainPaymentInstruction:
+              "La demande FeexPay est en cours de vérification. Ne relancez pas le paiement; attendez la confirmation ou contactez le support avec cette référence.",
+          }
+        : {}),
+    };
+  }
   if (!isClapayDeposit(tx.externalDepositId ?? "")) return base;
   const meta = parseClapayMeta(tx.gatewayMeta);
   return {
@@ -95,6 +124,60 @@ function serializeWalletTransaction(tx: typeof transactionsTable.$inferSelect) {
         }
       : {}),
   };
+}
+
+async function notifyFeexpayDepositCredit(
+  outcome: { settled: boolean; transactionId?: string; userId?: string; amount?: number },
+  deposit: typeof transactionsTable.$inferSelect,
+  depositId: string,
+): Promise<void> {
+  if (!outcome.settled || !outcome.transactionId || !outcome.userId || outcome.amount === undefined) return;
+
+  try {
+    const [notification] = await db.insert(notificationsTable).values({
+      userId: outcome.userId,
+      title: "💰 Solde rechargé",
+      body: `Votre solde a été crédité de ${outcome.amount.toLocaleString("fr-FR")} FCFA avec succès.`,
+      type: "deposit",
+      icon: "wallet",
+      link: "/wallet",
+      metadata: { amount: outcome.amount, depositId, gateway: "feexpay" },
+    }).returning();
+    if (notification) broadcastNotification(notification);
+  } catch (error) {
+    logger.warn({ depositId, error: (error as Error).message }, "[FeexPay] Notification failed after settlement");
+  }
+
+  try {
+    const [userRow] = await db.select({
+      email: usersTable.email,
+      fullName: usersTable.fullName,
+      balance: usersTable.balance,
+      referredBy: usersTable.referredBy,
+    }).from(usersTable).where(eq(usersTable.id, outcome.userId)).limit(1);
+    const phoneMatch = deposit.description?.match(/[\+\d]{8,}/);
+    if (userRow?.email) {
+      await sendDepositConfirmationEmail({
+        userEmail: userRow.email,
+        userFullName: userRow.fullName ?? "Utilisateur",
+        amount: outcome.amount,
+        method: deposit.method ?? "Mobile Money",
+        phoneNumber: phoneMatch?.[0] ?? null,
+        transactionId: outcome.transactionId,
+        depositId,
+        createdAt: deposit.createdAt ? new Date(deposit.createdAt) : new Date(),
+        newBalance: userRow.balance,
+      });
+    }
+    void creditReferralDepositCommission({
+      depositorId: outcome.userId,
+      referredBy: userRow?.referredBy,
+      depositAmount: outcome.amount,
+      sourceLabel: deposit.method ?? "Mobile Money",
+    });
+  } catch (error) {
+    logger.warn({ depositId, error: (error as Error).message }, "[FeexPay] Email/referral processing failed after settlement");
+  }
 }
 
 /* ── Clapay webhook secret — derived from CLAPAY_PRIVATE_KEY ──────────────
@@ -358,6 +441,7 @@ router.post(
         pawaPayCtx,
         clapayCtx,
         banffPayCtx,
+        feexpayCtx,
         gatewayConfigId,
         routingSource,
         unavailableReason,
@@ -901,6 +985,203 @@ router.post(
           return;
         }
       }
+
+      /* ── FeexPay direct mobile-money path ── */
+      if (activeGateway === "feexpay") {
+        const { client, network } = feexpayCtx!;
+        if (!gatewayConfigId) {
+          res.status(503).json({ error: "La configuration FeexPay sélectionnée est introuvable." });
+          return;
+        }
+        const expectedNetwork = getFeexpayNetworkCode(countryCode, mobileOperator.slug);
+        if (!expectedNetwork || expectedNetwork !== network) {
+          res.status(422).json({
+            error: `FeexPay ne prend pas en charge l'opérateur ${mobileOperator.slug} pour ${countryCode}.`,
+          });
+          return;
+        }
+        const localCurrency = currencyCode.toUpperCase();
+        if (localCurrency !== "XOF" || !Number.isSafeInteger(localAmount) || localAmount < 100) {
+          res.status(422).json({
+            error: "FeexPay accepte uniquement des montants entiers d'au moins 100 FCFA pour les dépôts Mobile Money.",
+          });
+          return;
+        }
+        const msisdn = buildMSISDN(phoneNumber, dialCode).replace(/\D/g, "");
+        if (msisdn.length < 8 || msisdn.length > 15) {
+          res.status(422).json({ error: "Le numéro de téléphone n'est pas valide pour FeexPay." });
+          return;
+        }
+
+        const trackingId = generateDepositId();
+        const externalDepositId = makeFeexpayDepositId(trackingId);
+        const initialMeta = serializeFeexpayMeta({
+          gatewayConfigId,
+          network,
+          countryCode: countryCode.toUpperCase(),
+          currencyCode: localCurrency,
+          amountLocal: localAmount,
+          phoneNumber: msisdn,
+          idempotencyKey: trackingId,
+        });
+        const pendingTx = await createPendingDepositWithFx({
+          userId: user.id,
+          type: "recharge",
+          amount: amountXof,
+          status: "pending",
+          method: method?.name ?? methodSlug,
+          description,
+          externalDepositId,
+          gatewayMeta: initialMeta,
+        }, fxMeta && !isXofCurrency ? {
+          currency: currencyCode,
+          localAmount: String(localAmount),
+          realRate: String(fxMeta.realRate),
+          clientRate: String(fxMeta.clientRate),
+          amountXof: String(amountXof),
+          profitXof: String(fxMeta.profitXof),
+          status: "pending",
+        } : undefined);
+
+        auditLog({
+          userId: user.id,
+          userName: user.fullName,
+          action: "deposit_initiated",
+          entity: "transaction",
+          entityId: pendingTx.id,
+          ip: req.ip ?? "unknown",
+          userAgent: req.headers["user-agent"] ?? "",
+          severity: "info",
+          description: `Recharge ${amountXof} FCFA via FeexPay (${methodSlug})`,
+        });
+
+        const requestStartedAt = Date.now();
+        try {
+          const initiated = await client.initiatePayin({
+            network,
+            amount: localAmount,
+            phoneNumber: msisdn,
+            firstName: user.fullName?.trim().split(/\s+/)[0],
+            lastName: user.fullName?.trim().split(/\s+/).slice(1).join(" "),
+            email: user.email ?? undefined,
+            description: `Recharge Simix ${method?.name ?? methodSlug}`,
+            callbackInfo: {
+              simix_deposit_id: externalDepositId,
+              simix_transaction_id: pendingTx.id,
+            },
+            idempotencyKey: trackingId,
+          });
+
+          if (!initiated.reference || !/^[A-Za-z0-9_-]{1,160}$/.test(initiated.reference)) {
+            await db.insert(paymentRouteLogsTable).values({
+              eventType: "payment",
+              status: "timeout",
+              gatewayId: gatewayConfigId,
+              transactionId: externalDepositId,
+              responseTimeMs: Date.now() - requestStartedAt,
+              metadata: { gateway: "feexpay", country: countryCode, network, methodSlug, amountLocal: localAmount, amountXof, routingSource },
+            }).catch(() => {});
+            res.status(502).json({
+              error: "FeexPay n'a pas renvoyé de référence exploitable. Le dépôt reste en attente de vérification; ne relancez pas le paiement.",
+              depositId: externalDepositId,
+              pending: true,
+            });
+            return;
+          }
+
+          const persistedMeta = await persistFeexpayReference(externalDepositId, initiated.reference);
+          if (!persistedMeta) {
+            const [latest] = await db.select().from(transactionsTable)
+              .where(eq(transactionsTable.id, pendingTx.id)).limit(1);
+            if (latest && latest.status !== "pending") {
+              res.json(serializeWalletTransaction(latest));
+            } else {
+              res.status(502).json({
+                error: "La référence FeexPay n'a pas pu être enregistrée. Le dépôt reste en attente de vérification; ne relancez pas le paiement.",
+                depositId: externalDepositId,
+                pending: true,
+              });
+            }
+            return;
+          }
+
+          await db.insert(paymentRouteLogsTable).values({
+            eventType: "payment",
+            status: "success",
+            gatewayId: gatewayConfigId,
+            transactionId: externalDepositId,
+            responseTimeMs: Date.now() - requestStartedAt,
+            metadata: { gateway: "feexpay", country: countryCode, network, methodSlug, amountLocal: localAmount, amountXof, routingSource },
+          }).catch(() => {});
+
+          let outcome: Awaited<ReturnType<typeof settleVerifiedFeexpayDeposit>> | null = null;
+          try {
+            const verifiedStatus = await client.getPaymentStatus(initiated.reference);
+            outcome = await settleVerifiedFeexpayDeposit(externalDepositId, verifiedStatus);
+            if (outcome.settled) await notifyFeexpayDepositCredit(outcome, pendingTx, externalDepositId);
+          } catch (error) {
+            logger.warn({ depositId: externalDepositId, error: (error as Error).message }, "[FeexPay] Initial status check failed; deposit remains pending");
+          }
+
+          if (outcome?.failed) {
+            res.status(422).json({
+              error: "Le paiement FeexPay a échoué. Vous pouvez réessayer depuis votre portefeuille.",
+              depositId: externalDepositId,
+              pending: false,
+            });
+            return;
+          }
+          if (outcome?.settled) {
+            const [updated] = await db.select().from(transactionsTable)
+              .where(eq(transactionsTable.id, pendingTx.id)).limit(1);
+            res.json(serializeWalletTransaction(updated ?? pendingTx));
+            return;
+          }
+
+          res.json({
+            ...toTransaction(pendingTx),
+            pending: true,
+            depositId: externalDepositId,
+            gateway: "feexpay",
+            paymentMode: "API",
+            payment_url: null,
+            operatorPaymentUrl: null,
+            paymentOtp: null,
+            message: "Confirmez la demande sur votre téléphone. Votre solde sera crédité après confirmation FeexPay.",
+          });
+          return;
+        } catch (error) {
+          const statusCode = error instanceof FeexpayApiError ? Number(error.statusCode) : 0;
+          const definitiveRejection = statusCode >= 400 && statusCode < 500 &&
+            ![408, 409, 425, 429].includes(statusCode);
+          await db.insert(paymentRouteLogsTable).values({
+            eventType: "payment",
+            status: definitiveRejection ? "error" : "timeout",
+            gatewayId: gatewayConfigId,
+            transactionId: externalDepositId,
+            responseTimeMs: Date.now() - requestStartedAt,
+            errorMessage: error instanceof Error ? error.message : "FeexPay request failed",
+            metadata: { gateway: "feexpay", country: countryCode, network, methodSlug, amountLocal: localAmount, amountXof, routingSource },
+          }).catch(() => {});
+
+          if (definitiveRejection) {
+            await failRejectedFeexpayDeposit(externalDepositId);
+            res.status(422).json({
+              error: "FeexPay a refusé la demande. Vérifiez le numéro et réessayez.",
+              depositId: externalDepositId,
+              pending: false,
+            });
+          } else {
+            logger.warn({ depositId: externalDepositId, statusCode: statusCode || undefined }, "[FeexPay] Initiation outcome is uncertain; deposit remains pending");
+            res.status(502).json({
+              error: "La réponse FeexPay est incertaine. Le dépôt reste en attente de vérification; ne relancez pas le paiement.",
+              depositId: externalDepositId,
+              pending: true,
+            });
+          }
+          return;
+        }
+      }
     }
 
     res.status(422).json({
@@ -1200,6 +1481,112 @@ router.post("/wallet/clapay/webhook", async (req: Request, res: Response): Promi
   }
 });
 
+/* FeexPay signs the exact raw request body. The payload is only an identity
+ * hint; the final state always comes from FeexPay's status API. */
+router.post("/wallet/feexpay/webhook", async (req: Request, res: Response): Promise<void> => {
+  const secret = process.env.FEEXPAY_WEBHOOK_SECRET?.trim() ?? "";
+  if (!secret) {
+    res.status(503).json({ error: "FeexPay webhook signature is not configured" });
+    return;
+  }
+  const validSignature = req.rawBody !== undefined && verifyFeexpayWebhookSignature({
+    rawBody: req.rawBody,
+    timestamp: req.header("x-feexpay-timestamp"),
+    deliveryId: req.header("x-feexpay-delivery-id"),
+    signature: req.header("x-feexpay-signature"),
+    secret,
+  });
+  if (!validSignature) {
+    logger.warn({ ip: req.ip }, "[FeexPay Webhook] Invalid signature or stale timestamp");
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+
+  const outerPayload = req.body && typeof req.body === "object"
+    ? req.body as Record<string, unknown>
+    : {};
+  const payload = outerPayload.data && typeof outerPayload.data === "object"
+    ? outerPayload.data as Record<string, unknown>
+    : outerPayload;
+  const reference = typeof payload.reference === "string" ? payload.reference.trim() : "";
+  const callbackInfo = payload.callback_info && typeof payload.callback_info === "object"
+    ? payload.callback_info as Record<string, unknown>
+    : {};
+  const callbackDepositId = typeof callbackInfo.simix_deposit_id === "string"
+    ? callbackInfo.simix_deposit_id
+    : typeof callbackInfo.depositId === "string"
+      ? callbackInfo.depositId
+      : "";
+  const deliveryId = req.header("x-feexpay-delivery-id");
+  const eventName = req.header("x-feexpay-event") ?? "unknown";
+
+  // ACK after signature verification so FeexPay does not wait on our status API.
+  res.status(200).json({ received: true });
+
+  try {
+    if (!reference || !/^[A-Za-z0-9_-]{1,160}$/.test(reference)) {
+      logger.warn({ deliveryId, eventName }, "[FeexPay Webhook] Missing or invalid provider reference");
+      return;
+    }
+
+    let depositId = callbackDepositId;
+    let deposit = depositId
+      ? (await db.select().from(transactionsTable)
+          .where(and(
+            eq(transactionsTable.externalDepositId, depositId),
+            eq(transactionsTable.type, "recharge"),
+          ))
+          .limit(1))[0]
+      : undefined;
+
+    if (!deposit || !isFeexpayDeposit(deposit.externalDepositId ?? "")) {
+      const pendingDeposits = await db.select().from(transactionsTable)
+        .where(and(
+          eq(transactionsTable.status, "pending"),
+          eq(transactionsTable.type, "recharge"),
+          like(transactionsTable.externalDepositId, "feexpay:%"),
+        ))
+        .limit(2000);
+      deposit = pendingDeposits.find(candidate =>
+        parseFeexpayMeta(candidate.gatewayMeta)?.providerReference === reference,
+      );
+      depositId = deposit?.externalDepositId ?? "";
+    }
+    if (!deposit || !depositId || !isFeexpayDeposit(depositId) || deposit.status !== "pending") {
+      logger.info({ deliveryId, eventName }, "[FeexPay Webhook] No pending deposit matches this callback");
+      return;
+    }
+
+    const meta = parseFeexpayMeta(deposit.gatewayMeta);
+    if (!meta) {
+      logger.warn({ depositId, deliveryId }, "[FeexPay Webhook] Stored deposit metadata is invalid");
+      return;
+    }
+    const persistedMeta = await persistFeexpayReference(depositId, reference);
+    if (!persistedMeta) {
+      logger.warn({ depositId, deliveryId }, "[FeexPay Webhook] Reference does not match stored deposit");
+      return;
+    }
+    const client = await getFeexpayClientForDeposit(persistedMeta);
+    if (!client) {
+      logger.warn({ depositId, deliveryId }, "[FeexPay Webhook] FeexPay credentials are unavailable");
+      return;
+    }
+
+    const verifiedStatus = await client.getPaymentStatus(reference);
+    const outcome = await settleVerifiedFeexpayDeposit(depositId, verifiedStatus);
+    if (!outcome.settled && !outcome.failed) {
+      logger.info({ depositId, deliveryId }, "[FeexPay Webhook] Status API did not confirm a terminal matching transaction");
+      return;
+    }
+    if (outcome.settled) {
+      await notifyFeexpayDepositCredit(outcome, deposit, depositId);
+    }
+  } catch (error) {
+    logger.warn({ deliveryId, error: (error as Error).message }, "[FeexPay Webhook] Reconciliation failed; deposit remains pending");
+  }
+});
+
 /* ────────────────────────────────────────────────────────────────
  * POST /wallet/deposit/:depositId/cancel
  * ──────────────────────────────────────────────────────────────── */
@@ -1278,6 +1665,7 @@ router.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res): P
 
   const clapayDeposit = isClapayDeposit(depositId);
   const banffPayDeposit = isBanffPayDeposit(depositId);
+  const feexpayDeposit = isFeexpayDeposit(depositId);
   let clapayMeta: NormalizedClapayGatewayMeta | null = null;
 
   /* Only poll if transaction is still pending */
@@ -1306,6 +1694,29 @@ router.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res): P
           logger.warn(
             { depositId, error: (error as Error).message },
             "[BanffPay Poll] Status check failed; transaction remains pending",
+          );
+        }
+      }
+      const [updated] = await db.select().from(transactionsTable)
+        .where(eq(transactionsTable.id, tx.id)).limit(1);
+      res.json(serializeWalletTransaction(updated ?? tx));
+      return;
+    }
+
+    if (feexpayDeposit) {
+      const meta = parseFeexpayMeta(tx.gatewayMeta);
+      const client = meta ? await getFeexpayClientForDeposit(meta) : null;
+      if (client && meta?.providerReference) {
+        try {
+          const providerStatus = await client.getPaymentStatus(meta.providerReference);
+          const outcome = await settleVerifiedFeexpayDeposit(depositId, providerStatus);
+          if (outcome.settled) {
+            await notifyFeexpayDepositCredit(outcome, tx, depositId);
+          }
+        } catch (error) {
+          logger.warn(
+            { depositId, error: (error as Error).message },
+            "[FeexPay Poll] Status verification failed; transaction remains pending",
           );
         }
       }

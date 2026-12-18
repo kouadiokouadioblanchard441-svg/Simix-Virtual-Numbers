@@ -83,6 +83,14 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - `BANFFPAY_REQUEST_ORIGIN` is an optional merchant label. Côte d’Ivoire provider identifiers must be obtained from BanffPay and configured as `BANFFPAY_PROVIDER_CODE_CI_ORANGE`, `BANFFPAY_PROVIDER_CODE_CI_MOOV`, or `BANFFPAY_PROVIDER_CODE_CI_WAVE` as applicable.
 - BanffPay collection tests must use mocked requests; do not run real charges or credit customer balances from Replit.
 
+## FeexPay direct collections
+
+- FeexPay uses the API v2 network-specific `requesttopay` endpoints for direct Mobile Money deposits; do not use hosted checkout for wallet recharges.
+- Configure `FEEXPAY_API_KEY`, `FEEXPAY_SHOP_ID`, and `FEEXPAY_WEBHOOK_SECRET` as protected server environment variables. Use a sandbox key in Replit; keep the production key in Plesk.
+- Enable only country/operator routes documented by FeexPay. The signed webhook is an identity hint; query FeexPay's status endpoint before crediting a wallet.
+- The webhook URL path is `/api/wallet/feexpay/webhook`. Coris and B-MO remain disabled until the customer OTP confirmation flow is implemented.
+- FeexPay tests must use mocked requests unless the user explicitly requests a sandbox transaction. Never test against production or credit shared Supabase customer balances.
+
 ## Replit setup
 
 The `Start application` workflow runs `bash start-replit.sh` and serves the combined

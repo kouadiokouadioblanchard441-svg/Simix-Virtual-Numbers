@@ -233,6 +233,7 @@ function gwColor(slug: string) {
   const map: Record<string, { bg: string; border: string; text: string; dot: string }> = {
     pawapay: { bg: "bg-violet-600", border: "border-violet-500", text: "text-white", dot: "bg-white" },
     clapay:  { bg: "bg-blue-600",   border: "border-blue-500",   text: "text-white", dot: "bg-white" },
+    feexpay: { bg: "bg-orange-600", border: "border-orange-500", text: "text-white", dot: "bg-white" },
   };
   return map[slug] ?? { bg: "bg-emerald-600", border: "border-emerald-500", text: "text-white", dot: "bg-white" };
 }
@@ -702,7 +703,7 @@ function GatewaysSection({ toast }: { toast: ReturnType<typeof useToast> }) {
   const originalGatewaySlug = modal && modal !== "create" ? modal.slug.toLowerCase() : "";
   const gatewaySlugForForm = (form.slug?.trim() || originalGatewaySlug).toLowerCase();
   const isEnvironmentCredentialGateway =
-    /pawapay|clapay|banffpay/.test(originalGatewaySlug) || /pawapay|clapay|banffpay/.test(gatewaySlugForForm);
+    /pawapay|clapay|banffpay|feexpay/.test(originalGatewaySlug) || /pawapay|clapay|banffpay|feexpay/.test(gatewaySlugForForm);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -719,11 +720,11 @@ function GatewaysSection({ toast }: { toast: ReturnType<typeof useToast> }) {
     const isEdit = modal !== "create";
     const body = {
       name: form.name, slug: form.slug, logoUrl: form.logoUrl,
-      apiUrl: gatewaySlugForForm.includes("banffpay") ? null : form.apiUrl,
+      apiUrl: /banffpay|feexpay/.test(gatewaySlugForForm) ? null : form.apiUrl,
       ...(!isEnvironmentCredentialGateway
         ? { apiKey: form.apiKey, apiSecret: form.apiSecret, webhookSecret: form.webhookSecret }
         : {}),
-      type: gatewaySlugForForm.includes("banffpay") ? "deposit" : form.type,
+      type: /banffpay|feexpay/.test(gatewaySlugForForm) ? "deposit" : form.type,
       supportedCountries: form.supportedCountries ?? [],
       supportedOperators: form.supportedOperators ?? [],
       active: form.active, testMode: form.testMode, notes: form.notes,
@@ -860,7 +861,9 @@ function GatewaysSection({ toast }: { toast: ReturnType<typeof useToast> }) {
               <Input label="Nom *" value={form.name ?? ""} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} placeholder="PawaPay" />
               <Input label="Slug *" value={form.slug ?? ""} onChange={e => setForm(p => ({ ...p, slug: e.target.value }))} placeholder="pawapay" />
             </div>
-            {gatewaySlugForForm.includes("banffpay")
+            {gatewaySlugForForm.includes("feexpay")
+              ? <p className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-3 text-xs text-zinc-300">FeexPay utilise l’API directe v2 : l’URL est fixe et la passerelle sert uniquement aux recharges.</p>
+              : gatewaySlugForForm.includes("banffpay")
               ? <p className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-zinc-300">L’URL BanffPay se configure uniquement avec <code className="text-blue-300">BANFFPAY_BASE_URL</code> dans Plesk.</p>
               : <Input label="URL API" value={form.apiUrl ?? ""} onChange={e => setForm(p => ({ ...p, apiUrl: e.target.value }))} placeholder="https://api.pawapay.io" />}
             {isEnvironmentCredentialGateway ? (
@@ -869,6 +872,8 @@ function GatewaysSection({ toast }: { toast: ReturnType<typeof useToast> }) {
                   <>La clé PawaPay se configure uniquement dans la variable <code className="text-orange-300">PAWAPAY_API_TOKEN</code> de Plesk.</>
                 ) : gatewaySlugForForm.includes("banffpay") ? (
                   <>Configurez dans Plesk : <code className="text-orange-300">BANFFPAY_BASE_URL</code>, <code className="text-orange-300">BANFFPAY_CLIENT_ID</code>, <code className="text-orange-300">BANFFPAY_WALLET_ID</code>, <code className="text-orange-300">BANFFPAY_BANFF_ID</code> et <code className="text-orange-300">BANFFPAY_BANFF_SECRET</code>. Passerelle réservée aux recharges.</>
+                ) : gatewaySlugForForm.includes("feexpay") ? (
+                  <>Configurez <code className="text-orange-300">FEEXPAY_API_KEY</code>, <code className="text-orange-300">FEEXPAY_SHOP_ID</code> et <code className="text-orange-300">FEEXPAY_WEBHOOK_SECRET</code> dans les variables protégées du serveur. La clé sandbox commence par <code className="text-orange-300">test_key_</code>; la production utilise une clé distincte.</>
                 ) : (
                   <>La clé Clapay se configure uniquement dans la variable <code className="text-orange-300">CLAPAY_API_TOKEN</code> de Plesk.</>
                 )}
@@ -882,10 +887,10 @@ function GatewaysSection({ toast }: { toast: ReturnType<typeof useToast> }) {
             {!isEnvironmentCredentialGateway && (
               <Input label="Webhook Secret" type="password" value={form.webhookSecret ?? ""} onChange={e => setForm(p => ({ ...p, webhookSecret: e.target.value }))} placeholder="whsec_…" />
             )}
-            <Sel label="Type de transaction" value={gatewaySlugForForm.includes("banffpay") ? "deposit" : (form.type ?? "both")} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}>
+            <Sel label="Type de transaction" value={/banffpay|feexpay/.test(gatewaySlugForForm) ? "deposit" : (form.type ?? "both")} onChange={e => setForm(p => ({ ...p, type: e.target.value }))}>
               <option value="deposit">Dépôt uniquement</option>
-              {!gatewaySlugForForm.includes("banffpay") && <option value="withdrawal">Retrait uniquement</option>}
-              {!gatewaySlugForForm.includes("banffpay") && <option value="both">Dépôt et retrait</option>}
+              {!/banffpay|feexpay/.test(gatewaySlugForForm) && <option value="withdrawal">Retrait uniquement</option>}
+              {!/banffpay|feexpay/.test(gatewaySlugForForm) && <option value="both">Dépôt et retrait</option>}
             </Sel>
             <LogoField
               label="Logo"
@@ -1143,8 +1148,8 @@ function PaymentMetaBadges({ meta }: { meta: Record<string, unknown> }) {
   return (
     <div className="flex flex-wrap gap-1.5 mt-1.5">
       {gateway && (
-        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${gateway === "clapay" ? "bg-violet-500/15 text-violet-300" : "bg-blue-500/15 text-blue-300"}`}>
-          {gateway === "clapay" ? "Clapay" : "PawaPay"}
+        <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${gateway === "feexpay" ? "bg-orange-500/15 text-orange-300" : gateway === "clapay" ? "bg-violet-500/15 text-violet-300" : "bg-blue-500/15 text-blue-300"}`}>
+          {gateway === "feexpay" ? "FeexPay" : gateway === "clapay" ? "Clapay" : "PawaPay"}
         </span>
       )}
       {country && <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-700/50 text-zinc-300">{country}</span>}
@@ -1238,6 +1243,7 @@ function LogsSection() {
           <option value="">Toutes les passerelles</option>
           <option value="clapay">Clapay</option>
           <option value="pawapay">PawaPay</option>
+          <option value="feexpay">FeexPay</option>
         </select>
         <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="bg-zinc-800/60 border border-zinc-700/60 rounded-xl px-3 py-2 text-sm text-white focus:outline-none">
           <option value="">Tous les statuts</option>

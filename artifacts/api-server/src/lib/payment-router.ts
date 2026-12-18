@@ -12,7 +12,8 @@ import { PawaPayClient, getProviderForCountry } from "./pawapay";
 import { ClapayClient } from "./clapay";
 import { BanffPayClient } from "./banffpay";
 import { resolveBanffPayCollectionConfig } from "./banffpay-collection";
-import { resolveBanffPayCredentials, resolvePawaPayCredentials, resolveClapayCredentials } from "./gateway-credentials";
+import { FeexpayClient, getFeexpayNetworkCode } from "./feexpay";
+import { resolveBanffPayCredentials, resolvePawaPayCredentials, resolveClapayCredentials, resolveFeexpayCredentials, resolveFeexpayWebhookSecret } from "./gateway-credentials";
 import { logger } from "./logger";
 
 /* ── Operator slug normalizer ────────────────────────────────────────────
@@ -92,7 +93,17 @@ export interface RouterResultBanffPay {
   routeId: string;
   priority: "primary" | "secondary" | "tertiary";
 }
-export type RouterResult = RouterResultPawaPay | RouterResultClapay | RouterResultBanffPay;
+export interface RouterResultFeexpay {
+  type: "feexpay";
+  client: FeexpayClient;
+  network: string;
+  gatewayId: string;
+  gatewaySlug: string;
+  gatewayName: string;
+  routeId: string;
+  priority: "primary" | "secondary" | "tertiary";
+}
+export type RouterResult = RouterResultPawaPay | RouterResultClapay | RouterResultBanffPay | RouterResultFeexpay;
 
 export class GatewayRouteUnavailableError extends Error {
   constructor(message: string) {
@@ -119,6 +130,12 @@ async function buildBanffPayClient(): Promise<BanffPayClient | null> {
   const creds = await resolveBanffPayCredentials();
   if (!creds) return null;
   return new BanffPayClient(creds);
+}
+
+function buildFeexpayClient(): FeexpayClient | null {
+  const creds = resolveFeexpayCredentials();
+  if (!creds || !resolveFeexpayWebhookSecret()) return null;
+  return new FeexpayClient(creds.apiKey, creds.shopId);
 }
 
 /* ════════════════════════════════════════════════════════════════════
@@ -184,6 +201,23 @@ export async function resolveGateway(
       );
     }
     return { type: "banffpay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
+  }
+
+  if (slug.includes("feexpay")) {
+    const network = getFeexpayNetworkCode(country, operatorSlug);
+    if (!network) {
+      throw new GatewayRouteUnavailableError(
+        `FeexPay ne prend pas en charge l'opérateur ${operatorSlug} pour ${country}.`,
+      );
+    }
+    const client = buildFeexpayClient();
+    if (!client) {
+      logger.warn({ routeId: route.routeId }, "[PaymentRouter] FeexPay route found but environment credentials are unavailable");
+      throw new GatewayRouteUnavailableError(
+        "Configurez FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET dans les variables d’environnement.",
+      );
+    }
+    return { type: "feexpay", client, network, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
   }
 
   logger.warn({ gatewaySlug: route.gatewaySlug }, "[PaymentRouter] Unknown gateway slug — cannot build client");
