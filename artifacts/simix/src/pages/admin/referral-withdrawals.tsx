@@ -11,8 +11,6 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-type Gateway = "pawapay" | "clapay";
-
 const STATUS_TABS: { value: string; label: string }[] = [
   { value: "pending", label: "En attente" },
   { value: "paid", label: "Payés" },
@@ -56,7 +54,7 @@ function payoutStatusText(payout: AdminPayoutRecord) {
 
 function WithdrawalRow({ w, onDone }: { w: ReferralWithdrawal; onDone: () => void }) {
   const { toast } = useToast();
-  const [gateway, setGateway] = useState<Gateway>("pawapay");
+  const gateway = "clapay" as const;
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [operatorOtp, setOperatorOtp] = useState("");
@@ -190,16 +188,6 @@ function WithdrawalRow({ w, onDone }: { w: ReferralWithdrawal; onDone: () => voi
         <div className="space-y-2">
           {sendable && (
             <>
-              <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wide">Passerelle de paiement</label>
-              <select
-                data-testid={`referral-gateway-${w.id}`}
-                value={gateway}
-                onChange={(event) => { setGateway(event.target.value as Gateway); setOperatorOtp(""); setOtpRequested(false); setLocalPayout(null); setSendError(""); }}
-                disabled={payoutInProgress}
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-white"
-              >
-                <option value="pawapay">PawaPay</option><option value="clapay">Clapay</option>
-              </select>
               {gateway === "clapay" && needsOtp && (
                 <div>
                   <label htmlFor={`referral-otp-${w.id}`} className="block text-xs font-semibold text-zinc-400 mb-1">Code OTP opérateur (pas le PIN)</label>
@@ -224,7 +212,7 @@ function WithdrawalRow({ w, onDone }: { w: ReferralWithdrawal; onDone: () => voi
                 className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-colors disabled:opacity-50"
               >
                 {sending || attemptLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : attempt?.status === "unknown" ? <RefreshCw className="w-3.5 h-3.5" /> : <Smartphone className="w-3.5 h-3.5" />}
-                {sending ? "Envoi en cours…" : attempt?.status === "unknown" ? "Reprendre avec la même clé" : `Envoyer via ${gateway === "pawapay" ? "PawaPay" : "Clapay"}`}
+                {sending ? "Envoi en cours…" : attempt?.status === "unknown" ? "Reprendre avec la même clé" : "Envoyer via Clapay"}
               </button>
             </>
           )}

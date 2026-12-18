@@ -52,12 +52,20 @@ FIVESIM_API_KEY=<votre clé API 5sim.net>
 #### Paiements mobile money
 
 ```
-PAWAPAY_API_TOKEN=<votre token PawaPay>
-PAWAPAY_ENV=production
-MOBILE_MONEY_GATEWAY=pawapay
+FEEXPAY_API_KEY=<clé API FeexPay>
+FEEXPAY_SHOP_ID=<identifiant de boutique FeexPay>
+FEEXPAY_WEBHOOK_SECRET=<secret webhook FeexPay>
+FEEXPAY_CARD_ENABLED=true
+FEEXPAY_PI_SPI_ENABLED=false
+CLAPAY_API_TOKEN=<jeton Clapay>
+BANFFPAY_CLIENT_ID=<identifiant client BanffPay>
+BANFFPAY_WALLET_ID=<identifiant portefeuille BanffPay>
+BANFFPAY_BANFF_ID=<identifiant marchand BanffPay>
+BANFFPAY_BANFF_SECRET=<secret marchand BanffPay>
 ```
 
-> Les identifiants Clapay (si utilisé) se configurent depuis **Admin → Routage des paiements → Passerelles**.
+> Configurez les identifiants côté serveur dans les variables d'environnement Plesk. Les tests depuis Replit doivent utiliser des requêtes simulées.
+> L’approbation KYB de la boutique pour la carte a été confirmée. PI SPI reste désactivé jusqu’à son activation explicite par FeexPay.
 
 #### Emails transactionnels
 
@@ -223,9 +231,8 @@ puis `dist/index.cjs` démarre automatiquement les services dans cet ordre :
 5. Seeding du routage de paiement
 6. Synchronisation des pays 5sim (si clé configurée)
 7. Démarrage du poller SMS 5sim (intervalle : 15s)
-8. Démarrage de la réconciliation PawaPay (intervalle : 30s)
-9. Démarrage de la réconciliation Clapay (intervalle : 5min)
-10. Frontend React servi depuis `public/`
+8. Démarrage de la réconciliation Clapay (intervalle : 5min)
+9. Frontend React servi depuis `public/`
 
 **Aucune étape manuelle nécessaire.**
 
@@ -270,6 +277,6 @@ L'accès admin requiert **deux étapes** de sécurité :
 | `Admin JWT signing failed` | `ADMIN_JWT_SECRET` non défini | Ajouter `ADMIN_JWT_SECRET` dans les variables Plesk |
 | Impossible d'accéder à /admin | `ADMIN_ACCESS_TOKEN` non défini | Ajouter `ADMIN_ACCESS_TOKEN` dans les variables Plesk |
 | Pas de numéros disponibles | Clé 5sim non configurée ou solde insuffisant | Vérifier `FIVESIM_API_KEY` + solde sur 5sim.net |
-| Paiements ne fonctionnent pas | Token PawaPay manquant ou invalide | Vérifier `PAWAPAY_API_TOKEN` et `PAWAPAY_ENV` |
+| Paiements ne fonctionnent pas | Passerelle non configurée ou route inactive | Vérifier les identifiants serveur et l'état du routage |
 | Emails OTP non reçus | Clé Resend manquante | Vérifier `RESEND_API_KEY` et `EMAIL_FROM` |
 | Logs du serveur | Accès aux logs | Plesk → Node.js → Logs |

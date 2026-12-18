@@ -1,7 +1,6 @@
 import { strict as assert } from "node:assert";
 import { afterEach, test } from "node:test";
 import { ClapayClient } from "../src/lib/clapay";
-import { PawaPayClient } from "../src/lib/pawapay";
 
 const savedFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = savedFetch; });
@@ -41,37 +40,4 @@ test("Clapay payout initiation uses the payment CASHIN/API contract and catalogu
   assert.equal(requests[0]!.body.tunnel, "API");
   assert.deepEqual(requests[0]!.body.operators_code, ["OM"]);
   assert.equal(requests[0]!.body.operator_otp, "654321");
-});
-
-test("PawaPay payout creation and status use the v2 endpoints", async () => {
-  const requests: Array<{ url: string; method: string; body?: Record<string, unknown> }> = [];
-  globalThis.fetch = async (input, init) => {
-    const url = String(input);
-    const method = String(init?.method ?? "GET");
-    requests.push({
-      url,
-      method,
-      ...(typeof init?.body === "string" ? { body: JSON.parse(init.body) as Record<string, unknown> } : {}),
-    });
-    const payload = url.endsWith("/v2/payouts")
-      ? { payoutId: "stable-id", status: "ACCEPTED" }
-      : { status: "FOUND", data: { payoutId: "stable-id", status: "PROCESSING" } };
-    return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
-  };
-
-  const client = new PawaPayClient("test-token", "sandbox");
-  const init = await client.initiatePayout({
-    payoutId: "stable-id",
-    amount: "100",
-    currency: "XOF",
-    recipient: { type: "MMO", accountDetails: { phoneNumber: "2250700000000", provider: "ORANGE_CIV" } },
-  });
-  const status = await client.getPayoutStatus("stable-id");
-
-  assert.equal(init.status, "ACCEPTED");
-  assert.equal(requests[0]!.method, "POST");
-  assert.match(requests[0]!.url, /\/v2\/payouts$/);
-  assert.equal(requests[0]!.body?.payoutId, "stable-id");
-  assert.equal(status.status, "FOUND");
-  assert.match(requests[1]!.url, /\/v2\/payouts\/stable-id$/);
 });

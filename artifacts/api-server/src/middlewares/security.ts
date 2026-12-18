@@ -36,11 +36,9 @@ async function refreshIpBlacklist(): Promise<void> {
 }
 
 /* Payment gateway webhook paths — must NEVER be blocked by maintenance / rate-limit / IP blacklist.
- * PawaPay and Clapay call these endpoints from their own servers to confirm payment completion.
+ * Payment providers call these endpoints from their own servers to confirm payment completion.
  * Blocking them means payments are validated on the gateway side but never credited to users. */
 const WEBHOOK_PATHS = [
-  "/api/wallet/pawapay/webhook",
-  "/api/wallet/pawapay/refund-webhook",
   "/api/wallet/clapay/webhook",
 ];
 

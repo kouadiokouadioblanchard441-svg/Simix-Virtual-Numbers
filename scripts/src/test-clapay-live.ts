@@ -38,10 +38,7 @@ async function run() {
   if (!token) { console.log(`  ${ERR} Token manquant`); process.exit(1); }
   console.log(`  ${OK} Token présent.`);
 
-  const gateway = (await db.select().from(systemSettingsTable)
-    .where(eq(systemSettingsTable.key, "mobile_money_gateway")).limit(1))[0]?.value
-    ?? process.env.MOBILE_MONEY_GATEWAY ?? "?";
-  console.log(`  ${INF} Gateway actif : ${gateway}`);
+  console.log(`  ${INF} Passerelle testée : Clapay`);
 
   /* ── 2. Login via API server ── */
   console.log(`\n${HDR} 2. Login compte démo via API server`);

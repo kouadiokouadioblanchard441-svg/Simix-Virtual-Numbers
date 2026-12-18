@@ -1,7 +1,7 @@
 /**
  * Mock SMS provider. Schedules a realistic verification SMS to "arrive"
  * a few seconds after the number is requested. In production this would be
- * replaced with a real provider (e.g. PawaPay, SMS-Activate, etc.).
+ * replaced with a real SMS provider.
  */
 import { db, smsMessagesTable, virtualNumbersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";

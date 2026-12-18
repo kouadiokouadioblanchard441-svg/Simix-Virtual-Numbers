@@ -21530,11 +21530,11 @@ var require_accept = __commonJS({
       return values;
     }
     function skipOptionalWhitespace(header, index2) {
-      var cursor2 = index2;
-      while (header.charCodeAt(cursor2) === 32 || header.charCodeAt(cursor2) === 9) {
-        cursor2++;
+      var cursor = index2;
+      while (header.charCodeAt(cursor) === 32 || header.charCodeAt(cursor) === 9) {
+        cursor++;
       }
-      return cursor2;
+      return cursor;
     }
   }
 });
@@ -44328,7 +44328,7 @@ var init_transactions = __esm({
         /**
          * Gateway-specific metadata stored as JSON string.
          * For Clapay: { clapaySignature, clapayCurrency, clapayCountry }
-         * For PawaPay: { provider, currency }
+         * Provider-specific reference and currency metadata.
          */
         gatewayMeta: text("gateway_meta"),
         createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
@@ -66327,8 +66327,8 @@ var require_ponyfill_es2018 = __commonJS({
         // without modifying the queue.
         peek() {
           const front = this._front;
-          const cursor2 = this._cursor;
-          return front._elements[cursor2];
+          const cursor = this._cursor;
+          return front._elements[cursor];
         }
       }
       const AbortSteps = /* @__PURE__ */ Symbol("[[AbortSteps]]");
@@ -72625,7 +72625,7 @@ var require_gaxios2 = __commonJS({
     var retry_js_1 = require_retry4();
     var stream_1 = require("stream");
     var interceptor_js_1 = require_interceptor2();
-    var randomUUID7 = async () => globalThis.crypto?.randomUUID() || (await import("crypto")).randomUUID();
+    var randomUUID8 = async () => globalThis.crypto?.randomUUID() || (await import("crypto")).randomUUID();
     var HTTP_STATUS_NO_CONTENT = 204;
     var Gaxios = class {
       agentCache = /* @__PURE__ */ new Map();
@@ -72898,7 +72898,7 @@ var require_gaxios2 = __commonJS({
          */
         ["Blob", "File", "FormData"].includes(opts.data?.constructor?.name || "");
         if (opts.multipart?.length) {
-          const boundary = await randomUUID7();
+          const boundary = await randomUUID8();
           preparedHeaders.set("content-type", `multipart/related; boundary=${boundary}`);
           opts.body = stream_1.Readable.from(this.getMultipartRequest(opts.multipart, boundary));
         } else if (shouldDirectlyPassData) {
@@ -85757,204 +85757,183 @@ var require_src17 = __commonJS({
   }
 });
 
-// artifacts/api-server/src/lib/pawapay.ts
-var pawapay_exports = {};
-__export(pawapay_exports, {
-  COUNTRY_CURRENCY: () => COUNTRY_CURRENCY,
-  COUNTRY_TO_PAWAPAY_PROVIDER: () => COUNTRY_TO_PAWAPAY_PROVIDER,
-  ISO2_TO_ISO3: () => ISO2_TO_ISO3,
-  PawaPayClient: () => PawaPayClient,
-  buildMSISDN: () => buildMSISDN,
-  generateDepositId: () => generateDepositId,
-  getPawaPayOperationConfig: () => getPawaPayOperationConfig,
-  getProviderForCountry: () => getProviderForCountry,
-  normalizePawaPayProvider: () => normalizePawaPayProvider,
-  verifyContentDigest: () => verifyContentDigest
+// artifacts/api-server/src/lib/clapay.ts
+var clapay_exports = {};
+__export(clapay_exports, {
+  CLAPAY_PREFIX: () => CLAPAY_PREFIX,
+  CLAPAY_TERMINAL_FAILURE: () => CLAPAY_TERMINAL_FAILURE,
+  CLAPAY_TERMINAL_SUCCESS: () => CLAPAY_TERMINAL_SUCCESS,
+  ClapayClient: () => ClapayClient,
+  clapayOperatorRequiresOtp: () => clapayOperatorRequiresOtp,
+  clapayOperatorSupportsMethod: () => clapayOperatorSupportsMethod,
+  extractClapayTransactionId: () => extractClapayTransactionId,
+  findClapayOperator: () => findClapayOperator,
+  formatClapayPhone: () => formatClapayPhone,
+  getClapayOperatorPaymentUrl: () => getClapayOperatorPaymentUrl,
+  isClapayCancellationAcknowledged: () => isClapayCancellationAcknowledged,
+  isClapayDeposit: () => isClapayDeposit,
+  isClapayTerminalStatus: () => isClapayTerminalStatus,
+  makeClapayDepositId: () => makeClapayDepositId,
+  mapClapayStatusToDb: () => mapClapayStatusToDb,
+  normalizeClapayStatus: () => normalizeClapayStatus,
+  parseClapayMeta: () => parseClapayMeta,
+  serializeClapayMeta: () => serializeClapayMeta
 });
-function getPawaPayOperationConfig(operationTypes, operationType) {
-  if (!operationTypes) return void 0;
-  if (Array.isArray(operationTypes)) {
-    for (const operation of operationTypes) {
-      const config2 = operation[operationType];
-      if (config2) return config2;
+function getClapayOperatorPaymentUrl(response) {
+  for (const raw of [response.payment_url_operator, response.payment_url]) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    try {
+      const url3 = new URL(raw.trim());
+      if (url3.protocol === "https:" && !url3.username && !url3.password) return url3.href;
+    } catch {
     }
-    return void 0;
   }
-  return operationTypes[operationType];
+  return null;
 }
-function generateDepositId() {
-  return crypto.randomUUID();
+function isClapayCancellationAcknowledged(response) {
+  const status = String(response.status ?? response.status_payment ?? "").toUpperCase();
+  return response.success === true || ["SUCCESS", "CANCELLED", "CANCELED", "DESTROYED"].includes(status);
 }
-function buildMSISDN(phoneNumber, dialCode) {
-  const digits = phoneNumber.replace(/\D/g, "");
-  if (!dialCode) return digits;
-  const countryDigits = dialCode.replace(/\D/g, "");
-  if (digits.startsWith(countryDigits) && digits.length > countryDigits.length + 6) {
-    return digits;
+function clapayOperatorRequiresOtp(operator) {
+  return operator.otpstarter?.MERCHANT === true;
+}
+function clapayOperatorSupportsMethod(operator, method) {
+  if (operator.active !== true || typeof operator.codeoperator !== "string" || !operator.codeoperator.trim()) return false;
+  if (!operator.code || !Object.hasOwn(operator.code, method)) return true;
+  const capability = operator.code[method];
+  return typeof capability === "string" && capability.trim().length > 0 && capability.trim().toLowerCase() !== "none";
+}
+function findClapayOperator(operators, country, methodSlug) {
+  const normalize4 = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const slug = normalize4(methodSlug);
+  if (!slug) return null;
+  const codeOf = (op) => normalize4(typeof op.codeoperator === "string" ? op.codeoperator : "");
+  const nameOf = (op) => normalize4(typeof op.name === "string" ? op.name : "");
+  const isOrangeAlias = (op) => codeOf(op) === "om" && (slug.includes("orange") || slug === "om");
+  const brandAliases = CLAPAY_OPERATOR_BRANDS[country.trim().toUpperCase()]?.find((aliases) => aliases.includes(slug));
+  return operators.find((op) => codeOf(op) === slug) ?? operators.find(isOrangeAlias) ?? operators.find((op) => {
+    const code = codeOf(op);
+    const name2 = nameOf(op);
+    return name2.length > 0 && (slug === name2 || slug.includes(name2) || name2.includes(slug)) || code.length > 2 && (slug.startsWith(code) || slug.endsWith(code));
+  }) ?? operators.find((op) => brandAliases?.includes(codeOf(op)) || brandAliases?.includes(nameOf(op))) ?? null;
+}
+function formatClapayPhone(phoneNumber, dialCode, countryCode) {
+  const countryDigits = (dialCode ?? "").replace(/\D/g, "");
+  let localDigits = phoneNumber.replace(/\D/g, "");
+  if (!countryDigits) return `+${localDigits}`;
+  const cc = (countryCode ?? "").toUpperCase();
+  if (LOCAL_FORMAT_ONLY_COUNTRIES.has(cc)) {
+    if (localDigits.startsWith(countryDigits)) {
+      localDigits = localDigits.slice(countryDigits.length);
+    }
+    if (!localDigits.startsWith("0")) {
+      localDigits = "0" + localDigits;
+    }
+    return localDigits;
   }
-  return `${countryDigits}${digits}`;
+  if (localDigits.startsWith(countryDigits)) {
+    return `+${localDigits}`;
+  }
+  const keepZero = KEEP_LEADING_ZERO_COUNTRIES.has(cc);
+  if (!keepZero && localDigits.startsWith("0")) {
+    localDigits = localDigits.slice(1);
+  }
+  return `+${countryDigits}${localDigits}`;
 }
-function getProviderForCountry(countryCode, methodSlug) {
-  const providers = COUNTRY_TO_PAWAPAY_PROVIDER[countryCode.toUpperCase()] ?? [];
-  if (providers.length === 0) return null;
-  const slug = methodSlug.toLowerCase().replace(/[-\s]+/g, "_");
-  if (slug.includes("orange")) return providers.find((p) => p.startsWith("ORANGE_")) ?? providers[0];
-  if (slug.includes("mtn")) return providers.find((p) => p.startsWith("MTN_")) ?? providers[0];
-  if (slug.includes("wave")) return providers.find((p) => p.startsWith("WAVE_")) ?? providers[0];
-  if (slug.includes("moov")) return providers.find((p) => p.startsWith("MOOV_")) ?? providers[0];
-  if (slug.includes("airtel")) return providers.find((p) => p.startsWith("AIRTEL_")) ?? providers[0];
-  if (slug.includes("mpesa") || slug.includes("m-pesa")) return providers.find((p) => p.startsWith("MPESA_")) ?? providers[0];
-  if (slug.includes("vodafone")) return providers.find((p) => p.startsWith("VODAFONE_")) ?? providers[0];
-  if (slug.includes("free")) return providers.find((p) => p.startsWith("FREE_")) ?? providers[0];
-  if (slug.includes("tmoney")) return providers.find((p) => p.startsWith("TMONEY_")) ?? providers[0];
-  if (slug.includes("flooz")) return providers.find((p) => p.startsWith("FLOOZ_")) ?? providers[0];
-  if (slug.includes("expresso")) return providers.find((p) => p.startsWith("EXPRESSO_")) ?? providers[0];
-  return providers[0];
+function normalizeClapayStatus(status) {
+  const s2 = status.trim().toUpperCase();
+  if (CLAPAY_TERMINAL_SUCCESS.has(s2)) return "completed";
+  if (CLAPAY_TERMINAL_FAILURE.has(s2)) return "failed";
+  return "pending";
 }
-function normalizePawaPayProvider(countryCode, provider) {
-  const normalized = provider.trim().toUpperCase().replace(/[-\s]+/g, "_");
-  if (!countryCode) return normalized;
-  const country = countryCode.trim().toUpperCase();
-  const providers = COUNTRY_TO_PAWAPAY_PROVIDER[country] ?? [];
-  const iso3 = ISO2_TO_ISO3[country] ?? country;
-  if (providers.includes(normalized)) return normalized;
-  if (normalized.endsWith(`_${iso3}`)) return normalized;
-  return getProviderForCountry(country, normalized) ?? normalized;
+function isClapayTerminalStatus(status) {
+  return normalizeClapayStatus(status) !== "pending";
 }
-function verifyContentDigest(rawBody, contentDigestHeader) {
-  if (!contentDigestHeader) return true;
-  const match2 = contentDigestHeader.match(/^(sha-256|sha-512)=:([A-Za-z0-9+/=]+):$/);
-  if (!match2) return false;
-  const [, alg, expectedB64] = match2;
-  const hashAlg = alg === "sha-512" ? "sha512" : "sha256";
-  const actual = (0, import_node_crypto11.createHash)(hashAlg).update(rawBody, "utf8").digest("base64");
-  return actual === expectedB64;
+function mapClapayStatusToDb(status) {
+  return normalizeClapayStatus(status);
 }
-var import_node_crypto11, ISO2_TO_ISO3, COUNTRY_TO_PAWAPAY_PROVIDER, COUNTRY_CURRENCY, PawaPayClient;
-var init_pawapay = __esm({
-  "artifacts/api-server/src/lib/pawapay.ts"() {
+function serializeClapayMeta(meta3) {
+  return JSON.stringify(meta3);
+}
+function parseClapayMeta(raw) {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw);
+    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function makeClapayDepositId(uuid5) {
+  return `${CLAPAY_PREFIX}${uuid5}`;
+}
+function isClapayDeposit(externalDepositId) {
+  return externalDepositId.startsWith(CLAPAY_PREFIX);
+}
+function extractClapayTransactionId(externalDepositId) {
+  return externalDepositId.slice(CLAPAY_PREFIX.length);
+}
+var import_node_crypto11, CLAPAY_OPERATOR_BRANDS, LOCAL_FORMAT_ONLY_COUNTRIES, KEEP_LEADING_ZERO_COUNTRIES, CLAPAY_TERMINAL_SUCCESS, CLAPAY_TERMINAL_FAILURE, ClapayClient, CLAPAY_PREFIX;
+var init_clapay = __esm({
+  "artifacts/api-server/src/lib/clapay.ts"() {
     "use strict";
     import_node_crypto11 = require("node:crypto");
-    ISO2_TO_ISO3 = {
-      CI: "CIV",
-      SN: "SEN",
-      CM: "CMR",
-      GH: "GHA",
-      NG: "NGA",
-      KE: "KEN",
-      TZ: "TZA",
-      UG: "UGA",
-      MZ: "MOZ",
-      ZM: "ZMB",
-      RW: "RWA",
-      GA: "GAB",
-      CG: "COG",
-      TD: "TCD",
-      BF: "BFA",
-      ML: "MLI",
-      GN: "GIN",
-      TG: "TGO",
-      BJ: "BEN",
-      NE: "NER",
-      MR: "MRT",
-      GW: "GNB",
-      MG: "MDG",
-      ZW: "ZWE",
-      ZA: "ZAF",
-      AO: "AGO",
-      ET: "ETH",
-      MW: "MWI",
-      EG: "EGY",
-      MA: "MAR",
-      SL: "SLE",
-      LR: "LBR",
-      CD: "COD",
-      SS: "SSD",
-      SD: "SDN"
+    init_logger2();
+    CLAPAY_OPERATOR_BRANDS = {
+      GH: [["airtel", "airtelmoney", "airteltigo", "airteltigomoney", "atmoney"]],
+      TG: [["flooz", "moov", "moovmoney", "moovafrica", "moovmoneyflooz"]]
     };
-    COUNTRY_TO_PAWAPAY_PROVIDER = {
-      CI: ["ORANGE_CIV", "MTN_MOMO_CIV", "MOOV_CIV"],
-      SN: ["ORANGE_SEN", "WAVE_SEN", "FREE_SEN", "EXPRESSO_SEN"],
-      CM: ["MTN_MOMO_CMR", "ORANGE_CMR"],
-      GH: ["MTN_MOMO_GHA", "VODAFONE_GHA", "AIRTELTIGO_GHA"],
-      NG: ["MTN_MOMO_NGA", "AIRTEL_NGA"],
-      KE: ["MPESA_KEN", "AIRTEL_KEN"],
-      TZ: ["MPESA_TZA", "VODACOM_TZA", "AIRTEL_TZA", "TIGO_TZA"],
-      UG: ["MTN_MOMO_UGA", "AIRTEL_UGA"],
-      MZ: ["MPESA_MOZ", "VODACOM_MOZ"],
-      ZM: ["AIRTEL_OAPI_ZMB", "MTN_MOMO_ZMB"],
-      RW: ["MTN_MOMO_RWA", "AIRTEL_RWA"],
-      GA: ["AIRTEL_GAB"],
-      CG: ["MTN_MOMO_COG", "AIRTEL_COG"],
-      TD: ["AIRTEL_TCD"],
-      BF: ["ORANGE_BFA", "MOOV_BFA"],
-      ML: ["ORANGE_MLI", "MOBICASH_MLI"],
-      GN: ["ORANGE_GIN", "MTN_MOMO_GIN"],
-      TG: ["TMONEY_TGO", "FLOOZ_TGO"],
-      BJ: ["MTN_MOMO_BEN", "MOOV_BEN"],
-      NE: ["AIRTEL_NER"],
-      MR: ["MOOV_MRT"],
-      GW: ["MOOV_GNB"],
-      MG: ["MVOLA_MDG", "AIRTEL_MDG"],
-      ZW: ["ECONET_ZWE"],
-      ZA: ["MPESA_ZAF"],
-      AO: ["UNITEL_AGO"],
-      ET: ["MPESA_ETH"],
-      MW: ["TNM_MWI", "AIRTEL_MWI"],
-      EG: ["ORANGE_EGY", "VODAFONE_EGY"],
-      MA: ["ORANGE_MAR", "IAM_MAR"],
-      SL: ["ORANGE_SLE"]
-    };
-    COUNTRY_CURRENCY = {
-      CI: "XOF",
-      SN: "XOF",
-      BJ: "XOF",
-      BF: "XOF",
-      ML: "XOF",
-      NE: "XOF",
-      TG: "XOF",
-      GW: "XOF",
-      CM: "XAF",
-      GA: "XAF",
-      CG: "XAF",
-      TD: "XAF",
-      MR: "MRU",
-      GH: "GHS",
-      NG: "NGN",
-      KE: "KES",
-      TZ: "TZS",
-      UG: "UGX",
-      MZ: "MZN",
-      ZM: "ZMW",
-      RW: "RWF",
-      MW: "MWK",
-      ZW: "ZWL",
-      MG: "MGA",
-      GN: "GNF",
-      ZA: "ZAR",
-      AO: "AOA",
-      ET: "ETB",
-      EG: "EGP",
-      MA: "MAD",
-      SL: "SLL"
-    };
-    PawaPayClient = class {
+    LOCAL_FORMAT_ONLY_COUNTRIES = /* @__PURE__ */ new Set(["CI", "BJ"]);
+    KEEP_LEADING_ZERO_COUNTRIES = /* @__PURE__ */ new Set(["CI", "BJ"]);
+    CLAPAY_TERMINAL_SUCCESS = /* @__PURE__ */ new Set(["SUCCESS", "SUCCESSFUL", "COMPLETED"]);
+    CLAPAY_TERMINAL_FAILURE = /* @__PURE__ */ new Set([
+      "FAILED",
+      "CANCELLED",
+      "CANCELED",
+      "REJECTED",
+      "REFUSED",
+      "DECLINED",
+      "TIMEOUT",
+      "EXPIRED"
+    ]);
+    ClapayClient = class {
       token;
       baseUrl;
-      constructor(token, env = "production") {
-        this.token = token;
-        this.baseUrl = env === "sandbox" ? "https://api.sandbox.pawapay.io" : "https://api.pawapay.io";
+      requestTimeoutMs;
+      /** Internal cache partition only; never return this fingerprint to the panel. */
+      getCatalogueCacheKey() {
+        return (0, import_node_crypto11.createHash)("sha256").update(JSON.stringify([this.baseUrl, this.token])).digest("hex");
       }
-      async request(path6, method = "GET", body) {
-        const res = await fetch(`${this.baseUrl}${path6}`, {
+      constructor(token, baseUrl = "https://nw-api.clapay.app/nowallet/api", requestTimeoutMs = 3e4) {
+        this.token = token;
+        this.requestTimeoutMs = Math.min(3e4, Math.max(500, requestTimeoutMs));
+        this.baseUrl = baseUrl.replace(/\/$/, "").replace(/\/nowallet\/api$/, "");
+      }
+      buildUrl(path6, params) {
+        const encoded = path6.split("/").map((seg) => encodeURIComponent(decodeURIComponent(seg))).join("/");
+        const url3 = new URL(`${this.baseUrl}${encoded}`);
+        if (params) {
+          for (const [k, v] of Object.entries(params)) {
+            url3.searchParams.set(k, v);
+          }
+        }
+        return url3.toString();
+      }
+      async request(path6, method = "GET", body, params) {
+        const url3 = this.buildUrl(path6, params);
+        logger.debug({ method, path: path6 }, "[Clapay] \u2192 outgoing request");
+        const start2 = Date.now();
+        const res = await fetch(url3, {
           method,
           headers: {
             Authorization: `Bearer ${this.token}`,
             "Content-Type": "application/json",
             Accept: "application/json"
           },
-          body: body ? JSON.stringify(body) : void 0
+          body: body ? JSON.stringify(body) : void 0,
+          signal: AbortSignal.timeout(this.requestTimeoutMs)
         });
+        const elapsed = Date.now() - start2;
         const text2 = await res.text();
         let json3;
         try {
@@ -85963,83 +85942,163 @@ var init_pawapay = __esm({
           json3 = text2;
         }
         if (!res.ok) {
-          throw new Error(`PawaPay ${res.status}: ${typeof json3 === "string" ? json3 : JSON.stringify(json3)}`);
+          const errData = typeof json3 === "object" && json3 !== null ? json3 : {};
+          const errMsg = String(errData.message ?? errData.error ?? text2).slice(0, 200);
+          logger.error({ method, path: path6, status: res.status, elapsed, errMsg }, "[Clapay] \u2717 HTTP error");
+          const err = new Error(`Clapay ${res.status}: ${errMsg}`);
+          err.code = String(res.status);
+          throw err;
+        }
+        logger.info({ method, path: path6, status: res.status, elapsed }, "[Clapay] \u2713 request complete");
+        if (elapsed > 5e3) {
+          logger.warn({ method, path: path6, elapsed }, "[Clapay] slow response");
         }
         return json3;
       }
       /**
-       * Initiate a deposit (v2).
-       * IMPORTANT: Store the depositId in your DB BEFORE calling this.
-       * Status ACCEPTED = pending, wait for webhook or poll.
-       * Status REJECTED = payment refused, user must retry.
+       * Initiate a Mobile Money payment.
+       * Returns the NoWallet signature and optional operator deep-link/OTP data.
+       *
+       * IMPORTANT:
+       *  - amount must be a whole integer (floor before calling)
+       *  - operators_code contains exactly one codeoperator short code (e.g. ["OM"])
+       *  - Store `signature` in transactions.gateway_meta — required for cancellation
        */
-      async initiateDeposit(params) {
-        return this.request("/v2/deposits", "POST", params);
+      async initiatePayment(params) {
+        const safeParams = { ...params, amount: Math.floor(params.amount) };
+        const response = await this.request(
+          "/nowallet/api/init/payment",
+          "POST",
+          safeParams
+        );
+        return !response.signature && response.data?.signature ? response.data : response;
       }
-      /**
-       * Check the current status of a deposit (v2).
-       * Returns {status:"FOUND", data:{...}} or {status:"NOT_FOUND"}.
-       * Poll only if webhook is not configured or as reconciliation.
-       */
-      async getDepositStatus(depositId) {
-        return this.request(`/v2/deposits/${depositId}`);
-      }
-      /**
-       * Predict the correct provider code for a given phone number (v2).
-       * Also sanitizes and validates the phone number.
-       * ALWAYS call this before initiating a deposit — most reliable way to get provider.
-       * Returns null if country not configured or phone number invalid.
-       */
-      async predictProvider(phoneNumber) {
+      /** POST /nowallet/api/check/status/payment */
+      async checkPaymentStatus(signature) {
         try {
-          const result = await this.request(
-            "/v2/predict-provider",
+          const response = await this.request(
+            "/nowallet/api/check/status/payment",
             "POST",
-            { phoneNumber }
+            { signature }
           );
-          if (result.errorCode) {
-            return null;
+          const wrapped = response.data;
+          return wrapped ?? response;
+        } catch (error62) {
+          if (error62.code === "404") {
+            return { status: "UNKNOWN", signature };
           }
-          if (result.provider) return result;
-          return null;
-        } catch {
-          return null;
+          throw error62;
         }
       }
       /**
-       * Get active configuration for this merchant account (v2).
-       * Contains all configured providers, currencies, limits.
+       * Cancel a pending payment by signature.
+       * Docs: POST /nowallet/api/destroy/signature
        */
-      async getActiveConfiguration(filters) {
-        const query = new URLSearchParams();
-        if (filters?.country) query.set("country", filters.country);
-        if (filters?.operationType) query.set("operationType", filters.operationType);
-        const suffix = query.size > 0 ? `?${query.toString()}` : "";
-        return this.request(`/v2/active-conf${suffix}`);
+      async cancelPayment(signature) {
+        return this.request("/nowallet/api/destroy/signature", "POST", { signature });
       }
       /**
-       * Get PawaPay's public keys for signature verification.
-       * Cache the result to avoid repeated calls.
+       * Get merchant balance for a specific country.
+       * Docs: GET /nowallet/api/check/transactions/single/balances/{country}
        */
-      async getPublicKeys() {
-        return this.request("/v2/public-keys");
+      async getBalance(country) {
+        return this.request(
+          `/nowallet/api/check/transactions/single/balances/${encodeURIComponent(country)}`
+        );
       }
       /**
-       * Initiate a payout (merchant → mobile money recipient).
-       * POST /v2/payouts
-       * IMPORTANT: Store the payoutId in your DB BEFORE calling this.
+       * Get global merchant balances by currency.
+       * Docs: GET /nowallet/api/check/transactions/global/balances/{currency}
        */
-      async initiatePayout(params) {
-        return this.request("/v2/payouts", "POST", params);
+      async getGlobalBalance(currency) {
+        return this.request(
+          `/nowallet/api/check/transactions/global/balances/${encodeURIComponent(currency)}`
+        );
       }
       /**
-       * Check the current status of a payout.
-       * GET /v2/payouts/:payoutId
+       * Get all countries supported by Clapay.
+       * Docs: GET /nowallet/api/countries/data — query param: "country"
        */
-      async getPayoutStatus(payoutId) {
-        return this.request(`/v2/payouts/${payoutId}`);
+      async getCountries(country) {
+        const params = {};
+        if (country) params.country = country;
+        const result = await this.request(
+          "/nowallet/api/countries/data",
+          "GET",
+          void 0,
+          params
+        );
+        return Array.isArray(result) ? result : [result];
+      }
+      /**
+       * Get available operators for a country.
+       * Docs: GET /nowallet/api/operators/data — query param: "country"
+       * Returns the dynamic operator catalogue including MERCHANT capability.
+       */
+      async getOperators(country) {
+        const result = await this.request(
+          "/nowallet/api/operators/data",
+          "GET",
+          void 0,
+          { country }
+        );
+        return Array.isArray(result) ? result : [result];
+      }
+      /**
+       * Resolve the correct operator code for a given method slug and country.
+       * Dynamically fetches operators from Clapay for the country and finds
+       * the matching one by name/codeoperator. Never invents a fallback code.
+       *
+       * @param country  ISO alpha-2 country code (e.g. "CI", "CM")
+       * @param methodSlug  e.g. "orange", "mtn", "wave"
+       */
+      async resolveOperator(country, methodSlug) {
+        const operators = await this.getOperators(country);
+        const eligible = operators.filter((op) => clapayOperatorSupportsMethod(op, "MERCHANT"));
+        return findClapayOperator(eligible, country, methodSlug);
+      }
+      async resolveOperatorCode(country, methodSlug) {
+        return (await this.resolveOperator(country, methodSlug))?.codeoperator ?? null;
+      }
+      /**
+       * Get transaction fees for a country.
+       * Docs: GET /nowallet/api/fees/by/country — query param: "country"
+       */
+      async getFees(country) {
+        const result = await this.request(
+          "/nowallet/api/fees/by/country",
+          "GET",
+          void 0,
+          { country }
+        );
+        return Array.isArray(result) ? result : [result];
+      }
+      /**
+       * Get payment limits for a country.
+       * Docs: GET /nowallet/api/limitation/paiement — query param: "country"
+       */
+      async getPaymentLimits(country) {
+        const result = await this.request(
+          "/nowallet/api/limitation/paiement",
+          "GET",
+          void 0,
+          { country }
+        );
+        return Array.isArray(result) ? result : [result];
+      }
+      /**
+       * Initiate a merchant payout (merchant → mobile money recipient).
+       * NoWallet routes payouts through init/payment with method CASHIN, API
+       * tunnel, and the catalogue operator's short codeoperator value.
+       *
+       * @param params ClapayCashoutRequest
+       */
+      async initiateCashout(params) {
+        const safeParams = { ...params, amount: Math.floor(params.amount) };
+        return this.request("/nowallet/api/init/payment", "POST", safeParams);
       }
     };
+    CLAPAY_PREFIX = "clapay:";
   }
 });
 
@@ -86063,10 +86122,45 @@ __export(feexpay_exports, {
   feexpayRequiresOtpBeforeInitiation: () => feexpayRequiresOtpBeforeInitiation,
   getFeexpayNetworkCode: () => getFeexpayNetworkCode,
   getFeexpayOtpChallengeKind: () => getFeexpayOtpChallengeKind,
+  isFeexpayNigeriaBankTransferActive: () => isFeexpayNigeriaBankTransferActive,
   isSupportedFeexpayCurrency: () => isSupportedFeexpayCurrency,
+  normalizeFeexpayNigeriaBankTransfer: () => normalizeFeexpayNigeriaBankTransfer,
   normalizeFeexpayStatus: () => normalizeFeexpayStatus,
   verifyFeexpayWebhookSignature: () => verifyFeexpayWebhookSignature
 });
+function normalizeFeexpayNigeriaBankTransfer(response, requestedAmount, nowMs = Date.now()) {
+  const amountExpected = Number(response.amount_expected ?? requestedAmount);
+  if (!Number.isSafeInteger(amountExpected) || amountExpected <= 0 || amountExpected !== requestedAmount) {
+    return { status: "amount_mismatch" };
+  }
+  const account = response.bank_account;
+  const accountName = typeof account?.account_name === "string" ? account.account_name.replace(/[\r\n]/g, " ").trim().slice(0, 120) : "";
+  const accountNumber = typeof account?.account_number === "string" ? account.account_number.replace(/[\r\n]/g, "").trim().slice(0, 40) : "";
+  const bankName = typeof account?.bank_name === "string" ? account.bank_name.replace(/[\r\n]/g, " ").trim().slice(0, 80) : "";
+  const expiresAt = typeof account?.expires_at === "string" ? account.expires_at.trim().slice(0, 50) : "";
+  if (!accountName || !/^[A-Za-z0-9-]{1,40}$/.test(accountNumber) || !bankName) {
+    return { status: "missing_details" };
+  }
+  const expiresAtMs = Date.parse(expiresAt);
+  if (!expiresAt || !Number.isFinite(expiresAtMs)) return { status: "invalid_expiry" };
+  if (expiresAtMs <= nowMs) return { status: "expired" };
+  const bankCode = typeof account?.bank_code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(account.bank_code) ? account.bank_code : void 0;
+  return {
+    status: "ready",
+    bankTransfer: {
+      amountExpected,
+      accountName,
+      accountNumber,
+      bankName,
+      ...bankCode ? { bankCode } : {},
+      expiresAt
+    }
+  };
+}
+function isFeexpayNigeriaBankTransferActive(bankTransfer, nowMs = Date.now()) {
+  const expiresAtMs = Date.parse(bankTransfer.expiresAt);
+  return Number.isFinite(expiresAtMs) && expiresAtMs > nowMs;
+}
 function getFeexpayOtpChallengeKind(network) {
   if (network === "coris") return "coris";
   if (network === "bmo") return "bmo";
@@ -86430,8 +86524,7 @@ __export(gateway_credentials_exports, {
   resolveClapayGatewayCredentials: () => resolveClapayGatewayCredentials,
   resolveFeexpayCredentials: () => resolveFeexpayCredentials,
   resolveFeexpayGatewayClient: () => resolveFeexpayGatewayClient,
-  resolveFeexpayWebhookSecret: () => resolveFeexpayWebhookSecret,
-  resolvePawaPayCredentials: () => resolvePawaPayCredentials
+  resolveFeexpayWebhookSecret: () => resolveFeexpayWebhookSecret
 });
 function resolveFeexpayCredentials() {
   const apiKey = process.env.FEEXPAY_API_KEY?.trim() || "";
@@ -86450,13 +86543,6 @@ async function resolveFeexpayGatewayClient(gatewayId) {
   if (!gateway || !gateway.slug.toLowerCase().includes("feexpay")) return null;
   const credentials = resolveFeexpayCredentials();
   return credentials ? new FeexpayClient(credentials.apiKey, credentials.shopId) : null;
-}
-async function resolvePawaPayCredentials() {
-  const token = process.env.PAWAPAY_API_TOKEN?.trim() || null;
-  const rawEnv = process.env.PAWAPAY_ENV?.trim().toLowerCase();
-  const env = rawEnv === "production" ? "production" : "sandbox";
-  if (!token) return null;
-  return { token, env };
 }
 async function resolveClapayCredentials(routeApiUrl) {
   const token = process.env.CLAPAY_API_TOKEN?.trim() || null;
@@ -86507,351 +86593,6 @@ var init_gateway_credentials = __esm({
     init_drizzle_orm();
     init_src();
     init_feexpay();
-  }
-});
-
-// artifacts/api-server/src/lib/clapay.ts
-var clapay_exports = {};
-__export(clapay_exports, {
-  CLAPAY_PREFIX: () => CLAPAY_PREFIX,
-  CLAPAY_TERMINAL_FAILURE: () => CLAPAY_TERMINAL_FAILURE,
-  CLAPAY_TERMINAL_SUCCESS: () => CLAPAY_TERMINAL_SUCCESS,
-  ClapayClient: () => ClapayClient,
-  clapayOperatorRequiresOtp: () => clapayOperatorRequiresOtp,
-  clapayOperatorSupportsMethod: () => clapayOperatorSupportsMethod,
-  extractClapayTransactionId: () => extractClapayTransactionId,
-  findClapayOperator: () => findClapayOperator,
-  formatClapayPhone: () => formatClapayPhone,
-  getClapayOperatorPaymentUrl: () => getClapayOperatorPaymentUrl,
-  isClapayCancellationAcknowledged: () => isClapayCancellationAcknowledged,
-  isClapayDeposit: () => isClapayDeposit,
-  isClapayTerminalStatus: () => isClapayTerminalStatus,
-  makeClapayDepositId: () => makeClapayDepositId,
-  mapClapayStatusToDb: () => mapClapayStatusToDb,
-  normalizeClapayStatus: () => normalizeClapayStatus,
-  parseClapayMeta: () => parseClapayMeta,
-  serializeClapayMeta: () => serializeClapayMeta
-});
-function getClapayOperatorPaymentUrl(response) {
-  for (const raw of [response.payment_url_operator, response.payment_url]) {
-    if (typeof raw !== "string" || !raw.trim()) continue;
-    try {
-      const url3 = new URL(raw.trim());
-      if (url3.protocol === "https:" && !url3.username && !url3.password) return url3.href;
-    } catch {
-    }
-  }
-  return null;
-}
-function isClapayCancellationAcknowledged(response) {
-  const status = String(response.status ?? response.status_payment ?? "").toUpperCase();
-  return response.success === true || ["SUCCESS", "CANCELLED", "CANCELED", "DESTROYED"].includes(status);
-}
-function clapayOperatorRequiresOtp(operator) {
-  return operator.otpstarter?.MERCHANT === true;
-}
-function clapayOperatorSupportsMethod(operator, method) {
-  if (operator.active !== true || typeof operator.codeoperator !== "string" || !operator.codeoperator.trim()) return false;
-  if (!operator.code || !Object.hasOwn(operator.code, method)) return true;
-  const capability = operator.code[method];
-  return typeof capability === "string" && capability.trim().length > 0 && capability.trim().toLowerCase() !== "none";
-}
-function findClapayOperator(operators, country, methodSlug) {
-  const normalize4 = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const slug = normalize4(methodSlug);
-  if (!slug) return null;
-  const codeOf = (op) => normalize4(typeof op.codeoperator === "string" ? op.codeoperator : "");
-  const nameOf = (op) => normalize4(typeof op.name === "string" ? op.name : "");
-  const isOrangeAlias = (op) => codeOf(op) === "om" && (slug.includes("orange") || slug === "om");
-  const brandAliases = CLAPAY_OPERATOR_BRANDS[country.trim().toUpperCase()]?.find((aliases) => aliases.includes(slug));
-  return operators.find((op) => codeOf(op) === slug) ?? operators.find(isOrangeAlias) ?? operators.find((op) => {
-    const code = codeOf(op);
-    const name2 = nameOf(op);
-    return name2.length > 0 && (slug === name2 || slug.includes(name2) || name2.includes(slug)) || code.length > 2 && (slug.startsWith(code) || slug.endsWith(code));
-  }) ?? operators.find((op) => brandAliases?.includes(codeOf(op)) || brandAliases?.includes(nameOf(op))) ?? null;
-}
-function formatClapayPhone(phoneNumber, dialCode, countryCode) {
-  const countryDigits = (dialCode ?? "").replace(/\D/g, "");
-  let localDigits = phoneNumber.replace(/\D/g, "");
-  if (!countryDigits) return `+${localDigits}`;
-  const cc = (countryCode ?? "").toUpperCase();
-  if (LOCAL_FORMAT_ONLY_COUNTRIES.has(cc)) {
-    if (localDigits.startsWith(countryDigits)) {
-      localDigits = localDigits.slice(countryDigits.length);
-    }
-    if (!localDigits.startsWith("0")) {
-      localDigits = "0" + localDigits;
-    }
-    return localDigits;
-  }
-  if (localDigits.startsWith(countryDigits)) {
-    return `+${localDigits}`;
-  }
-  const keepZero = KEEP_LEADING_ZERO_COUNTRIES.has(cc);
-  if (!keepZero && localDigits.startsWith("0")) {
-    localDigits = localDigits.slice(1);
-  }
-  return `+${countryDigits}${localDigits}`;
-}
-function normalizeClapayStatus(status) {
-  const s2 = status.trim().toUpperCase();
-  if (CLAPAY_TERMINAL_SUCCESS.has(s2)) return "completed";
-  if (CLAPAY_TERMINAL_FAILURE.has(s2)) return "failed";
-  return "pending";
-}
-function isClapayTerminalStatus(status) {
-  return normalizeClapayStatus(status) !== "pending";
-}
-function mapClapayStatusToDb(status) {
-  return normalizeClapayStatus(status);
-}
-function serializeClapayMeta(meta3) {
-  return JSON.stringify(meta3);
-}
-function parseClapayMeta(raw) {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw);
-    return value !== null && typeof value === "object" && !Array.isArray(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
-function makeClapayDepositId(uuid5) {
-  return `${CLAPAY_PREFIX}${uuid5}`;
-}
-function isClapayDeposit(externalDepositId) {
-  return externalDepositId.startsWith(CLAPAY_PREFIX);
-}
-function extractClapayTransactionId(externalDepositId) {
-  return externalDepositId.slice(CLAPAY_PREFIX.length);
-}
-var import_node_crypto13, CLAPAY_OPERATOR_BRANDS, LOCAL_FORMAT_ONLY_COUNTRIES, KEEP_LEADING_ZERO_COUNTRIES, CLAPAY_TERMINAL_SUCCESS, CLAPAY_TERMINAL_FAILURE, ClapayClient, CLAPAY_PREFIX;
-var init_clapay = __esm({
-  "artifacts/api-server/src/lib/clapay.ts"() {
-    "use strict";
-    import_node_crypto13 = require("node:crypto");
-    init_logger2();
-    CLAPAY_OPERATOR_BRANDS = {
-      GH: [["airtel", "airtelmoney", "airteltigo", "airteltigomoney", "atmoney"]],
-      TG: [["flooz", "moov", "moovmoney", "moovafrica", "moovmoneyflooz"]]
-    };
-    LOCAL_FORMAT_ONLY_COUNTRIES = /* @__PURE__ */ new Set(["CI", "BJ"]);
-    KEEP_LEADING_ZERO_COUNTRIES = /* @__PURE__ */ new Set(["CI", "BJ"]);
-    CLAPAY_TERMINAL_SUCCESS = /* @__PURE__ */ new Set(["SUCCESS", "SUCCESSFUL", "COMPLETED"]);
-    CLAPAY_TERMINAL_FAILURE = /* @__PURE__ */ new Set([
-      "FAILED",
-      "CANCELLED",
-      "CANCELED",
-      "REJECTED",
-      "REFUSED",
-      "DECLINED",
-      "TIMEOUT",
-      "EXPIRED"
-    ]);
-    ClapayClient = class {
-      token;
-      baseUrl;
-      requestTimeoutMs;
-      /** Internal cache partition only; never return this fingerprint to the panel. */
-      getCatalogueCacheKey() {
-        return (0, import_node_crypto13.createHash)("sha256").update(JSON.stringify([this.baseUrl, this.token])).digest("hex");
-      }
-      constructor(token, baseUrl = "https://nw-api.clapay.app/nowallet/api", requestTimeoutMs = 3e4) {
-        this.token = token;
-        this.requestTimeoutMs = Math.min(3e4, Math.max(500, requestTimeoutMs));
-        this.baseUrl = baseUrl.replace(/\/$/, "").replace(/\/nowallet\/api$/, "");
-      }
-      buildUrl(path6, params) {
-        const encoded = path6.split("/").map((seg) => encodeURIComponent(decodeURIComponent(seg))).join("/");
-        const url3 = new URL(`${this.baseUrl}${encoded}`);
-        if (params) {
-          for (const [k, v] of Object.entries(params)) {
-            url3.searchParams.set(k, v);
-          }
-        }
-        return url3.toString();
-      }
-      async request(path6, method = "GET", body, params) {
-        const url3 = this.buildUrl(path6, params);
-        logger.debug({ method, path: path6 }, "[Clapay] \u2192 outgoing request");
-        const start2 = Date.now();
-        const res = await fetch(url3, {
-          method,
-          headers: {
-            Authorization: `Bearer ${this.token}`,
-            "Content-Type": "application/json",
-            Accept: "application/json"
-          },
-          body: body ? JSON.stringify(body) : void 0,
-          signal: AbortSignal.timeout(this.requestTimeoutMs)
-        });
-        const elapsed = Date.now() - start2;
-        const text2 = await res.text();
-        let json3;
-        try {
-          json3 = JSON.parse(text2);
-        } catch {
-          json3 = text2;
-        }
-        if (!res.ok) {
-          const errData = typeof json3 === "object" && json3 !== null ? json3 : {};
-          const errMsg = String(errData.message ?? errData.error ?? text2).slice(0, 200);
-          logger.error({ method, path: path6, status: res.status, elapsed, errMsg }, "[Clapay] \u2717 HTTP error");
-          const err = new Error(`Clapay ${res.status}: ${errMsg}`);
-          err.code = String(res.status);
-          throw err;
-        }
-        logger.info({ method, path: path6, status: res.status, elapsed }, "[Clapay] \u2713 request complete");
-        if (elapsed > 5e3) {
-          logger.warn({ method, path: path6, elapsed }, "[Clapay] slow response");
-        }
-        return json3;
-      }
-      /**
-       * Initiate a Mobile Money payment.
-       * Returns the NoWallet signature and optional operator deep-link/OTP data.
-       *
-       * IMPORTANT:
-       *  - amount must be a whole integer (floor before calling)
-       *  - operators_code contains exactly one codeoperator short code (e.g. ["OM"])
-       *  - Store `signature` in transactions.gateway_meta — required for cancellation
-       */
-      async initiatePayment(params) {
-        const safeParams = { ...params, amount: Math.floor(params.amount) };
-        const response = await this.request(
-          "/nowallet/api/init/payment",
-          "POST",
-          safeParams
-        );
-        return !response.signature && response.data?.signature ? response.data : response;
-      }
-      /** POST /nowallet/api/check/status/payment */
-      async checkPaymentStatus(signature) {
-        try {
-          const response = await this.request(
-            "/nowallet/api/check/status/payment",
-            "POST",
-            { signature }
-          );
-          const wrapped = response.data;
-          return wrapped ?? response;
-        } catch (error62) {
-          if (error62.code === "404") {
-            return { status: "UNKNOWN", signature };
-          }
-          throw error62;
-        }
-      }
-      /**
-       * Cancel a pending payment by signature.
-       * Docs: POST /nowallet/api/destroy/signature
-       */
-      async cancelPayment(signature) {
-        return this.request("/nowallet/api/destroy/signature", "POST", { signature });
-      }
-      /**
-       * Get merchant balance for a specific country.
-       * Docs: GET /nowallet/api/check/transactions/single/balances/{country}
-       */
-      async getBalance(country) {
-        return this.request(
-          `/nowallet/api/check/transactions/single/balances/${encodeURIComponent(country)}`
-        );
-      }
-      /**
-       * Get global merchant balances by currency.
-       * Docs: GET /nowallet/api/check/transactions/global/balances/{currency}
-       */
-      async getGlobalBalance(currency) {
-        return this.request(
-          `/nowallet/api/check/transactions/global/balances/${encodeURIComponent(currency)}`
-        );
-      }
-      /**
-       * Get all countries supported by Clapay.
-       * Docs: GET /nowallet/api/countries/data — query param: "country"
-       */
-      async getCountries(country) {
-        const params = {};
-        if (country) params.country = country;
-        const result = await this.request(
-          "/nowallet/api/countries/data",
-          "GET",
-          void 0,
-          params
-        );
-        return Array.isArray(result) ? result : [result];
-      }
-      /**
-       * Get available operators for a country.
-       * Docs: GET /nowallet/api/operators/data — query param: "country"
-       * Returns the dynamic operator catalogue including MERCHANT capability.
-       */
-      async getOperators(country) {
-        const result = await this.request(
-          "/nowallet/api/operators/data",
-          "GET",
-          void 0,
-          { country }
-        );
-        return Array.isArray(result) ? result : [result];
-      }
-      /**
-       * Resolve the correct operator code for a given method slug and country.
-       * Dynamically fetches operators from Clapay for the country and finds
-       * the matching one by name/codeoperator. Never invents a fallback code.
-       *
-       * @param country  ISO alpha-2 country code (e.g. "CI", "CM")
-       * @param methodSlug  e.g. "orange", "mtn", "wave"
-       */
-      async resolveOperator(country, methodSlug) {
-        const operators = await this.getOperators(country);
-        const eligible = operators.filter((op) => clapayOperatorSupportsMethod(op, "MERCHANT"));
-        return findClapayOperator(eligible, country, methodSlug);
-      }
-      async resolveOperatorCode(country, methodSlug) {
-        return (await this.resolveOperator(country, methodSlug))?.codeoperator ?? null;
-      }
-      /**
-       * Get transaction fees for a country.
-       * Docs: GET /nowallet/api/fees/by/country — query param: "country"
-       */
-      async getFees(country) {
-        const result = await this.request(
-          "/nowallet/api/fees/by/country",
-          "GET",
-          void 0,
-          { country }
-        );
-        return Array.isArray(result) ? result : [result];
-      }
-      /**
-       * Get payment limits for a country.
-       * Docs: GET /nowallet/api/limitation/paiement — query param: "country"
-       */
-      async getPaymentLimits(country) {
-        const result = await this.request(
-          "/nowallet/api/limitation/paiement",
-          "GET",
-          void 0,
-          { country }
-        );
-        return Array.isArray(result) ? result : [result];
-      }
-      /**
-       * Initiate a merchant payout (merchant → mobile money recipient).
-       * NoWallet routes payouts through init/payment with method CASHIN, API
-       * tunnel, and the catalogue operator's short codeoperator value.
-       *
-       * @param params ClapayCashoutRequest
-       */
-      async initiateCashout(params) {
-        const safeParams = { ...params, amount: Math.floor(params.amount) };
-        return this.request("/nowallet/api/init/payment", "POST", safeParams);
-      }
-    };
-    CLAPAY_PREFIX = "clapay:";
   }
 });
 
@@ -87334,9 +87075,9 @@ async function syncFiveSimProducts(triggeredBy = "scheduler") {
         AND ABS(price::numeric - ROUND(provider_price::numeric * (1.0 + margin::numeric / 100.0))) > 10
     `);
     const [{ existingCount }] = await db.select({ existingCount: sql`count(*)::int` }).from(servicesTable);
-    const BATCH_SIZE5 = 100;
-    for (let i2 = 0; i2 < productList.length; i2 += BATCH_SIZE5) {
-      const batch = productList.slice(i2, i2 + BATCH_SIZE5);
+    const BATCH_SIZE4 = 100;
+    for (let i2 = 0; i2 < productList.length; i2 += BATCH_SIZE4) {
+      const batch = productList.slice(i2, i2 + BATCH_SIZE4);
       const rows = batch.map(([slug, info]) => {
         const priceInFcfa = Math.round(info.price * eurRate);
         const priceWithMarkup = Math.round(priceInFcfa * (1 + markup / 100));
@@ -133980,193 +133721,9 @@ var numbers_default = router9;
 
 // artifacts/api-server/src/routes/wallet.ts
 var import_express12 = __toESM(require_express2(), 1);
+var import_node_crypto13 = require("node:crypto");
 init_drizzle_orm();
 init_src();
-init_pawapay();
-
-// artifacts/api-server/src/lib/pawapay-settlement.ts
-init_drizzle_orm();
-init_src();
-init_pawapay();
-init_gateway_credentials();
-function parsePawaPayMeta(value) {
-  if (typeof value !== "string" || !value) return {};
-  try {
-    const parsed = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const meta3 = parsed;
-    return {
-      ...meta3,
-      expectedAmount: meta3.expectedAmount ?? (typeof meta3.amount === "string" || typeof meta3.amount === "number" ? meta3.amount : void 0),
-      expectedCurrency: meta3.expectedCurrency ?? (typeof meta3.currency === "string" ? meta3.currency : void 0),
-      expectedProvider: meta3.expectedProvider ?? (typeof meta3.provider === "string" ? meta3.provider : void 0),
-      expectedPhoneNumber: meta3.expectedPhoneNumber ?? (typeof meta3.phoneNumber === "string" ? meta3.phoneNumber : void 0),
-      expectedCountry: meta3.expectedCountry ?? (typeof meta3.country === "string" ? meta3.country : void 0)
-    };
-  } catch {
-    return {};
-  }
-}
-function normalizePawaPayExpected(deposit, fx) {
-  const meta3 = parsePawaPayMeta(deposit.gatewayMeta);
-  const hasAmount = meta3.expectedAmount !== void 0 && meta3.expectedAmount !== null;
-  const legacyFxAmount = fx ? Number(fx.localAmount) : void 0;
-  const amount = hasAmount ? Number(meta3.expectedAmount) : legacyFxAmount !== void 0 && Number.isFinite(legacyFxAmount) ? legacyFxAmount : Number(deposit.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  const fxCurrency = fx?.currency?.trim().toUpperCase();
-  const expectedCurrency = String(meta3.expectedCurrency ?? fxCurrency ?? "").trim().toUpperCase() || void 0;
-  const expectedCountry = String(meta3.expectedCountry ?? "").trim().toUpperCase() || void 0;
-  const expectedProvider = String(meta3.expectedProvider ?? "").trim().toUpperCase() || void 0;
-  const expectedPhone = String(meta3.expectedPhoneNumber ?? "").replace(/\D/g, "") || void 0;
-  return {
-    amount,
-    currency: expectedCurrency,
-    provider: expectedProvider,
-    phoneNumber: expectedPhone,
-    country: expectedCountry,
-    // New deposits store the complete expected tuple before initiation. Older rows
-    // lack this trusted evidence; validate every value they do contain.
-    requireAllEvidence: hasAmount && Boolean(expectedCurrency && expectedProvider && expectedPhone && expectedCountry)
-  };
-}
-function readRemoteIdentity(data) {
-  return {
-    depositId: String(data.depositId ?? ""),
-    amount: Number(data.amount),
-    currency: String(data.currency ?? "").trim().toUpperCase(),
-    country: String(data.country ?? "").trim().toUpperCase(),
-    provider: String(data.payer?.accountDetails?.provider ?? "").trim().toUpperCase(),
-    phoneNumber: String(data.payer?.accountDetails?.phoneNumber ?? "").replace(/\D/g, "")
-  };
-}
-function pawaPayStatusMatches(externalDepositId, expected, data) {
-  const remote = readRemoteIdentity(data);
-  if (remote.depositId !== externalDepositId || !Number.isFinite(remote.amount) || remote.amount !== expected.amount) {
-    return false;
-  }
-  const checks = [
-    [expected.currency, remote.currency, (a, b) => a === b],
-    [expected.provider, remote.provider, (a, b) => a === b],
-    [expected.phoneNumber, remote.phoneNumber, (a, b) => a === b],
-    [expected.country, remote.country, (a, b) => {
-      if (a === b) return true;
-      const alpha3 = ISO2_TO_ISO3[a];
-      return alpha3 === b;
-    }]
-  ];
-  for (const [wanted, actual, equal] of checks) {
-    if (wanted && (!actual || !equal(wanted, actual))) return false;
-  }
-  if (expected.requireAllEvidence && checks.some(([wanted, actual]) => Boolean(wanted) && !actual)) return false;
-  return true;
-}
-async function getFxExpectedAmount(database, transactionId) {
-  const [fx] = await database.select({
-    currency: fxProfitsTable.currency,
-    localAmount: fxProfitsTable.localAmount
-  }).from(fxProfitsTable).where(eq(fxProfitsTable.transactionId, transactionId)).orderBy(desc(fxProfitsTable.createdAt)).limit(1);
-  return fx ?? void 0;
-}
-function makePawaPayGatewayMeta(input2) {
-  const country = input2.countryCode.trim().toUpperCase();
-  return JSON.stringify({
-    expectedAmount: String(input2.amount),
-    expectedCurrency: input2.currency.trim().toUpperCase(),
-    expectedProvider: input2.provider.trim().toUpperCase(),
-    expectedPhoneNumber: input2.phoneNumber.replace(/\D/g, ""),
-    expectedCountry: ISO2_TO_ISO3[country] ?? country,
-    gatewayConfigId: input2.gatewayConfigId ?? null
-  });
-}
-async function getPawaPayClientForDeposit(deposit, database = db) {
-  const gatewayConfigId = parsePawaPayMeta(deposit.gatewayMeta).gatewayConfigId;
-  if (gatewayConfigId) {
-    const [gateway] = await database.select({
-      id: paymentGatewaysTable.id,
-      slug: paymentGatewaysTable.slug,
-      active: paymentGatewaysTable.active
-    }).from(paymentGatewaysTable).where(eq(paymentGatewaysTable.id, gatewayConfigId)).limit(1);
-    if (!gateway || !gateway.active || !gateway.slug.toLowerCase().includes("pawapay")) {
-      return null;
-    }
-    const credentials2 = await resolvePawaPayCredentials();
-    return credentials2 ? new PawaPayClient(credentials2.token, credentials2.env) : null;
-  }
-  const credentials = await resolvePawaPayCredentials();
-  return credentials ? new PawaPayClient(credentials.token, credentials.env) : null;
-}
-async function settleVerifiedPawaPayDeposit(externalDepositId, data, database = db) {
-  const outcome = await database.transaction(async (tx) => {
-    const [deposit] = await tx.select().from(transactionsTable).where(and(
-      eq(transactionsTable.externalDepositId, externalDepositId),
-      eq(transactionsTable.type, "recharge")
-    )).for("update");
-    if (!deposit || deposit.status !== "pending") {
-      return { settled: false, failed: false, ignored: true };
-    }
-    const fx = await getFxExpectedAmount(tx, deposit.id);
-    const expected = normalizePawaPayExpected(deposit, fx);
-    if (!expected || !pawaPayStatusMatches(externalDepositId, expected, data)) {
-      return { settled: false, failed: false, ignored: true };
-    }
-    if (data.status !== "COMPLETED" && data.status !== "FAILED") {
-      return { settled: false, failed: false, ignored: false };
-    }
-    const finalStatus = data.status === "COMPLETED" ? "completed" : "failed";
-    const [updated] = await tx.update(transactionsTable).set({ status: finalStatus }).where(and(
-      eq(transactionsTable.id, deposit.id),
-      eq(transactionsTable.status, "pending")
-    )).returning({ id: transactionsTable.id });
-    if (!updated) return { settled: false, failed: false, ignored: true };
-    if (finalStatus === "completed") {
-      await tx.update(usersTable).set({ balance: sql`${usersTable.balance} + ${deposit.amount}` }).where(eq(usersTable.id, deposit.userId));
-      await tx.update(fxProfitsTable).set({ status: "completed" }).where(eq(fxProfitsTable.transactionId, deposit.id));
-      return {
-        settled: true,
-        failed: false,
-        ignored: false,
-        transactionId: deposit.id,
-        userId: deposit.userId,
-        amount: deposit.amount
-      };
-    }
-    await tx.update(fxProfitsTable).set({ status: "failed" }).where(eq(fxProfitsTable.transactionId, deposit.id));
-    return { settled: false, failed: true, ignored: false, transactionId: deposit.id };
-  });
-  if (database === db && outcome.settled && outcome.transactionId && outcome.userId && outcome.amount !== void 0) {
-    void sendDepositCreditAlert({
-      userId: outcome.userId,
-      amount: outcome.amount,
-      gateway: "PawaPay",
-      operator: "Mobile Money",
-      transactionId: outcome.transactionId
-    });
-  }
-  return outcome;
-}
-async function failPawaPayDeposit(externalDepositId, database = db) {
-  return database.transaction(async (tx) => {
-    const [deposit] = await tx.select().from(transactionsTable).where(and(
-      eq(transactionsTable.externalDepositId, externalDepositId),
-      eq(transactionsTable.type, "recharge")
-    )).for("update");
-    if (!deposit || deposit.status !== "pending") return false;
-    const [failed] = await tx.update(transactionsTable).set({ status: "failed" }).where(and(
-      eq(transactionsTable.id, deposit.id),
-      eq(transactionsTable.status, "pending")
-    )).returning({ id: transactionsTable.id });
-    if (!failed) return false;
-    await tx.update(fxProfitsTable).set({ status: "failed" }).where(eq(fxProfitsTable.transactionId, deposit.id));
-    return true;
-  });
-}
-async function verifyAndSettlePawaPayDeposit(externalDepositId, client, database = db) {
-  const result = await client.getDepositStatus(externalDepositId);
-  if (result.status !== "FOUND" || !result.data) {
-    return { settled: false, failed: false, ignored: false };
-  }
-  return settleVerifiedPawaPayDeposit(externalDepositId, result.data, database);
-}
 
 // artifacts/api-server/src/lib/wallet-deposit.ts
 init_src();
@@ -134778,7 +134335,6 @@ init_drizzle_orm();
 init_src();
 init_clapay();
 init_banffpay();
-init_pawapay();
 
 // artifacts/api-server/src/lib/payment-router.ts
 init_src();
@@ -134805,6 +134361,23 @@ function requireAdmin(req, res, next) {
 function adminId(req) {
   return req.adminPayload?.sub ?? req.user?.id ?? "unknown";
 }
+var supportedGatewaySlugs = /* @__PURE__ */ new Set(["clapay", "banffpay", "feexpay"]);
+function isSupportedGatewaySlug(slug) {
+  return supportedGatewaySlugs.has(slug.toLowerCase());
+}
+function routeWithoutLegacyGatewayIds(route, gatewayMap) {
+  const visibleIds = [
+    route.primaryGatewayId,
+    route.secondaryGatewayId,
+    route.tertiaryGatewayId
+  ].filter((id) => !!id && isSupportedGatewaySlug(gatewayMap.get(id)?.slug ?? ""));
+  return {
+    ...route,
+    primaryGatewayId: visibleIds[0] ?? null,
+    secondaryGatewayId: visibleIds[1] ?? null,
+    tertiaryGatewayId: visibleIds[2] ?? null
+  };
+}
 async function resolvePaymentRoute(countryCode, operatorSlug, transactionType = "deposit") {
   const [route] = await db.select().from(paymentRoutesTable).where(
     and(
@@ -134825,6 +134398,7 @@ async function resolvePaymentRoute(countryCode, operatorSlug, transactionType = 
     if (!id) continue;
     const [gw] = await db.select().from(paymentGatewaysTable).where(and(eq(paymentGatewaysTable.id, id), eq(paymentGatewaysTable.active, true))).limit(1);
     if (gw) {
+      if (!isSupportedGatewaySlug(gw.slug)) continue;
       if (transactionType === "withdrawal" && /banffpay|feexpay/i.test(gw.slug)) {
         continue;
       }
@@ -134888,9 +134462,9 @@ router10.delete("/admin/payment-routing/operators/:id", requireAdmin, async (req
   res.json({ success: true });
 });
 router10.get("/admin/payment-routing/gateways", requireAdmin, async (_req, res) => {
-  const rows = await db.select().from(paymentGatewaysTable).orderBy(asc(paymentGatewaysTable.name));
+  const rows = (await db.select().from(paymentGatewaysTable).orderBy(asc(paymentGatewaysTable.name))).filter((g) => isSupportedGatewaySlug(g.slug));
   const masked = rows.map((g) => {
-    const environmentCredentials = /pawapay|clapay|banffpay|feexpay/i.test(g.slug);
+    const environmentCredentials = /clapay|banffpay|feexpay/i.test(g.slug);
     return {
       ...g,
       apiKey: environmentCredentials ? null : g.apiKey ? `${g.apiKey.slice(0, 4)}${"\u2022".repeat(Math.max(0, g.apiKey.length - 4))}` : null,
@@ -134921,12 +134495,16 @@ router10.post("/admin/payment-routing/gateways", requireAdmin, async (req, res) 
     return;
   }
   const normalizedSlug = slug.trim().toLowerCase();
+  if (!isSupportedGatewaySlug(normalizedSlug)) {
+    res.status(400).json({ error: "Cette passerelle ne dispose pas d\u2019une int\xE9gration active." });
+    return;
+  }
   const isBanffPay = normalizedSlug.includes("banffpay");
   const isFeexpay = normalizedSlug.includes("feexpay");
   const isDepositOnly = isBanffPay || isFeexpay;
-  const environmentCredentials = /pawapay|clapay|banffpay|feexpay/i.test(normalizedSlug);
+  const environmentCredentials = /clapay|banffpay|feexpay/i.test(normalizedSlug);
   if (environmentCredentials && [apiKey, apiSecret, webhookSecret].some((value) => value?.trim())) {
-    const envName = normalizedSlug.includes("pawapay") ? "PAWAPAY_API_TOKEN" : normalizedSlug.includes("banffpay") ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET" : normalizedSlug.includes("feexpay") ? "FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET" : "CLAPAY_API_TOKEN";
+    const envName = normalizedSlug.includes("banffpay") ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET" : normalizedSlug.includes("feexpay") ? "FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET" : "CLAPAY_API_TOKEN";
     res.status(400).json({ error: `Les identifiants doivent \xEAtre configur\xE9s dans les variables d\u2019environnement du serveur (${envName}).` });
     return;
   }
@@ -134959,16 +134537,24 @@ router10.put("/admin/payment-routing/gateways/:id", requireAdmin, async (req, re
     return;
   }
   const resultingSlug = (body.slug?.trim() ? body.slug : currentGateway.slug).trim().toLowerCase();
+  if (!isSupportedGatewaySlug(resultingSlug)) {
+    res.status(400).json({ error: "Cette passerelle ne dispose pas d\u2019une int\xE9gration active." });
+    return;
+  }
   const isBanffPay = resultingSlug.includes("banffpay");
   const isFeexpay = resultingSlug.includes("feexpay");
   const isDepositOnly = isBanffPay || isFeexpay;
-  const environmentCredentials = /pawapay|clapay|banffpay|feexpay/i.test(currentGateway.slug) || /pawapay|clapay|banffpay|feexpay/i.test(resultingSlug);
+  if (!isSupportedGatewaySlug(currentGateway.slug)) {
+    res.status(404).json({ error: "Passerelle introuvable" });
+    return;
+  }
+  const environmentCredentials = /clapay|banffpay|feexpay/i.test(currentGateway.slug) || /clapay|banffpay|feexpay/i.test(resultingSlug);
   if (isDepositOnly && body.type && body.type !== "deposit") {
     res.status(400).json({ error: `${isFeexpay ? "FeexPay" : "BanffPay"} est configur\xE9 uniquement pour les recharges.` });
     return;
   }
   if (environmentCredentials && [body.apiKey, body.apiSecret, body.webhookSecret].some((value) => value?.trim())) {
-    const envName = /pawapay/i.test(currentGateway.slug) || resultingSlug.includes("pawapay") ? "PAWAPAY_API_TOKEN" : /banffpay/i.test(currentGateway.slug) || resultingSlug.includes("banffpay") ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET" : /feexpay/i.test(currentGateway.slug) || resultingSlug.includes("feexpay") ? "FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET" : "CLAPAY_API_TOKEN";
+    const envName = /banffpay/i.test(currentGateway.slug) || resultingSlug.includes("banffpay") ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET" : /feexpay/i.test(currentGateway.slug) || resultingSlug.includes("feexpay") ? "FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET" : "CLAPAY_API_TOKEN";
     res.status(400).json({ error: `Les identifiants doivent \xEAtre configur\xE9s dans les variables d\u2019environnement du serveur (${envName}).` });
     return;
   }
@@ -135008,51 +134594,11 @@ router10.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (r
     return;
   }
   const slug = gw.slug.toLowerCase();
-  const start2 = Date.now();
-  if (slug === "pawapay" || slug.includes("pawapay")) {
-    const { resolvePawaPayCredentials: resolvePawaPayCredentials2 } = await Promise.resolve().then(() => (init_gateway_credentials(), gateway_credentials_exports));
-    const creds = await resolvePawaPayCredentials2();
-    if (!creds) {
-      res.json({ status: "no_token", message: "PAWAPAY_API_TOKEN doit \xEAtre configur\xE9 dans les variables d\u2019environnement Plesk." });
-      return;
-    }
-    try {
-      const { PawaPayClient: PawaPayClient2 } = await Promise.resolve().then(() => (init_pawapay(), pawapay_exports));
-      const env = creds.env;
-      const client = new PawaPayClient2(creds.token, env);
-      const config2 = await client.getActiveConfiguration();
-      const responseTimeMs = Date.now() - start2;
-      const providers = config2.countries?.flatMap(
-        (c) => (c.providers ?? []).map((p) => p.nameDisplayedToCustomer ?? p.provider)
-      ) ?? [];
-      await db.insert(paymentRouteLogsTable).values({
-        gatewayId: gw.id,
-        eventType: "test",
-        status: "success",
-        responseTimeMs,
-        adminId: adminId(req),
-        metadata: { env, operatorCount: providers.length }
-      });
-      res.json({
-        status: "connected",
-        responseTimeMs,
-        message: `PawaPay connect\xE9 (${responseTimeMs}ms) \u2014 ${providers.length} op\xE9rateur(s) actif(s) \u2014 env: ${env}`,
-        details: { env, operatorCount: providers.length, operators: providers.slice(0, 8) }
-      });
-    } catch (err) {
-      const responseTimeMs = Date.now() - start2;
-      await db.insert(paymentRouteLogsTable).values({
-        gatewayId: gw.id,
-        eventType: "test",
-        status: "error",
-        responseTimeMs,
-        errorMessage: err.message,
-        adminId: adminId(req)
-      });
-      res.json({ status: "error", responseTimeMs, message: `Erreur PawaPay: ${err.message}` });
-    }
+  if (!isSupportedGatewaySlug(slug)) {
+    res.status(404).json({ error: "Passerelle introuvable" });
     return;
   }
+  const start2 = Date.now();
   if (slug === "clapay" || slug.includes("clapay")) {
     const { resolveClapayCredentials: resolveClapayCredentials2 } = await Promise.resolve().then(() => (init_gateway_credentials(), gateway_credentials_exports));
     const creds = await resolveClapayCredentials2(gw.apiUrl);
@@ -135250,16 +134796,20 @@ router10.get("/admin/payment-routing/routes", requireAdmin, async (req, res) => 
     db.select({ id: paymentGatewaysTable.id, name: paymentGatewaysTable.name, slug: paymentGatewaysTable.slug, active: paymentGatewaysTable.active }).from(paymentGatewaysTable),
     db.select({ id: mobileOperatorsTable.id, name: mobileOperatorsTable.name, slug: mobileOperatorsTable.slug }).from(mobileOperatorsTable)
   ]);
+  const visibleGateways = gateways.filter((g) => isSupportedGatewaySlug(g.slug));
   const gwMap = new Map(gateways.map((g) => [g.id, g]));
   const opMap = new Map(operators.map((o) => [o.slug, o]));
-  const enriched = filtered.map((r2) => ({
-    ...r2,
-    primaryGateway: r2.primaryGatewayId ? gwMap.get(r2.primaryGatewayId) : null,
-    secondaryGateway: r2.secondaryGatewayId ? gwMap.get(r2.secondaryGatewayId) : null,
-    tertiaryGateway: r2.tertiaryGatewayId ? gwMap.get(r2.tertiaryGatewayId) : null,
-    operator: opMap.get(r2.operatorSlug) ?? null
-  }));
-  res.json({ routes: enriched, gateways, operators });
+  const enriched = filtered.map((r2) => {
+    const route = routeWithoutLegacyGatewayIds(r2, gwMap);
+    return {
+      ...route,
+      primaryGateway: route.primaryGatewayId ? gwMap.get(route.primaryGatewayId) : null,
+      secondaryGateway: route.secondaryGatewayId ? gwMap.get(route.secondaryGatewayId) : null,
+      tertiaryGateway: route.tertiaryGatewayId ? gwMap.get(route.tertiaryGatewayId) : null,
+      operator: opMap.get(r2.operatorSlug) ?? null
+    };
+  });
+  res.json({ routes: enriched, gateways: visibleGateways, operators });
 });
 router10.post("/admin/payment-routing/routes", requireAdmin, async (req, res) => {
   const {
@@ -135444,7 +134994,7 @@ router10.get("/admin/payment-routing/logs", requireAdmin, async (req, res) => {
   res.json({ logs: rows, total: Number(total) });
 });
 router10.get("/admin/payment-routing/matrix", requireAdmin, async (_req, res) => {
-  const [operators, gateways, routes, countries] = await Promise.all([
+  const [operators, allGateways, allRoutes, countries] = await Promise.all([
     db.select().from(mobileOperatorsTable).orderBy(asc(mobileOperatorsTable.sortOrder)),
     db.select({
       id: paymentGatewaysTable.id,
@@ -135460,6 +135010,9 @@ router10.get("/admin/payment-routing/matrix", requireAdmin, async (_req, res) =>
     ),
     db.select({ code: countriesTable.code, name: countriesTable.name, flag: countriesTable.flag }).from(countriesTable)
   ]);
+  const gateways = allGateways.filter((g) => isSupportedGatewaySlug(g.slug));
+  const gatewayMap = new Map(allGateways.map((g) => [g.id, g]));
+  const routes = allRoutes.map((route) => routeWithoutLegacyGatewayIds(route, gatewayMap));
   const countryOpMap = /* @__PURE__ */ new Map();
   for (const op of operators) {
     for (const cc of op.countryCodes) {
@@ -135475,181 +135028,6 @@ router10.get("/admin/payment-routing/matrix", requireAdmin, async (_req, res) =>
     operatorSlugs: opSlugs
   })).sort((a, b) => a.name.localeCompare(b.name));
   res.json({ countries: countryList, operators, gateways, routes });
-});
-router10.post("/admin/payment-routing/pawapay-sync", requireAdmin, async (req, res) => {
-  try {
-    let providerToSlug2 = function(provider) {
-      const s2 = provider.toLowerCase();
-      for (const slug of KNOWN_SLUGS) {
-        if (s2 === slug || s2.startsWith(slug + "_") || s2.endsWith("_" + slug) || s2.includes("_" + slug + "_")) return slug;
-      }
-      return s2.split("_")[0] ?? s2;
-    };
-    var providerToSlug = providerToSlug2;
-    const { resolvePawaPayCredentials: resolvePawaPayCredentials2 } = await Promise.resolve().then(() => (init_gateway_credentials(), gateway_credentials_exports));
-    const credentials = await resolvePawaPayCredentials2();
-    if (!credentials) {
-      res.status(400).json({ error: "Configurez PAWAPAY_API_TOKEN dans les variables d\u2019environnement Plesk." });
-      return;
-    }
-    const allGateways = await db.select().from(paymentGatewaysTable);
-    const gw = allGateways.find((g) => g.slug.toLowerCase().includes("pawapay"));
-    if (!gw) {
-      res.status(400).json({ error: "Passerelle PawaPay introuvable. Cr\xE9ez-la d'abord dans l'onglet Passerelles (slug doit contenir 'pawapay')." });
-      return;
-    }
-    const { PawaPayClient: PawaPayClient2, ISO2_TO_ISO3: ISO2_TO_ISO32 } = await Promise.resolve().then(() => (init_pawapay(), pawapay_exports));
-    const env = credentials.env;
-    const client = new PawaPayClient2(credentials.token, env);
-    const config2 = await client.getActiveConfiguration();
-    const iso3ToIso2 = {};
-    for (const [iso2, iso3] of Object.entries(ISO2_TO_ISO32)) {
-      iso3ToIso2[iso3] = iso2;
-    }
-    const KNOWN_SLUGS = [
-      "mtn",
-      "orange",
-      "wave",
-      "moov",
-      "airtel",
-      "mpesa",
-      "free",
-      "expresso",
-      "tmoney",
-      "flooz",
-      "mvola",
-      "zamtel",
-      "vodacom",
-      "tigo",
-      "africell",
-      "glo",
-      "vodafone",
-      "econet",
-      "unitel",
-      "tnm",
-      "mobicash",
-      "iam"
-    ];
-    const BRAND_COLORS = {
-      orange: "#FF7A00",
-      mtn: "#FFCC00",
-      wave: "#1E90FF",
-      moov: "#00A651",
-      airtel: "#FF0000",
-      mpesa: "#00A550",
-      vodacom: "#E60000",
-      vodafone: "#E60000",
-      tigo: "#009BDE",
-      tmoney: "#00A3E0",
-      flooz: "#FF6B00",
-      mvola: "#007BC3",
-      free: "#CD0000",
-      expresso: "#5B2D8E",
-      zamtel: "#00843D",
-      econet: "#005B33",
-      unitel: "#C8102E",
-      tnm: "#0072CE",
-      africell: "#00AEEF",
-      mobicash: "#009E60",
-      iam: "#D4002C"
-    };
-    const operatorMap = /* @__PURE__ */ new Map();
-    const routePairs = [];
-    const errors = [];
-    for (const countryData of config2.countries ?? []) {
-      const iso3 = countryData.country;
-      const iso2 = iso3ToIso2[iso3];
-      if (!iso2) {
-        errors.push(`ISO-3 inconnu: ${iso3}`);
-        continue;
-      }
-      for (const prov of countryData.providers ?? []) {
-        const slug = providerToSlug2(prov.provider);
-        const displayName = prov.nameDisplayedToCustomer ?? prov.provider;
-        const color = BRAND_COLORS[slug] ?? "#7C3AED";
-        if (!operatorMap.has(slug)) {
-          operatorMap.set(slug, { name: displayName, color, countryCodes: /* @__PURE__ */ new Set() });
-        }
-        operatorMap.get(slug).countryCodes.add(iso2);
-        routePairs.push({ countryCode: iso2, slug });
-      }
-    }
-    let operatorsCreated = 0;
-    let operatorsUpdated = 0;
-    const existingOps = await db.select().from(mobileOperatorsTable);
-    const existingOpMap = new Map(existingOps.map((o) => [o.slug, o]));
-    for (const [slug, entry] of operatorMap) {
-      const countryCodes = Array.from(entry.countryCodes);
-      const existing = existingOpMap.get(slug);
-      if (existing) {
-        const merged = Array.from(/* @__PURE__ */ new Set([...existing.countryCodes, ...countryCodes]));
-        await db.update(mobileOperatorsTable).set({ color: entry.color, countryCodes: merged, active: true }).where(eq(mobileOperatorsTable.slug, slug));
-        operatorsUpdated++;
-      } else {
-        await db.insert(mobileOperatorsTable).values({
-          slug,
-          name: entry.name,
-          color: entry.color,
-          active: true,
-          countryCodes
-        });
-        operatorsCreated++;
-      }
-    }
-    let routesCreated = 0;
-    let routesUpdated = 0;
-    let routesSkipped = 0;
-    const existingRoutes = await db.select().from(paymentRoutesTable).where(eq(paymentRoutesTable.transactionType, "deposit"));
-    const existingRouteMap = new Map(existingRoutes.map((r2) => [`${r2.countryCode}:${r2.operatorSlug}`, r2]));
-    for (const { countryCode, slug } of routePairs) {
-      const key = `${countryCode}:${slug}`;
-      const existing = existingRouteMap.get(key);
-      try {
-        if (existing) {
-          if (!existing.primaryGatewayId) {
-            await db.update(paymentRoutesTable).set({ primaryGatewayId: gw.id, active: true, maintenanceMode: false }).where(eq(paymentRoutesTable.id, existing.id));
-            routesUpdated++;
-          } else if (existing.primaryGatewayId !== gw.id && !existing.secondaryGatewayId) {
-            await db.update(paymentRoutesTable).set({ secondaryGatewayId: gw.id }).where(eq(paymentRoutesTable.id, existing.id));
-            routesUpdated++;
-          } else {
-            routesSkipped++;
-          }
-        } else {
-          await db.insert(paymentRoutesTable).values({
-            countryCode,
-            operatorSlug: slug,
-            transactionType: "deposit",
-            primaryGatewayId: gw.id,
-            active: true,
-            maintenanceMode: false
-          });
-          routesCreated++;
-        }
-      } catch (err) {
-        errors.push(`Route ${countryCode}/${slug}: ${err.message}`);
-      }
-    }
-    logger.info({ operatorsCreated, operatorsUpdated, routesCreated, routesUpdated, routesSkipped, env }, "[PawaPay Sync] Sync complete");
-    res.json({
-      success: true,
-      summary: {
-        env,
-        gateway: gw.name,
-        countries: (config2.countries ?? []).length,
-        providers: routePairs.length,
-        operatorsCreated,
-        operatorsUpdated,
-        routesCreated,
-        routesUpdated,
-        routesSkipped,
-        errors
-      }
-    });
-  } catch (err) {
-    logger.error({ err }, "[PawaPay Sync] Error");
-    res.status(500).json({ error: `Synchronisation \xE9chou\xE9e: ${err.message}` });
-  }
 });
 router10.get("/admin/payment-routing/stats", requireAdmin, async (_req, res) => {
   const [totalGateways] = await db.select({ count: count() }).from(paymentGatewaysTable);
@@ -135680,7 +135058,7 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
     FROM payment_route_logs
     WHERE event_type = 'payment'
       AND created_at >= ${sevenDaysAgo}
-      AND metadata->>'gateway' IN ('clapay','pawapay','banffpay','feexpay')
+      AND metadata->>'gateway' IN ('clapay','banffpay','feexpay')
     GROUP BY 1, 2, 3
     ORDER BY 3 DESC
   `);
@@ -135690,20 +135068,19 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
         WHEN external_deposit_id LIKE 'clapay:%' THEN 'clapay'
         WHEN external_deposit_id LIKE 'banffpay:%' THEN 'banffpay'
         WHEN external_deposit_id LIKE 'feexpay:%' THEN 'feexpay'
-        ELSE 'pawapay'
       END AS gateway,
       COUNT(*)::int AS pending_count
     FROM transactions
     WHERE type = 'recharge' AND status = 'pending'
+      AND (external_deposit_id LIKE 'clapay:%' OR external_deposit_id LIKE 'banffpay:%' OR external_deposit_id LIKE 'feexpay:%')
     GROUP BY 1
   `);
   const gateways = {
     clapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
-    pawapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
     banffpay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
     feexpay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] }
   };
-  const dayMap = { clapay: {}, pawapay: {}, banffpay: {}, feexpay: {} };
+  const dayMap = { clapay: {}, banffpay: {}, feexpay: {} };
   for (const row of logsRaw.rows ?? logsRaw) {
     const gw = String(row.gateway ?? "");
     if (!(gw in gateways)) continue;
@@ -135732,7 +135109,7 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
     const d = new Date(Date.now() - (6 - i2) * 24 * 60 * 60 * 1e3);
     return d.toISOString().slice(0, 10);
   });
-  for (const gw of ["clapay", "pawapay", "banffpay", "feexpay"]) {
+  for (const gw of ["clapay", "banffpay", "feexpay"]) {
     gateways[gw].days = dayLabels.map((d) => dayMap[gw][d] ?? { day: d, success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 });
   }
   for (const row of pendingRaw.rows ?? pendingRaw) {
@@ -135744,7 +135121,6 @@ router10.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_re
 var admin_payment_routing_default = router10;
 
 // artifacts/api-server/src/lib/payment-router.ts
-init_pawapay();
 init_clapay();
 init_banffpay();
 init_feexpay();
@@ -135804,11 +135180,6 @@ var GatewayRouteUnavailableError = class extends Error {
     this.name = "GatewayRouteUnavailableError";
   }
 };
-async function buildPawaPayClient() {
-  const creds = await resolvePawaPayCredentials();
-  if (!creds) return null;
-  return new PawaPayClient(creds.token, creds.env);
-}
 async function buildClapayClient(route) {
   const creds = await resolveClapayCredentials(route.apiUrl);
   if (!creds) return null;
@@ -135838,14 +135209,6 @@ async function resolveGateway(countryCode, methodSlug, _amount) {
   }
   logger.info({ country, operatorSlug, gateway: route.gatewaySlug, priority: route.priority }, "[PaymentRouter] Route resolved");
   const slug = route.gatewaySlug.toLowerCase();
-  if (slug.includes("pawapay") || slug === "pawapay") {
-    const client = await buildPawaPayClient();
-    if (!client) {
-      logger.warn({ routeId: route.routeId }, "[PaymentRouter] PawaPay route found but no API token available");
-      return null;
-    }
-    return { type: "pawapay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
-  }
   if (slug.includes("clapay") || slug === "clapay") {
     const client = await buildClapayClient(route);
     if (!client) {
@@ -135908,11 +135271,6 @@ function matchesMobileOperatorMethod(methodSlug, methodName, operatorSlug, opera
 }
 
 // artifacts/api-server/src/lib/wallet-gateway.ts
-async function getPawaPayClient() {
-  const creds = await resolvePawaPayCredentials();
-  if (!creds) return null;
-  return { client: new PawaPayClient(creds.token, creds.env), env: creds.env };
-}
 async function getClapayClient(gatewayConfigId) {
   const creds = gatewayConfigId ? await resolveClapayGatewayCredentials(gatewayConfigId) : await resolveClapayCredentials();
   if (!creds) return null;
@@ -135923,14 +135281,7 @@ async function getBanffPayClient(gatewayConfigId) {
   if (!creds) return null;
   return { client: new BanffPayClient(creds) };
 }
-async function getGatewayPreference() {
-  const envPref = process.env.MOBILE_MONEY_GATEWAY;
-  if (envPref) return envPref;
-  const rows = await db.select().from(systemSettingsTable).where(eq(systemSettingsTable.key, "mobile_money_gateway")).limit(1);
-  return rows[0]?.value ?? "pawapay";
-}
 async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
-  let pawaPayCtx = null;
   let clapayCtx = null;
   let banffPayCtx = null;
   let feexpayCtx = null;
@@ -135944,7 +135295,6 @@ async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
     if (!(error62 instanceof GatewayRouteUnavailableError)) throw error62;
     return {
       gateway: null,
-      pawaPayCtx: null,
       clapayCtx: null,
       banffPayCtx: null,
       feexpayCtx: null,
@@ -135955,37 +135305,23 @@ async function resolveWalletGateway(countryCode, methodSlug, amountXof) {
   }
   if (dynamicRoute) {
     routingSource = "dynamic";
-    if (dynamicRoute.type === "pawapay") {
-      const pawaPayEnv = process.env.PAWAPAY_ENV?.trim().toLowerCase();
-      pawaPayCtx = { client: dynamicRoute.client, env: pawaPayEnv === "production" ? "production" : "sandbox" };
-      gateway = "pawapay";
+    if (dynamicRoute.type === "clapay") {
+      clapayCtx = { client: dynamicRoute.client };
+      gateway = "clapay";
+    } else if (dynamicRoute.type === "feexpay") {
+      feexpayCtx = { client: dynamicRoute.client, network: dynamicRoute.network };
+      gateway = "feexpay";
     } else {
-      if (dynamicRoute.type === "clapay") {
-        clapayCtx = { client: dynamicRoute.client };
-        gateway = "clapay";
-      } else if (dynamicRoute.type === "feexpay") {
-        feexpayCtx = { client: dynamicRoute.client, network: dynamicRoute.network };
-        gateway = "feexpay";
-      } else {
-        banffPayCtx = { client: dynamicRoute.client };
-        gateway = "banffpay";
-      }
+      banffPayCtx = { client: dynamicRoute.client };
+      gateway = "banffpay";
     }
     gatewayConfigId = dynamicRoute.gatewayId;
   }
   if (!gateway) {
-    const gatewayPref = await getGatewayPreference();
-    const isAuto = gatewayPref.startsWith("auto_");
-    const legacyPawaPay = gatewayPref === "pawapay" || isAuto ? await getPawaPayClient() : null;
-    const legacyClapay = gatewayPref === "clapay" || isAuto ? await getClapayClient() : null;
-    if (gatewayPref === "pawapay") gateway = legacyPawaPay ? "pawapay" : null;
-    else if (gatewayPref === "clapay") gateway = legacyClapay ? "clapay" : null;
-    else if (gatewayPref === "auto_pawapay_first") gateway = legacyPawaPay ? "pawapay" : legacyClapay ? "clapay" : null;
-    else if (gatewayPref === "auto_clapay_first") gateway = legacyClapay ? "clapay" : legacyPawaPay ? "pawapay" : null;
-    if (gateway === "pawapay") pawaPayCtx = legacyPawaPay;
-    if (gateway === "clapay") clapayCtx = legacyClapay;
+    clapayCtx = await getClapayClient();
+    if (clapayCtx) gateway = "clapay";
   }
-  return { gateway, pawaPayCtx, clapayCtx, banffPayCtx, feexpayCtx, gatewayConfigId, routingSource, unavailableReason: null };
+  return { gateway, clapayCtx, banffPayCtx, feexpayCtx, gatewayConfigId, routingSource, unavailableReason: null };
 }
 async function getEnabledMobileOperator(methodSlug, methodName, countryCode) {
   const operators = await db.select().from(mobileOperatorsTable).where(and(
@@ -136042,6 +135378,13 @@ async function creditReferralDepositCommission(params) {
 
 // artifacts/api-server/src/routes/wallet.ts
 var router11 = (0, import_express12.Router)();
+function buildInternationalPhoneNumber(phoneNumber, dialCode) {
+  const digits = phoneNumber.replace(/\D/g, "");
+  const countryDigits = dialCode?.replace(/\D/g, "");
+  if (!countryDigits) return digits;
+  if (digits.startsWith(countryDigits) && digits.length > countryDigits.length + 6) return digits;
+  return `${countryDigits}${digits}`;
+}
 var FEEXPAY_ONLY_METHODS = /* @__PURE__ */ new Set([
   "bank_transfer_ng",
   "pay_with_bank_ng",
@@ -136077,12 +135420,18 @@ function serializeWalletTransaction(tx) {
     const otpChallenge = tx.status === "pending" ? meta4?.otpChallenge : void 0;
     const otpChallengeWaiting = otpChallenge?.state === "awaiting_otp";
     const otpChallengeExpired = otpChallengeWaiting && !!otpChallenge?.expiresAt && Date.parse(otpChallenge.expiresAt) <= Date.now();
+    const bankTransferActive = tx.status === "pending" && !!meta4?.bankTransfer && isFeexpayNigeriaBankTransferActive(meta4.bankTransfer);
+    const bankTransferExpired = tx.status === "pending" && meta4?.network === "bank_transfer_ng" && !!meta4.bankTransfer && !bankTransferActive;
+    const bankTransferUnavailable = tx.status === "pending" && meta4?.network === "bank_transfer_ng" && !bankTransferActive && !meta4.bankTransfer;
     return {
       ...base,
       gateway: "feexpay",
       paymentMode: "API",
       ...tx.status === "pending" && meta4?.paymentUrl ? { payment_url: meta4.paymentUrl } : {},
-      ...tx.status === "pending" && meta4?.message ? { message: meta4.message } : {},
+      ...bankTransferActive && meta4?.bankTransfer ? { bankTransfer: meta4.bankTransfer } : {},
+      ...tx.status === "pending" && meta4?.network === "bank_transfer_ng" ? {
+        message: bankTransferExpired ? "Les coordonn\xE9es temporaires ont expir\xE9. Ne faites pas de virement sur cet ancien compte; contactez le support ou cr\xE9ez une nouvelle demande." : bankTransferUnavailable ? "FeexPay n\u2019a pas fourni de coordonn\xE9es temporaires valides. Ne faites pas de virement; contactez le support." : meta4?.message ?? null
+      } : tx.status === "pending" && meta4?.message ? { message: meta4.message } : {},
       ...otpChallenge ? {
         requiresCustomerOtp: otpChallengeWaiting && !otpChallengeExpired,
         customerOtpType: otpChallenge.kind,
@@ -136155,8 +135504,8 @@ async function notifyFeexpayDepositCredit(outcome, deposit, depositId) {
 function getClapayWebhookSecret() {
   const key = process.env.CLAPAY_PRIVATE_KEY?.trim();
   if (!key) return null;
-  const { createHash: createHash13 } = require("node:crypto");
-  return createHash13("sha256").update(`clapay-whs:${key}`).digest("hex").slice(0, 40);
+  const { createHash: createHash12 } = require("node:crypto");
+  return createHash12("sha256").update(`clapay-whs:${key}`).digest("hex").slice(0, 40);
 }
 async function getClapayCallbackUrl() {
   let base = process.env.CLAPAY_CALLBACK_URL?.trim() || "";
@@ -136213,6 +135562,10 @@ router11.get("/wallet/payment-options", requireAuth, async (req, res) => {
     }
     if (methodSlug === "feexpay_pi_spi" && process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() !== "true") {
       res.status(503).json({ error: "PI SPI doit \xEAtre activ\xE9 par FeexPay et autoris\xE9 dans la configuration Plesk avant utilisation." });
+      return;
+    }
+    if (methodSlug === "feexpay_card" && process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() !== "true") {
+      res.status(503).json({ error: "Le paiement par carte sera disponible apr\xE8s validation KYB de la boutique par FeexPay et activation dans Plesk." });
       return;
     }
     if (FEEXPAY_ONLY_METHODS.has(methodSlug) && selected.gateway !== "feexpay") {
@@ -136394,7 +135747,6 @@ router11.post(
       }
       const {
         gateway: activeGateway,
-        pawaPayCtx,
         clapayCtx,
         banffPayCtx,
         feexpayCtx,
@@ -136413,6 +135765,10 @@ router11.post(
         res.status(503).json({ error: "PI SPI doit \xEAtre activ\xE9 par FeexPay et autoris\xE9 dans la configuration Plesk avant utilisation." });
         return;
       }
+      if (methodSlug === "feexpay_card" && process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() !== "true") {
+        res.status(503).json({ error: "Le paiement par carte sera disponible apr\xE8s validation KYB de la boutique par FeexPay et activation dans Plesk." });
+        return;
+      }
       if (FEEXPAY_ONLY_METHODS.has(methodSlug) && activeGateway !== "feexpay") {
         res.status(503).json({ error: "Ce mode de paiement doit passer par FeexPay et n\u2019a pas de passerelle compatible active." });
         return;
@@ -136420,116 +135776,6 @@ router11.post(
       const phoneForGateway = phoneNumber ?? "";
       if (activeGateway !== "feexpay" && !phoneForGateway) {
         res.status(400).json({ error: "Ce moyen de paiement exige un num\xE9ro de t\xE9l\xE9phone." });
-        return;
-      }
-      if (activeGateway === "pawapay") {
-        const { client } = pawaPayCtx;
-        const currency = COUNTRY_CURRENCY[countryCode.toUpperCase()] ?? "XOF";
-        const msisdn = buildMSISDN(phoneForGateway, dialCode);
-        let provider = null;
-        try {
-          const predicted = await client.predictProvider(msisdn);
-          if (predicted?.provider) {
-            provider = predicted.provider;
-            logger.info({ msisdn, provider }, "[PawaPay] Provider predicted via API");
-          }
-        } catch (e2) {
-          logger.warn({ error: e2.message }, "[PawaPay] predict-provider failed, using static map");
-        }
-        if (!provider) {
-          provider = getProviderForCountry(countryCode, methodSlug);
-          if (provider) logger.info({ msisdn, provider, fallback: true }, "[PawaPay] Using static provider mapping");
-        }
-        if (!provider) {
-          res.status(422).json({
-            error: `Op\xE9rateur Mobile Money non support\xE9 pour ce pays (${countryCode}). Essayez un autre mode de paiement.`
-          });
-          return;
-        }
-        const depositId = generateDepositId();
-        const pendingTx = await createPendingDepositWithFx({
-          userId: user.id,
-          type: "recharge",
-          amount: amountXof,
-          status: "pending",
-          method: method?.name ?? methodSlug,
-          description,
-          externalDepositId: depositId,
-          gatewayMeta: makePawaPayGatewayMeta({
-            amount: localAmount,
-            currency,
-            provider,
-            phoneNumber: msisdn,
-            countryCode,
-            gatewayConfigId
-          })
-        }, fxMeta && !isXofCurrency ? {
-          currency: currencyCode3,
-          localAmount: String(localAmount),
-          realRate: String(fxMeta.realRate),
-          clientRate: String(fxMeta.clientRate),
-          amountXof: String(amountXof),
-          profitXof: String(fxMeta.profitXof),
-          status: "pending"
-        } : void 0);
-        auditLog({ userId: user.id, userName: user.fullName, action: "deposit_initiated", entity: "transaction", entityId: pendingTx.id, ip: req.ip ?? "unknown", userAgent: req.headers["user-agent"] ?? "", severity: "info", description: `Recharge ${amountXof} FCFA via PawaPay (${methodSlug})` });
-        let depositRes;
-        try {
-          depositRes = await client.initiateDeposit({
-            depositId,
-            amount: String(localAmount),
-            /* local currency amount sent to gateway */
-            currency,
-            payer: { type: "MMO", accountDetails: { phoneNumber: msisdn, provider } },
-            customerMessage: "Simix recharge",
-            metadata: [{ userId: user.id }, { methodSlug }]
-          });
-        } catch (e2) {
-          const errMsg = e2.message ?? "Erreur inconnue";
-          logger.error({ error: errMsg, depositId, userId: user.id }, "[PawaPay] Deposit request failed");
-          const pawaStatus = Number(errMsg.match(/^PawaPay\s+(\d{3})/)?.[1]);
-          const nodeStatus = Number(e2.code?.match(/^[45]\d\d$/)?.[0]);
-          const isDefinitiveClientRejection = Number.isFinite(pawaStatus) && pawaStatus >= 400 && pawaStatus < 500 && ![408, 425, 429].includes(pawaStatus) || Number.isFinite(nodeStatus) && nodeStatus >= 400 && nodeStatus < 500 && ![408, 425, 429].includes(nodeStatus);
-          if (isDefinitiveClientRejection) {
-            await failPawaPayDeposit(depositId);
-            res.status(422).json({ error: `D\xE9p\xF4t refus\xE9 par l'op\xE9rateur. ${errMsg}` });
-          } else {
-            res.status(502).json({
-              error: "Erreur de communication avec l'op\xE9rateur. Votre d\xE9p\xF4t est en attente de confirmation \u2014 v\xE9rifiez l'historique.",
-              depositId,
-              pending: true
-            });
-          }
-          return;
-        }
-        if (depositRes.status === "ACCEPTED") {
-          logger.info({ depositId, userId: user.id, amount, provider, msisdn }, "[PawaPay] Deposit ACCEPTED");
-          res.json({
-            ...toTransaction(pendingTx),
-            pending: true,
-            depositId,
-            provider,
-            message: `Confirmez le paiement sur votre t\xE9l\xE9phone (${method?.name ?? methodSlug}). Votre solde sera cr\xE9dit\xE9 automatiquement.`
-          });
-          return;
-        }
-        if (depositRes.status === "DUPLICATE_IGNORED") {
-          logger.warn({ depositId }, "[PawaPay] Duplicate deposit ID");
-          res.json({ ...toTransaction(pendingTx), pending: true, depositId, message: "Ce d\xE9p\xF4t est d\xE9j\xE0 en cours de traitement." });
-          return;
-        }
-        if (depositRes.status === "REJECTED") {
-          await failPawaPayDeposit(depositId);
-          const reason = depositRes.failureReason?.failureMessage ?? depositRes.failureReason?.failureCode ?? "Rejet\xE9 par l'op\xE9rateur";
-          logger.warn({ depositRes, provider, msisdn, depositId }, "[PawaPay] Deposit REJECTED");
-          res.status(422).json({ error: `D\xE9p\xF4t refus\xE9 : ${reason}. V\xE9rifiez votre num\xE9ro et r\xE9essayez.` });
-          return;
-        }
-        res.status(502).json({
-          error: "R\xE9ponse d'initiation incertaine. Le d\xE9p\xF4t reste en attente; ne le soumettez pas \xE0 nouveau avant de v\xE9rifier l'historique.",
-          depositId,
-          pending: true
-        });
         return;
       }
       if (activeGateway === "clapay") {
@@ -136571,7 +135817,7 @@ router11.post(
           return;
         }
         logger.info({ country: countryCode, methodSlug, operatorCode }, "[Clapay] Resolved operator code");
-        const trackingId = generateDepositId();
+        const trackingId = (0, import_node_crypto13.randomUUID)();
         const externalDepositId = makeClapayDepositId(trackingId);
         const localCurrency = currencyCode3.toUpperCase();
         const clapayAmount = localAmount;
@@ -136770,7 +136016,7 @@ router11.post(
           res.status(422).json({ error: message });
           return;
         }
-        const merchantTransactionId = generateDepositId();
+        const merchantTransactionId = (0, import_node_crypto13.randomUUID)();
         const externalDepositId = makeBanffPayDepositId(merchantTransactionId);
         const metadata = {
           gatewayConfigId,
@@ -136937,7 +136183,7 @@ router11.post(
           res.status(422).json({ error: "PI SPI FeexPay est disponible uniquement dans la zone UEMOA." });
           return;
         }
-        const msisdn = phoneNumber ? buildMSISDN(phoneNumber, dialCode).replace(/\D/g, "") : "";
+        const msisdn = phoneNumber ? buildInternationalPhoneNumber(phoneNumber, dialCode) : "";
         if (!isNigeriaBankNetwork && (msisdn.length < 8 || msisdn.length > 15)) {
           res.status(422).json({ error: "Le num\xE9ro de t\xE9l\xE9phone n'est pas valide pour FeexPay." });
           return;
@@ -136992,7 +136238,7 @@ router11.post(
           });
           return;
         }
-        const trackingId = generateDepositId();
+        const trackingId = (0, import_node_crypto13.randomUUID)();
         const externalDepositId = makeFeexpayDepositId(trackingId);
         const otpChallengeKind = getFeexpayOtpChallengeKind(network);
         const initialMeta = serializeFeexpayMeta({
@@ -137128,27 +136374,15 @@ router11.post(
             return;
           }
           const paymentUrl = safeFeexpayCheckoutUrl(initiated.payment_url ?? initiated.url);
-          const expectedTransferAmount = Number(initiated.amount_expected ?? localAmount);
-          const providerAccount = initiated.bank_account;
-          const accountName = typeof providerAccount?.account_name === "string" ? providerAccount.account_name.replace(/[\r\n]/g, " ").trim().slice(0, 120) : "";
-          const accountNumber = typeof providerAccount?.account_number === "string" ? providerAccount.account_number.replace(/[\r\n]/g, "").trim().slice(0, 40) : "";
-          const bankName = typeof providerAccount?.bank_name === "string" ? providerAccount.bank_name.replace(/[\r\n]/g, " ").trim().slice(0, 80) : "";
-          const transferExpiry = typeof providerAccount?.expires_at === "string" ? providerAccount.expires_at.trim().slice(0, 50) : "";
-          const bankTransfer = network === "bank_transfer_ng" && providerAccount && Number.isSafeInteger(expectedTransferAmount) && expectedTransferAmount > 0 && expectedTransferAmount === localAmount && !!accountName && /^[A-Za-z0-9-]{1,40}$/.test(accountNumber) && !!bankName ? {
-            amountExpected: expectedTransferAmount,
-            accountName,
-            accountNumber,
-            bankName,
-            ...typeof providerAccount.bank_code === "string" ? { bankCode: providerAccount.bank_code } : {},
-            expiresAt: transferExpiry
-          } : void 0;
+          const bankTransferResult = network === "bank_transfer_ng" ? normalizeFeexpayNigeriaBankTransfer(initiated, localAmount) : null;
+          const bankTransfer = bankTransferResult?.status === "ready" ? bankTransferResult.bankTransfer : void 0;
           const paymentMessage = bankTransfer ? makeFeexpayNigeriaTransferMessage({
             amount: bankTransfer.amountExpected,
             accountName: bankTransfer.accountName,
             accountNumber: bankTransfer.accountNumber,
             bankName: bankTransfer.bankName,
             expiresAt: bankTransfer.expiresAt
-          }) : network === "bank_transfer_ng" ? Number.isSafeInteger(expectedTransferAmount) && expectedTransferAmount !== localAmount ? "FeexPay a indiqu\xE9 un montant de virement diff\xE9rent de celui demand\xE9. Aucun compte n\u2019est affich\xE9; ne faites pas de virement et contactez le support." : "FeexPay a accept\xE9 le d\xE9p\xF4t mais n\u2019a pas renvoy\xE9 les coordonn\xE9es bancaires. Le paiement reste en v\xE9rification; ne recommencez pas le d\xE9p\xF4t." : paymentUrl ? `Ouvrez le lien s\xE9curis\xE9 FeexPay pour terminer le paiement${selectedBank ? ` avec ${selectedBank.name}` : ""}. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation.` : isCardNetwork || network === "pay_with_bank_ng" ? "FeexPay a accept\xE9 le d\xE9p\xF4t mais n\u2019a pas renvoy\xE9 de lien de paiement. Le d\xE9p\xF4t reste en v\xE9rification; ne recommencez pas." : void 0;
+          }) : network === "bank_transfer_ng" ? bankTransferResult?.status === "amount_mismatch" ? "FeexPay a indiqu\xE9 un montant de virement diff\xE9rent de celui demand\xE9. Aucun compte n\u2019est affich\xE9; ne faites pas de virement et contactez le support." : bankTransferResult?.status === "expired" ? "Le compte temporaire fourni par FeexPay a d\xE9j\xE0 expir\xE9. Ne faites pas de virement; contactez le support." : "FeexPay a accept\xE9 le d\xE9p\xF4t mais n\u2019a pas fourni de coordonn\xE9es temporaires compl\xE8tes et valides. Ne faites pas de virement; contactez le support." : paymentUrl ? `Ouvrez le lien s\xE9curis\xE9 FeexPay pour terminer le paiement${selectedBank ? ` avec ${selectedBank.name}` : ""}. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation.` : isCardNetwork || network === "pay_with_bank_ng" ? "FeexPay a accept\xE9 le d\xE9p\xF4t mais n\u2019a pas renvoy\xE9 de lien de paiement. Le d\xE9p\xF4t reste en v\xE9rification; ne recommencez pas." : void 0;
           const persistedMeta = await updateFeexpayDepositMeta(externalDepositId, (current) => {
             if (current.providerReference && current.providerReference !== initiated.reference) return null;
             return {
@@ -137228,6 +136462,7 @@ router11.post(
             res.json(serializeWalletTransaction(updated ?? pendingTx));
             return;
           }
+          const activeBankTransfer = persistedMeta.bankTransfer && isFeexpayNigeriaBankTransferActive(persistedMeta.bankTransfer) ? persistedMeta.bankTransfer : null;
           res.json({
             ...toTransaction(pendingTx),
             pending: true,
@@ -137237,7 +136472,8 @@ router11.post(
             payment_url: persistedMeta.paymentUrl ?? null,
             operatorPaymentUrl: null,
             paymentOtp: null,
-            message: persistedMeta.message ?? "Confirmez la demande sur votre t\xE9l\xE9phone. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation FeexPay."
+            bankTransfer: activeBankTransfer,
+            message: network === "bank_transfer_ng" && !activeBankTransfer ? persistedMeta.bankTransfer ? "Les coordonn\xE9es temporaires ont expir\xE9. Ne faites pas de virement sur cet ancien compte; contactez le support ou cr\xE9ez une nouvelle demande." : "FeexPay n\u2019a pas fourni de coordonn\xE9es temporaires valides. Ne faites pas de virement; contactez le support." : persistedMeta.message ?? "Confirmez la demande sur votre t\xE9l\xE9phone. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation FeexPay."
           });
           return;
         } catch (error62) {
@@ -137277,138 +136513,6 @@ router11.post(
     });
   }
 );
-router11.post("/wallet/predict-provider", requireAuth, async (req, res) => {
-  const { phoneNumber, dialCode } = req.body;
-  if (!phoneNumber) {
-    res.status(400).json({ error: "phoneNumber requis" });
-    return;
-  }
-  const pawaPayCtx = await getPawaPayClient();
-  if (!pawaPayCtx) {
-    res.status(503).json({ error: "PawaPay non configur\xE9" });
-    return;
-  }
-  const msisdn = buildMSISDN(phoneNumber, dialCode);
-  try {
-    const result = await pawaPayCtx.client.predictProvider(msisdn);
-    res.json(result ?? { provider: null, phoneNumber: msisdn });
-  } catch (e2) {
-    res.status(500).json({ error: e2.message });
-  }
-});
-router11.post("/wallet/pawapay/webhook", async (req, res) => {
-  try {
-    const contentDigest = req.headers["content-digest"];
-    if (contentDigest) {
-      const digestOk = Boolean(req.rawBody) && verifyContentDigest(req.rawBody, contentDigest);
-      if (!digestOk) {
-        logger.error({ contentDigest, hasRawBody: !!req.rawBody }, "[PawaPay Webhook] Content-Digest MISMATCH \u2014 possible tampering, ignoring");
-        res.status(400).json({ error: "Invalid Content-Digest" });
-        return;
-      }
-      logger.info("[PawaPay Webhook] Content-Digest verified \u2713");
-    } else {
-      logger.info("[PawaPay Webhook] No Content-Digest header \u2014 processing without signature verification");
-    }
-    const body = req.body;
-    const items = Array.isArray(body) ? body : [body];
-    for (const item of items) {
-      await processDepositCallback(item);
-    }
-    res.status(200).json({ received: true });
-  } catch (e2) {
-    logger.error({ error: e2.message }, "[PawaPay Webhook] Error processing deposit callback");
-    res.status(503).json({ error: "Unable to verify or process deposit status; retry later." });
-  }
-});
-async function processDepositCallback(payload) {
-  if (!payload || typeof payload !== "object") {
-    logger.warn("[PawaPay Webhook] Invalid callback payload ignored");
-    return;
-  }
-  const { depositId, status } = payload;
-  if (!depositId || !status) {
-    logger.warn({ payload }, "[PawaPay Webhook] Invalid payload \u2014 missing depositId or status");
-    return;
-  }
-  logger.info({ depositId, status }, "[PawaPay Webhook] Callback received as a status hint");
-  if (status !== "COMPLETED" && status !== "FAILED") return;
-  const [deposit] = await db.select().from(transactionsTable).where(and(
-    eq(transactionsTable.externalDepositId, depositId),
-    eq(transactionsTable.type, "recharge")
-  )).limit(1);
-  if (!deposit || deposit.status !== "pending") {
-    logger.info({ depositId }, "[PawaPay Webhook] Unknown or already processed deposit ignored");
-    return;
-  }
-  const client = await getPawaPayClientForDeposit(deposit);
-  if (!client) throw new Error("PawaPay credentials for the initiating gateway are unavailable");
-  const outcome = await verifyAndSettlePawaPayDeposit(depositId, client);
-  if (outcome.ignored) {
-    logger.warn({ depositId }, "[PawaPay Webhook] Authoritative status did not match stored deposit evidence");
-  }
-  if (outcome.failed) {
-    logger.warn({ depositId }, "[PawaPay Webhook] Verified failed deposit atomically marked failed");
-  }
-  if (!outcome.settled || !outcome.userId || outcome.amount === void 0 || !outcome.transactionId) return;
-  try {
-    const [notif] = await db.insert(notificationsTable).values({
-      userId: outcome.userId,
-      title: "\u{1F4B0} Solde recharg\xE9",
-      body: `Votre solde a \xE9t\xE9 cr\xE9dit\xE9 de ${outcome.amount.toLocaleString("fr-FR")} FCFA avec succ\xE8s.`,
-      type: "deposit",
-      icon: "wallet",
-      link: "/wallet",
-      metadata: { amount: outcome.amount, depositId, gateway: "pawapay" }
-    }).returning();
-    if (notif) broadcastNotification(notif);
-  } catch (error62) {
-    logger.warn({ depositId, error: error62.message }, "[PawaPay Webhook] Notification failed after settlement");
-  }
-  try {
-    const [userRow] = await db.select({
-      email: usersTable.email,
-      fullName: usersTable.fullName,
-      balance: usersTable.balance,
-      referredBy: usersTable.referredBy
-    }).from(usersTable).where(eq(usersTable.id, outcome.userId)).limit(1);
-    if (userRow?.email) {
-      const phoneMatch = deposit.description?.match(/[\+\d]{8,}/);
-      await sendDepositConfirmationEmail({
-        userEmail: userRow.email,
-        userFullName: userRow.fullName ?? "Utilisateur",
-        amount: outcome.amount,
-        method: deposit.method ?? "Mobile Money",
-        phoneNumber: phoneMatch?.[0] ?? null,
-        transactionId: outcome.transactionId,
-        depositId,
-        createdAt: deposit.createdAt ? new Date(deposit.createdAt) : /* @__PURE__ */ new Date(),
-        newBalance: userRow.balance
-      });
-    }
-    void creditReferralDepositCommission({
-      depositorId: outcome.userId,
-      referredBy: userRow?.referredBy,
-      depositAmount: outcome.amount,
-      sourceLabel: deposit.method ?? "Mobile Money"
-    });
-  } catch (error62) {
-    logger.warn({ depositId, error: error62.message }, "[PawaPay Webhook] Post-settlement email/referral lookup failed");
-  }
-}
-router11.post("/wallet/pawapay/refund-webhook", async (req, res) => {
-  res.status(200).json({ received: true });
-  try {
-    const body = req.body;
-    const items = Array.isArray(body) ? body : [body];
-    for (const item of items) {
-      const { refundId, depositId, status, amount } = item;
-      logger.info({ refundId, depositId, status, amount }, "[PawaPay Refund Webhook] Received");
-    }
-  } catch (e2) {
-    logger.error({ error: e2.message }, "[PawaPay Refund Webhook] Error");
-  }
-});
 router11.post("/wallet/clapay/webhook", async (req, res) => {
   const expectedSecret = getClapayWebhookSecret();
   if (expectedSecret) {
@@ -138020,22 +137124,6 @@ router11.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res) 
       const [updated2] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, tx.id)).limit(1);
       res.json(serializeWalletTransaction(updated2 ?? tx));
       return;
-    }
-    const pawaPayClient = await getPawaPayClientForDeposit(tx);
-    if (pawaPayClient) {
-      try {
-        const outcome = await verifyAndSettlePawaPayDeposit(depositId, pawaPayClient);
-        if (outcome.settled && outcome.userId && outcome.amount !== void 0) {
-          void creditReferralDepositCommission({
-            depositorId: outcome.userId,
-            referredBy: user.referredBy,
-            depositAmount: outcome.amount,
-            sourceLabel: tx.method ?? "Mobile Money"
-          });
-        }
-      } catch (e2) {
-        logger.warn({ error: e2.message }, "[PawaPay Poll] Status check failed");
-      }
     }
     const [updated] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, tx.id)).limit(1);
     res.json(serializeWalletTransaction(updated ?? tx));
@@ -141321,16 +140409,13 @@ router14.get("/admin/api-providers/sync-status", requireAdmin2, async (_req, res
 });
 router14.get("/admin/settings", requireAdmin2, async (_req, res) => {
   const environmentOnlyCredentialSettings = /* @__PURE__ */ new Set([
-    "pawapay_api_token",
-    "pawapay_env",
-    "pawapay_webhook_secret",
     "clapay_api_token",
     "telegram_bot_token",
     "telegram_chat_id",
     "telegram_alerts_enabled"
   ]);
   const rows = await db.select().from(systemSettingsTable).where(notInArray(sql`lower(${systemSettingsTable.key})`, [...environmentOnlyCredentialSettings]));
-  const settings = Object.fromEntries(rows.map((row) => [row.key, row.value]));
+  const settings = Object.fromEntries(rows.filter((row) => !row.key.toLowerCase().startsWith("pawa")).map((row) => [row.key, row.value]));
   res.json(settings);
 });
 router14.put("/admin/settings", requireAdmin2, async (req, res) => {
@@ -141340,16 +140425,15 @@ router14.put("/admin/settings", requireAdmin2, async (req, res) => {
     return;
   }
   const environmentOnlyCredentialSettings = /* @__PURE__ */ new Set([
-    "pawapay_api_token",
-    "pawapay_env",
-    "pawapay_webhook_secret",
     "clapay_api_token",
     "telegram_bot_token",
     "telegram_chat_id",
     "telegram_alerts_enabled"
   ]);
-  if (Object.keys(updates).some((key) => environmentOnlyCredentialSettings.has(key.toLowerCase()))) {
-    res.status(400).json({ error: "Les identifiants PawaPay, Clapay et Telegram doivent \xEAtre configur\xE9s dans les variables d\u2019environnement Plesk." });
+  if (Object.keys(updates).some(
+    (key) => environmentOnlyCredentialSettings.has(key.toLowerCase()) || key.toLowerCase().startsWith("pawa")
+  )) {
+    res.status(400).json({ error: "Les identifiants Clapay et Telegram doivent \xEAtre configur\xE9s dans les variables d\u2019environnement Plesk." });
     return;
   }
   try {
@@ -141367,135 +140451,6 @@ router14.put("/admin/settings", requireAdmin2, async (req, res) => {
   } catch (e2) {
     logger.error({ err: e2 }, "Failed to update settings");
     res.status(500).json({ error: "Erreur lors de la sauvegarde : " + e2.message });
-  }
-});
-router14.post("/admin/pawapay/test", requireAdmin2, async (_req, res) => {
-  const { resolvePawaPayCredentials: resolvePawaPayCredentials2 } = await Promise.resolve().then(() => (init_gateway_credentials(), gateway_credentials_exports));
-  const credentials = await resolvePawaPayCredentials2();
-  if (!credentials) {
-    res.status(400).json({
-      success: false,
-      message: "Configurez PAWAPAY_API_TOKEN dans les variables d\u2019environnement Plesk."
-    });
-    return;
-  }
-  const { PawaPayClient: PawaPayClient2 } = await Promise.resolve().then(() => (init_pawapay(), pawapay_exports));
-  const { token, env } = credentials;
-  const client = new PawaPayClient2(token, env);
-  const start2 = Date.now();
-  try {
-    const config2 = await client.getActiveConfiguration();
-    const latencyMs = Date.now() - start2;
-    const providers = config2.countries?.flatMap(
-      (c) => (c.providers ?? []).map((p) => ({ name: p.nameDisplayedToCustomer ?? p.provider, country: c.country, provider: p.provider }))
-    ) ?? [];
-    res.json({
-      success: true,
-      latencyMs,
-      env,
-      message: `Connexion r\xE9ussie (${latencyMs}ms) \u2014 ${providers.length} op\xE9rateur(s) configur\xE9(s)`,
-      activeCount: providers.length,
-      totalCount: providers.length,
-      operators: providers.slice(0, 10).map((p) => ({ name: p.name, country: p.country, provider: p.provider }))
-    });
-  } catch (e2) {
-    res.json({
-      success: false,
-      latencyMs: Date.now() - start2,
-      message: e2.message
-    });
-  }
-});
-router14.get("/admin/pawapay/pending-deposits", requireAdmin2, async (_req, res) => {
-  const rows = await db.select({
-    id: transactionsTable.id,
-    externalDepositId: transactionsTable.externalDepositId,
-    amount: transactionsTable.amount,
-    status: transactionsTable.status,
-    method: transactionsTable.method,
-    createdAt: transactionsTable.createdAt,
-    userId: transactionsTable.userId,
-    userFullName: usersTable.fullName,
-    userPhone: usersTable.phone
-  }).from(transactionsTable).leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id)).where(and(
-    eq(transactionsTable.status, "pending"),
-    eq(transactionsTable.type, "recharge"),
-    sql`${transactionsTable.externalDepositId} IS NOT NULL`
-  )).orderBy(desc(transactionsTable.createdAt)).limit(50);
-  res.json(rows);
-});
-router14.post("/admin/pawapay/simulate-deposit", requireAdmin2, async (req, res) => {
-  const { depositId, status = "COMPLETED", depositedAmount } = req.body;
-  if (!depositId) {
-    res.status(400).json({ error: "depositId requis" });
-    return;
-  }
-  const [tx] = await db.select().from(transactionsTable).where(eq(transactionsTable.externalDepositId, depositId)).limit(1);
-  if (!tx) {
-    res.status(404).json({ error: `Transaction avec depositId ${depositId} introuvable` });
-    return;
-  }
-  if (tx.status !== "pending") {
-    res.status(400).json({ error: `La transaction est d\xE9j\xE0 en statut "${tx.status}"` });
-    return;
-  }
-  if (status === "COMPLETED") {
-    const actualAmount = depositedAmount ? Math.round(Number(depositedAmount)) : tx.amount;
-    const [justCompleted] = await db.update(transactionsTable).set({ status: "completed" }).where(and(
-      eq(transactionsTable.id, tx.id),
-      eq(transactionsTable.status, "pending")
-    )).returning();
-    if (!justCompleted) {
-      res.status(400).json({ error: "La transaction a d\xE9j\xE0 \xE9t\xE9 trait\xE9e entre-temps" });
-      return;
-    }
-    await db.update(usersTable).set({ balance: sql`${usersTable.balance} + ${actualAmount}` }).where(eq(usersTable.id, tx.userId));
-    void sendDepositCreditAlert({
-      userId: tx.userId,
-      amount: actualAmount,
-      gateway: "PawaPay (simulation)",
-      operator: tx.method ?? "Mobile Money",
-      transactionId: String(tx.id),
-      ip: req.ip
-    });
-    logger.info({ depositId, userId: tx.userId, amount: actualAmount }, "[PawaPay SIM] Deposit simulated as COMPLETED");
-    try {
-      const [userRow] = await db.select({ email: usersTable.email, fullName: usersTable.fullName, balance: usersTable.balance }).from(usersTable).where(eq(usersTable.id, tx.userId)).limit(1);
-      if (userRow?.email) {
-        const phoneMatch = tx.description?.match(/[\+\d]{8,}/);
-        sendDepositConfirmationEmail({
-          userEmail: userRow.email,
-          userFullName: userRow.fullName ?? "Utilisateur",
-          amount: actualAmount,
-          method: tx.method ?? "Mobile Money",
-          phoneNumber: phoneMatch?.[0] ?? null,
-          transactionId: String(tx.id),
-          depositId: tx.externalDepositId ?? depositId,
-          createdAt: tx.createdAt ? new Date(tx.createdAt) : /* @__PURE__ */ new Date(),
-          newBalance: userRow.balance + actualAmount
-        }).catch((e2) => logger.warn({ error: e2.message }, "[email] Simulate-deposit email non-critical error"));
-      }
-    } catch {
-    }
-    res.json({
-      success: true,
-      message: `D\xE9p\xF4t simul\xE9 comme COMPL\xC9T\xC9 \u2014 ${actualAmount} FCFA cr\xE9dit\xE9s`,
-      depositId,
-      userId: tx.userId,
-      amount: actualAmount,
-      status: "completed"
-    });
-  } else if (status === "FAILED") {
-    await db.update(transactionsTable).set({ status: "failed" }).where(eq(transactionsTable.id, tx.id));
-    logger.info({ depositId }, "[PawaPay SIM] Deposit simulated as FAILED");
-    res.json({
-      success: true,
-      message: `D\xE9p\xF4t simul\xE9 comme \xC9CHOU\xC9`,
-      depositId,
-      status: "failed"
-    });
-  } else {
-    res.status(400).json({ error: "status doit \xEAtre COMPLETED ou FAILED" });
   }
 });
 router14.post("/admin/clapay/test", requireAdmin2, async (req, res) => {
@@ -142254,22 +141209,6 @@ router14.get("/admin/diagnostics", requireAdmin2, async (_req, res) => {
   } else {
     const detail = gRedirect ? `Configur\xE9 \u2014 redirect: ${gRedirect}` : `Configur\xE9 \u2014 redirect_uri d\xE9riv\xE9 du domaine (dev: REPLIT_DEV_DOMAIN)`;
     checks.push({ name: "google", label: "Google OAuth", status: "ok", detail });
-  }
-  try {
-    const { resolvePawaPayCredentials: resolvePawaPayCredentials2 } = await Promise.resolve().then(() => (init_gateway_credentials(), gateway_credentials_exports));
-    const credentials = await resolvePawaPayCredentials2();
-    if (!credentials) {
-      checks.push({ name: "pawapay", label: "PawaPay", status: "warn", detail: "Token API non configur\xE9" });
-    } else {
-      const { PawaPayClient: PawaPayClient2 } = await Promise.resolve().then(() => (init_pawapay(), pawapay_exports));
-      const client = new PawaPayClient2(credentials.token, credentials.env);
-      const t0 = Date.now();
-      await client.getActiveConfiguration();
-      checks.push({ name: "pawapay", label: "PawaPay", status: "ok", detail: `Connect\xE9 (${credentials.env})`, latencyMs: Date.now() - t0 });
-    }
-  } catch (e2) {
-    const msg = e2 instanceof Error ? e2.message : String(e2);
-    checks.push({ name: "pawapay", label: "PawaPay", status: "error", detail: `Erreur de connexion: ${msg.slice(0, 120)}` });
   }
   try {
     const providers = await db.select().from(apiProvidersTable).where(eq(apiProvidersTable.slug, "5sim")).limit(1);
@@ -143120,11 +142059,11 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
     status: "pending"
   })));
   res.status(202).json({ campaignId: campaign.id, totalRecipients: recipients.length, message: "Envoi en cours..." });
-  const BATCH_SIZE5 = 10;
+  const BATCH_SIZE4 = 10;
   const BATCH_DELAY = 1200;
   const sleep = (ms) => new Promise((r2) => setTimeout(r2, ms));
-  for (let i2 = 0; i2 < recipients.length; i2 += BATCH_SIZE5) {
-    const batch = recipients.slice(i2, i2 + BATCH_SIZE5).filter((r2) => !!r2.email);
+  for (let i2 = 0; i2 < recipients.length; i2 += BATCH_SIZE4) {
+    const batch = recipients.slice(i2, i2 + BATCH_SIZE4).filter((r2) => !!r2.email);
     if (batch.length === 0) continue;
     await Promise.all(batch.map(async (recipient) => {
       try {
@@ -143154,7 +142093,7 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
         ));
       }
     }));
-    if (i2 + BATCH_SIZE5 < recipients.length) {
+    if (i2 + BATCH_SIZE4 < recipients.length) {
       await sleep(BATCH_DELAY);
     }
   }
@@ -143705,13 +142644,11 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 var import_node_crypto18 = require("node:crypto");
-init_pawapay();
 
 // artifacts/api-server/src/lib/payout-service.ts
 var import_node_crypto17 = require("node:crypto");
 init_drizzle_orm();
 init_src();
-init_pawapay();
 init_clapay();
 init_gateway_credentials();
 init_logger2();
@@ -143767,9 +142704,6 @@ async function registerPayoutInStore(store2, identity, generated, now = /* @__PU
 }
 async function claimInitialPayoutInitiation(store2, payoutId, at = /* @__PURE__ */ new Date()) {
   return store2.claimInitialInitiation(payoutId, at);
-}
-async function claimExpiredPawaPayoutRecovery(store2, payoutId, at = /* @__PURE__ */ new Date(), leaseMs = 12e4) {
-  return store2.claimExpiredPawaRecovery(payoutId, new Date(at.getTime() - leaseMs), at);
 }
 async function finalizePayoutInStore(store2, payoutId, status, failureReason, at = /* @__PURE__ */ new Date()) {
   return store2.transaction(async (tx) => {
@@ -143864,11 +142798,10 @@ async function reconcileClapaySignature(store2, payout, callbackSignature, query
 }
 
 // artifacts/api-server/src/lib/payout-service.ts
-var canonicalAmount = canonicalPayoutAmount;
 function normalizePayoutRecord(payout) {
   return {
     id: payout.id,
-    gateway: payout.gateway,
+    gateway: payout.gateway === "clapay" ? "clapay" : "archived",
     status: payout.status,
     amount: payout.amount,
     currency: payout.currency,
@@ -143910,53 +142843,14 @@ var payoutInitiationClaims = {
       isNull(payoutsTable.initiationClaimedAt)
     )).returning({ id: payoutsTable.id });
     return Boolean(claimed);
-  },
-  async claimExpiredPawaRecovery(payoutId, expiredBefore, at) {
-    const [claimed] = await db.update(payoutsTable).set({
-      initiationClaimedAt: at,
-      updatedAt: at
-    }).where(and(
-      eq(payoutsTable.id, payoutId),
-      eq(payoutsTable.gateway, "pawapay"),
-      eq(payoutsTable.status, "pending"),
-      lt(payoutsTable.initiationClaimedAt, expiredBefore)
-    )).returning({ id: payoutsTable.id });
-    return Boolean(claimed);
   }
 };
 async function getPayoutById(id) {
   const [payout] = await db.select().from(payoutsTable).where(eq(payoutsTable.id, id)).limit(1);
   return payout ?? null;
 }
-async function initiatePayout(payout, operatorOtp, mode = "initial") {
-  if (payout.status !== "pending") return;
-  if (payout.gateway === "pawapay") {
-    const credentials2 = await resolvePawaPayCredentials();
-    if (!credentials2) throw new Error("PawaPay non configur\xE9");
-    const claim2 = mode === "pawa-recovery" ? await claimExpiredPawaPayoutRecovery(payoutInitiationClaims, payout.id) : await claimInitialPayoutInitiation(payoutInitiationClaims, payout.id);
-    if (!claim2) return;
-    const client2 = new PawaPayClient(credentials2.token, credentials2.env);
-    try {
-      const result = await client2.initiatePayout({
-        payoutId: payout.externalId,
-        amount: canonicalAmount(payout.amount),
-        currency: payout.currency,
-        recipient: {
-          type: "MMO",
-          accountDetails: { phoneNumber: payout.phone, provider: payout.provider }
-        },
-        customerMessage: "Simix retrait",
-        metadata: [{ type: "admin_payout", payout_id: payout.id }]
-      });
-      if (result.status === "REJECTED") {
-        await finalizePayout(payout.id, "failed", result.failureReason?.failureMessage ?? "PawaPay rejected payout");
-      }
-    } catch (error62) {
-      logger.warn({ payoutId: payout.externalId, err: error62.message }, "[payout] PawaPay initiation outcome unknown");
-      throw error62;
-    }
-    return;
-  }
+async function initiatePayout(payout, operatorOtp) {
+  if (payout.status !== "pending" || payout.gateway !== "clapay") return;
   if (payout.signature) return;
   const credentials = await resolveClapayCredentials();
   if (!credentials) throw new Error("Clapay non configur\xE9");
@@ -144000,12 +142894,6 @@ async function initiatePayout(payout, operatorOtp, mode = "initial") {
       logger.error({ payoutId: payout.id }, "[payout] Clapay response signature conflicts with already verified signature");
     }
   }
-}
-function exactAmount(left, right) {
-  return canonicalAmount(String(left)) === canonicalAmount(String(right));
-}
-function pawaIdentityMatches(payout, data) {
-  return data.payoutId === payout.externalId && data.recipient?.accountDetails?.phoneNumber === payout.phone && data.recipient?.accountDetails?.provider === payout.provider && exactAmount(data.amount, payout.amount) && data.currency.toUpperCase() === payout.currency && data.country.toUpperCase() === (ISO2_TO_ISO3[payout.country] ?? payout.country).toUpperCase();
 }
 async function finalizePayout(payoutId, status, failureReason) {
   return finalizePayoutInStore(payoutSettlementStore, payoutId, status, failureReason);
@@ -144070,29 +142958,9 @@ var clapaySignatureRecoveryStore = {
 };
 async function refreshPayout(payoutId, callbackSignature) {
   const payout = await getPayoutById(payoutId);
-  if (!payout || payout.status !== "pending") return payout;
+  if (!payout || payout.status !== "pending" || payout.gateway !== "clapay") return payout;
   try {
-    if (payout.gateway === "pawapay") {
-      const credentials = await resolvePawaPayCredentials();
-      if (!credentials) throw new Error("PawaPay non configur\xE9");
-      const client = new PawaPayClient(credentials.token, credentials.env);
-      const result = await client.getPayoutStatus(payout.externalId);
-      if (result.status === "NOT_FOUND") {
-        await initiatePayout(
-          payout,
-          void 0,
-          payout.initiationClaimedAt ? "pawa-recovery" : "initial"
-        );
-      } else if (result.status === "FOUND" && result.data) {
-        if (!pawaIdentityMatches(payout, result.data)) {
-          logger.error({ payoutId, externalId: payout.externalId }, "[payout] PawaPay payout identity mismatch; no transition");
-        } else if (result.data.status === "COMPLETED") {
-          await finalizePayout(payout.id, "completed");
-        } else if (result.data.status === "FAILED") {
-          await finalizePayout(payout.id, "failed", result.data.failureReason?.failureMessage);
-        }
-      }
-    } else if (payout.signature || callbackSignature) {
+    if (payout.signature || callbackSignature) {
       const credentials = await resolveClapayCredentials();
       if (!credentials) throw new Error("Clapay non configur\xE9");
       const client = new ClapayClient(credentials.token, credentials.baseUrl);
@@ -144104,64 +142972,15 @@ async function refreshPayout(payoutId, callbackSignature) {
       );
     }
   } catch (error62) {
-    logger.warn({ payoutId, gateway: payout.gateway, err: error62.message }, "[payout] Reconciliation check failed");
+    logger.warn({
+      payoutId,
+      gateway: payout.gateway === "clapay" ? "clapay" : "archived",
+      err: error62.message
+    }, "[payout] Reconciliation check failed");
   } finally {
     await db.update(payoutsTable).set({ updatedAt: /* @__PURE__ */ new Date() }).where(and(eq(payoutsTable.id, payout.id), eq(payoutsTable.status, "pending")));
   }
   return getPayoutById(payoutId);
-}
-async function validatePawaPayRecipient(input2) {
-  const iso2 = input2.countryIso2.trim().toUpperCase();
-  const [countryRecord] = await db.select({ dialCode: countriesTable.dialCode }).from(countriesTable).where(eq(countriesTable.code, iso2)).limit(1);
-  const credentials = await resolvePawaPayCredentials();
-  if (!credentials) throw new Error("PawaPay non configur\xE9");
-  const client = new PawaPayClient(credentials.token, credentials.env);
-  const msisdn = buildMSISDN(input2.phoneNumber);
-  const dialPrefix = countryRecord?.dialCode?.replace(/\D/g, "");
-  if (!dialPrefix || !msisdn.startsWith(dialPrefix)) {
-    throw new PayoutValidationError("Le num\xE9ro doit \xEAtre saisi au format international complet pour le pays s\xE9lectionn\xE9.", 422);
-  }
-  if (!/^[1-9][0-9]{7,17}$/.test(msisdn)) {
-    throw new PayoutValidationError("Num\xE9ro de t\xE9l\xE9phone invalide. Utilisez le format international complet.", 422);
-  }
-  const provider = normalizePawaPayProvider(iso2, input2.provider);
-  const amountString = String(input2.amount).trim();
-  const amountNumber = Number(amountString);
-  if (!Number.isFinite(amountNumber) || amountNumber <= 0 || !/^([0]|([1-9][0-9]{0,17}))([.][0-9]{0,3}[1-9])?$/.test(amountString)) {
-    throw new PayoutValidationError("Format du montant invalide pour PawaPay", 400);
-  }
-  const predicted = await client.predictProvider(msisdn);
-  if (!predicted?.phoneNumber || !predicted.provider) {
-    throw new PayoutValidationError("PawaPay n'a pas pu valider ce num\xE9ro.", 422);
-  }
-  if (predicted.provider !== provider) {
-    throw new PayoutValidationError(`Ce num\xE9ro est identifi\xE9 par PawaPay comme ${predicted.provider}, mais l'op\xE9rateur s\xE9lectionn\xE9 est ${provider}.`, 422);
-  }
-  const iso3 = ISO2_TO_ISO3[iso2] ?? iso2;
-  const config2 = await client.getActiveConfiguration({ country: iso3, operationType: "PAYOUT" });
-  const configuredCountry = config2.countries.find((c) => c.country === iso3 || c.country === iso2);
-  const providerConfig = configuredCountry?.providers.find((p) => p.provider === provider);
-  const payoutCurrency = providerConfig?.currencies.find(
-    (c) => c.currency === input2.currency.trim().toUpperCase() && getPawaPayOperationConfig(c.operationTypes, "PAYOUT")
-  );
-  const payoutConfig = payoutCurrency ? getPawaPayOperationConfig(payoutCurrency.operationTypes, "PAYOUT") : void 0;
-  if (!providerConfig || !payoutCurrency || !payoutConfig) {
-    throw new PayoutValidationError(`Le retrait PawaPay n'est pas activ\xE9 pour ${provider}.`, 422);
-  }
-  const min2 = Number(payoutConfig.minTransactionLimit ?? payoutConfig.minAmount);
-  const max2 = Number(payoutConfig.maxTransactionLimit ?? payoutConfig.maxAmount);
-  if (Number.isFinite(min2) && amountNumber < min2) throw new PayoutValidationError(`Le montant minimum est ${min2} ${input2.currency}.`, 422);
-  if (Number.isFinite(max2) && amountNumber > max2) throw new PayoutValidationError(`Le montant maximum est ${max2} ${input2.currency}.`, 422);
-  if (payoutConfig.decimalsInAmount === "NONE" && amountString.includes(".")) {
-    throw new PayoutValidationError("Les d\xE9cimales ne sont pas autoris\xE9es pour cet op\xE9rateur.", 422);
-  }
-  return {
-    phone: predicted.phoneNumber,
-    provider,
-    country: iso2,
-    currency: input2.currency.trim().toUpperCase(),
-    amount: amountString
-  };
 }
 var PayoutValidationError = class extends Error {
   constructor(message, httpStatus) {
@@ -144194,7 +143013,7 @@ async function resolveClapayReferralPayout(countryCode, operatorSlug, phone, amo
   if (!formattedPhone.replace(/\D/g, "").length) throw new PayoutValidationError("Num\xE9ro de t\xE9l\xE9phone invalide", 422);
   const countries = await client.getCountries(country);
   const countryCurrency = countries.find((c) => c.code.toUpperCase() === country)?.currency;
-  const currency = countryCurrency || COUNTRY_CURRENCY[country];
+  const currency = countryCurrency;
   if (!currency) throw new PayoutValidationError("Devise du pays non disponible", 422);
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new PayoutValidationError("Montant invalide", 400);
   return {
@@ -144314,8 +143133,8 @@ router20.get("/admin/referral-withdrawals", requireAdmin6, async (req, res) => {
 router20.post("/admin/referral-withdrawals/:id/send", requireAdmin6, async (req, res) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
   const { gateway, idempotencyKey, operatorOtp } = req.body ?? {};
-  if (gateway !== "pawapay" && gateway !== "clapay" || !idempotencyKey?.trim()) {
-    res.status(400).json({ error: "Champs requis : gateway (pawapay|clapay), idempotencyKey" });
+  if (gateway !== "clapay" || !idempotencyKey?.trim()) {
+    res.status(400).json({ error: "Champs requis : gateway (clapay), idempotencyKey" });
     return;
   }
   try {
@@ -144328,30 +143147,13 @@ router20.post("/admin/referral-withdrawals/:id/send", requireAdmin6, async (req,
       res.status(409).json({ error: "Cette demande de retrait a d\xE9j\xE0 \xE9t\xE9 trait\xE9e." });
       return;
     }
-    let prepared;
-    let operatorRequiresOtp = false;
-    if (gateway === "pawapay") {
-      const country = snapshot.countryCode.toUpperCase();
-      const currency = COUNTRY_CURRENCY[country];
-      if (!currency) throw new PayoutValidationError("Devise PawaPay inconnue pour ce pays.", 422);
-      const provider = normalizePawaPayProvider(country, snapshot.operatorSlug);
-      prepared = await validatePawaPayRecipient({
-        phoneNumber: snapshot.phone,
-        countryIso2: country,
-        provider,
-        currency,
-        amount: snapshot.amount
-      });
-    } else {
-      const clapay = await resolveClapayReferralPayout(
-        snapshot.countryCode,
-        snapshot.operatorSlug,
-        snapshot.phone,
-        snapshot.amount
-      );
-      prepared = clapay;
-      operatorRequiresOtp = clapay.operatorRequiresOtp;
-    }
+    const prepared = await resolveClapayReferralPayout(
+      snapshot.countryCode,
+      snapshot.operatorSlug,
+      snapshot.phone,
+      snapshot.amount
+    );
+    const operatorRequiresOtp = prepared.operatorRequiresOtp;
     if (operatorRequiresOtp && !operatorOtp?.trim()) {
       res.status(422).json({ error: "Un code OTP op\xE9rateur est requis pour ce payout." });
       return;
@@ -144458,7 +143260,7 @@ router20.post("/admin/referral-withdrawals/:id/send", requireAdmin6, async (req,
 function normalizeReferralPayout(payout) {
   return {
     id: payout.id,
-    gateway: payout.gateway,
+    gateway: payout.gateway === "clapay" ? "clapay" : "archived",
     status: payout.status,
     amount: payout.amount,
     currency: payout.currency,
@@ -144961,7 +143763,6 @@ var admin_email_providers_default = router21;
 // artifacts/api-server/src/routes/admin-payouts.ts
 var import_express23 = __toESM(require_express2(), 1);
 init_drizzle_orm();
-init_pawapay();
 init_clapay();
 init_gateway_credentials();
 init_logger2();
@@ -144979,13 +143780,6 @@ router22.post("/payouts/clapay/webhook", async (req, res) => {
   }
   res.status(202).json({ received: true });
 });
-router22.post("/payouts/pawapay/webhook", async (req, res) => {
-  const payload = req.body ?? {};
-  const payoutId = String(payload.payoutId ?? payload.payout_id ?? "");
-  const [payout] = payoutId ? await db.select().from(payoutsTable).where(eq(payoutsTable.externalId, payoutId)).limit(1) : [];
-  if (payout?.gateway === "pawapay") await refreshPayout(payout.id);
-  res.status(202).json({ received: true });
-});
 router22.use(requireAdminJwt);
 function requireAdmin7(req, res, next) {
   if (req.adminPayload) {
@@ -144998,204 +143792,6 @@ function requireAdmin7(req, res, next) {
   }
   next();
 }
-var ISO3_TO_ISO2 = Object.fromEntries(
-  Object.entries(ISO2_TO_ISO3).map(([iso2, iso3]) => [iso3, iso2])
-);
-function payoutOperatorSlug(provider) {
-  const prefixes = [
-    ["MTN_MOMO_", "mtn"],
-    ["ORANGE_", "orange"],
-    ["AIRTELTIGO_", "airtel"],
-    ["AIRTEL_OAPI_", "airtel"],
-    ["AIRTEL_", "airtel"],
-    ["VODAFONE_", "vodafone"],
-    ["VODACOM_", "vodacom"],
-    ["MOBICASH_", "moov"],
-    ["MPESA_", "mpesa"],
-    ["WAVE_", "wave"],
-    ["MOOV_", "moov"],
-    ["FREE_", "free"],
-    ["EXPRESSO_", "expresso"],
-    ["TMONEY_", "tmoney"],
-    ["FLOOZ_", "flooz"],
-    ["MVOLA_", "mvola"],
-    ["ECONET_", "econet"],
-    ["UNITEL_", "unitel"],
-    ["TNM_", "tnm"],
-    ["TIGO_", "tigo"],
-    ["IAM_", "iam"]
-  ];
-  return prefixes.find(([prefix]) => provider.startsWith(prefix))?.[1] ?? provider.split("_")[0].toLowerCase();
-}
-function payoutOperatorName(provider) {
-  return provider.replace(/_(CIV|SEN|CMR|GHA|NGA|KEN|TZA|UGA|MOZ|ZMB|RWA|GAB|COG|TCD|BFA|MLI|GIN|TGO|BEN|NER|MRT|GNB|MDG|ZWE|ZAF|AGO|ETH|MWI|EGY|MAR|SLE)$/, "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
-router22.get("/admin/payouts/pawapay/local-operators", requireAdmin7, async (_req, res) => {
-  try {
-    const [rows, countryRows] = await Promise.all([
-      db.select().from(mobileOperatorsTable).where(eq(mobileOperatorsTable.active, true)).orderBy(asc(mobileOperatorsTable.sortOrder)),
-      db.select({
-        code: countriesTable.code,
-        name: countriesTable.name,
-        flag: countriesTable.flag,
-        dialCode: countriesTable.dialCode
-      }).from(countriesTable)
-    ]);
-    const countryDetails = new Map(
-      countryRows.map((country) => [country.code.toUpperCase(), country])
-    );
-    const operatorDetails = new Map(rows.map((operator) => [operator.slug, operator]));
-    let livePayoutProviders = null;
-    const creds = await resolvePawaPayCredentials();
-    if (creds) {
-      try {
-        const config2 = await new PawaPayClient(creds.token, creds.env).getActiveConfiguration({ operationType: "PAYOUT" });
-        livePayoutProviders = new Map(
-          config2.countries.map((country) => {
-            const iso2 = ISO3_TO_ISO2[country.country] ?? country.country;
-            const providers = new Set(
-              country.providers.filter((p) => p.currencies.some(
-                (c) => getPawaPayOperationConfig(c.operationTypes, "PAYOUT")
-              )).map((p) => p.provider)
-            );
-            return [iso2, providers];
-          })
-        );
-      } catch (err) {
-        logger.warn({ err }, "[admin-payouts] Could not load live PawaPay payout configuration; using local catalogue");
-      }
-    }
-    const payoutCountries = Object.entries(COUNTRY_TO_PAWAPAY_PROVIDER).map(([iso2, providerCodes]) => {
-      const country = countryDetails.get(iso2);
-      return {
-        countryIso2: iso2,
-        countryName: country?.name ?? iso2,
-        flag: country?.flag ?? "",
-        dialCode: country?.dialCode ?? "",
-        currency: COUNTRY_CURRENCY[iso2] ?? "XOF",
-        operators: providerCodes.map((pawapayCode) => {
-          const slug = payoutOperatorSlug(pawapayCode);
-          const localOperator = operatorDetails.get(slug);
-          return {
-            name: localOperator?.name ?? payoutOperatorName(pawapayCode),
-            slug,
-            pawapayCode,
-            logo: localOperator?.logoUrl ?? null,
-            payoutEnabled: livePayoutProviders ? Boolean(livePayoutProviders.get(iso2)?.has(pawapayCode)) : null
-          };
-        })
-      };
-    });
-    payoutCountries.sort(
-      (a, b) => a.countryIso2.localeCompare(b.countryIso2)
-    );
-    res.json({
-      countries: payoutCountries,
-      source: "local",
-      payoutConfigChecked: livePayoutProviders !== null
-    });
-  } catch (err) {
-    logger.error({ err }, "[admin-payouts] local operators fetch failed");
-    res.status(500).json({ error: err.message });
-  }
-});
-router22.get("/admin/payouts/pawapay/config", requireAdmin7, async (req, res) => {
-  try {
-    const creds = await resolvePawaPayCredentials();
-    if (!creds) {
-      res.status(503).json({ error: "PawaPay non configur\xE9 \u2014 ajoutez un token PawaPay dans les param\xE8tres" });
-      return;
-    }
-    const client = new PawaPayClient(creds.token, creds.env);
-    const config2 = await client.getActiveConfiguration({ operationType: "PAYOUT" });
-    const countries = config2.countries.map((c) => {
-      const iso2 = ISO3_TO_ISO2[c.country] ?? c.country;
-      const currency = COUNTRY_CURRENCY[iso2] ?? "XOF";
-      const providers = c.providers.filter(
-        (p) => p.currencies.some(
-          (cur) => getPawaPayOperationConfig(cur.operationTypes, "PAYOUT")
-        )
-      ).map((p) => {
-        const cur = p.currencies.find(
-          (cu) => getPawaPayOperationConfig(cu.operationTypes, "PAYOUT")
-        );
-        const payoutConfig = cur ? getPawaPayOperationConfig(cur.operationTypes, "PAYOUT") : void 0;
-        return {
-          provider: p.provider,
-          name: p.displayName ?? p.nameDisplayedToCustomer ?? p.provider,
-          currency: cur?.currency ?? currency,
-          minAmount: payoutConfig?.minTransactionLimit ?? payoutConfig?.minAmount,
-          maxAmount: payoutConfig?.maxTransactionLimit ?? payoutConfig?.maxAmount
-        };
-      });
-      return { countryIso3: c.country, countryIso2: iso2, currency, providers };
-    }).filter((c) => c.providers.length > 0);
-    res.json({ countries, env: creds.env });
-  } catch (err) {
-    logger.error({ err }, "[admin-payouts] PawaPay config fetch failed");
-    res.status(500).json({ error: err.message });
-  }
-});
-router22.post("/admin/payouts/pawapay", requireAdmin7, async (req, res) => {
-  const { phoneNumber, countryIso2, provider, currency, amount, idempotencyKey } = req.body ?? {};
-  if (!phoneNumber || !countryIso2 || !provider || !currency || amount === void 0 || !idempotencyKey?.trim()) {
-    res.status(400).json({ error: "Champs requis : phoneNumber, countryIso2, provider, currency, amount, idempotencyKey" });
-    return;
-  }
-  try {
-    const prepared = await validatePawaPayRecipient({
-      phoneNumber,
-      countryIso2,
-      provider,
-      currency,
-      amount
-    });
-    const registered = await registerPayout({
-      ...prepared,
-      gateway: "pawapay",
-      actorId: req.adminPayload?.sub ?? req.user?.id ?? "unknown",
-      idempotencyKey: idempotencyKey.trim()
-    });
-    if (registered.kind === "conflict") {
-      res.status(409).json({ error: "Cette cl\xE9 d'idempotence a d\xE9j\xE0 \xE9t\xE9 utilis\xE9e pour une demande diff\xE9rente." });
-      return;
-    }
-    if (registered.kind === "created" && registered.payout.status === "pending") {
-      try {
-        await initiatePayout(registered.payout);
-      } catch (err) {
-        logger.warn({ payoutId: registered.payout.externalId, err: err.message }, "[admin-payouts] PawaPay outcome unknown; record remains pending");
-      }
-    } else if (registered.payout.status === "pending") {
-      await refreshPayout(registered.payout.id);
-    }
-    const payout = await getPayoutById(registered.payout.id);
-    res.json(normalizePayoutRecord(payout ?? registered.payout));
-  } catch (err) {
-    if (err instanceof PayoutValidationError) {
-      res.status(err.httpStatus).json({ error: err.message });
-      return;
-    }
-    logger.error({ err: err.message }, "[admin-payouts] PawaPay payout validation failed");
-    res.status(503).json({ error: "Impossible de valider la configuration PawaPay. Aucun payout n'a \xE9t\xE9 enregistr\xE9." });
-  }
-});
-router22.get("/admin/payouts/pawapay/status/:payoutId", requireAdmin7, async (req, res) => {
-  const payoutId = Array.isArray(req.params.payoutId) ? req.params.payoutId[0] ?? "" : req.params.payoutId ?? "";
-  try {
-    const creds = await resolvePawaPayCredentials();
-    if (!creds) {
-      res.status(503).json({ error: "PawaPay non configur\xE9" });
-      return;
-    }
-    const client = new PawaPayClient(creds.token, creds.env);
-    const result = await client.getPayoutStatus(payoutId);
-    res.json(result);
-  } catch (err) {
-    logger.error({ err, payoutId }, "[admin-payouts] PawaPay status check failed");
-    res.status(500).json({ error: err.message });
-  }
-});
 router22.get("/admin/payouts/clapay/countries", requireAdmin7, async (req, res) => {
   try {
     const creds = await resolveClapayCredentials();
@@ -145416,10 +144012,10 @@ var DepositCatalogueCache = class {
 };
 async function buildDepositDiagnostics(methods, deps) {
   const rows = new Array(methods.length);
-  let cursor2 = 0;
+  let cursor = 0;
   await Promise.all(Array.from({ length: Math.min(3, methods.length) }, async () => {
-    while (cursor2 < methods.length) {
-      const index2 = cursor2++;
+    while (cursor < methods.length) {
+      const index2 = cursor++;
       const method = methods[index2];
       const row = {
         ...method,
@@ -148709,8 +147305,6 @@ async function refreshIpBlacklist() {
   }
 }
 var WEBHOOK_PATHS = [
-  "/api/wallet/pawapay/webhook",
-  "/api/wallet/pawapay/refund-webhook",
   "/api/wallet/clapay/webhook"
 ];
 function isWebhookPath(path6) {
@@ -149018,8 +147612,6 @@ app.use(
   })
 );
 var WEBHOOK_PATHS_SET = /* @__PURE__ */ new Set([
-  "/api/wallet/pawapay/webhook",
-  "/api/wallet/pawapay/refund-webhook",
   "/api/wallet/clapay/webhook",
   "/api/wallet/feexpay/webhook"
 ]);
@@ -149323,133 +147915,18 @@ function startClapayReconciliation() {
   }, RECONCILE_INTERVAL_MS);
 }
 
-// artifacts/api-server/src/lib/pawapay-reconciliation.ts
-init_drizzle_orm();
-init_src();
-init_logger2();
-var RECONCILE_INTERVAL_MS2 = 30 * 1e3;
-var MIN_AGE_MS = 30 * 1e3;
-var BATCH_SIZE2 = 50;
-var DEPOSIT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-var reconcileTimer2 = null;
-var cursor = null;
-async function notifySettledDeposit(tx, amount) {
-  try {
-    const [notif] = await db.insert(notificationsTable).values({
-      userId: tx.userId,
-      title: "\u{1F4B0} Solde recharg\xE9",
-      body: `Votre solde a \xE9t\xE9 cr\xE9dit\xE9 de ${amount.toLocaleString("fr-FR")} FCFA avec succ\xE8s.`,
-      type: "deposit",
-      icon: "wallet",
-      link: "/wallet",
-      metadata: { amount, depositId: tx.externalDepositId, gateway: "pawapay", source: "reconciliation" }
-    }).returning();
-    if (notif) broadcastNotification(notif);
-  } catch (error62) {
-    logger.warn({ depositId: tx.externalDepositId, error: error62.message }, "[PawaPay Reconcile] Notification failed after settlement");
-  }
-  try {
-    const [userRow] = await db.select({
-      email: usersTable.email,
-      fullName: usersTable.fullName,
-      balance: usersTable.balance,
-      referredBy: usersTable.referredBy
-    }).from(usersTable).where(eq(usersTable.id, tx.userId)).limit(1);
-    if (userRow?.email) {
-      const phoneMatch = tx.description?.match(/[\+\d]{8,}/);
-      await sendDepositConfirmationEmail({
-        userEmail: userRow.email,
-        userFullName: userRow.fullName ?? "Utilisateur",
-        amount,
-        method: tx.method ?? "Mobile Money",
-        phoneNumber: phoneMatch?.[0] ?? null,
-        transactionId: String(tx.id),
-        depositId: tx.externalDepositId ?? "",
-        createdAt: tx.createdAt ? new Date(tx.createdAt) : /* @__PURE__ */ new Date(),
-        newBalance: userRow.balance
-      });
-    }
-    void creditReferralDepositCommission({
-      depositorId: tx.userId,
-      referredBy: userRow?.referredBy,
-      depositAmount: amount,
-      sourceLabel: tx.method ?? "Mobile Money"
-    });
-  } catch (error62) {
-    logger.warn({ depositId: tx.externalDepositId, error: error62.message }, "[PawaPay Reconcile] Post-settlement email/referral lookup failed");
-  }
-}
-async function reconcilePendingPawaPayTransactions() {
-  const cutoff = new Date(Date.now() - MIN_AGE_MS);
-  const conditions = [
-    eq(transactionsTable.status, "pending"),
-    eq(transactionsTable.type, "recharge"),
-    not(like(transactionsTable.externalDepositId, "clapay:%")),
-    lt(transactionsTable.createdAt, cutoff)
-  ];
-  if (cursor) {
-    conditions.push(gt(transactionsTable.id, cursor));
-  }
-  const pending = await db.select().from(transactionsTable).where(and(...conditions)).orderBy(asc(transactionsTable.id)).limit(BATCH_SIZE2);
-  if (pending.length === 0) {
-    cursor = null;
-    return;
-  }
-  const last = pending[pending.length - 1];
-  cursor = last.id;
-  if (pending.length < BATCH_SIZE2) cursor = null;
-  const pawaPayPending = pending.filter(
-    (tx) => tx.externalDepositId && DEPOSIT_ID_PATTERN.test(tx.externalDepositId)
-  );
-  if (!pawaPayPending.length) return;
-  logger.info({ count: pawaPayPending.length }, "[PawaPay Reconcile] Checking pending deposits");
-  for (const tx of pawaPayPending) {
-    const depositId = tx.externalDepositId;
-    try {
-      const client = await getPawaPayClientForDeposit(tx);
-      if (!client) {
-        logger.warn({ depositId }, "[PawaPay Reconcile] Initiating gateway credentials unavailable; deposit remains pending");
-        continue;
-      }
-      const outcome = await verifyAndSettlePawaPayDeposit(depositId, client);
-      if (outcome.settled && outcome.amount !== void 0) {
-        logger.info({ depositId, userId: tx.userId, creditAmount: outcome.amount }, "[PawaPay Reconcile] Deposit settled atomically");
-        await notifySettledDeposit(tx, outcome.amount);
-      } else if (outcome.failed) {
-        logger.warn({ depositId }, "[PawaPay Reconcile] Verified deposit failure marked atomically");
-      }
-    } catch (error62) {
-      logger.warn({ error: error62.message, depositId, txId: tx.id }, "[PawaPay Reconcile] Status check failed; deposit remains pending");
-    }
-  }
-}
-function startPawaPayReconciliation() {
-  if (reconcileTimer2) return;
-  logger.info({ intervalMs: RECONCILE_INTERVAL_MS2 }, "[PawaPay Reconcile] Background polling started (no webhook required)");
-  reconcileTimer2 = setInterval(() => {
-    reconcilePendingPawaPayTransactions().catch(
-      (error62) => logger.error({ error: error62.message }, "[PawaPay Reconcile] Unhandled error")
-    );
-  }, RECONCILE_INTERVAL_MS2);
-  setTimeout(() => {
-    reconcilePendingPawaPayTransactions().catch(
-      (error62) => logger.error({ error: error62.message }, "[PawaPay Reconcile] Startup run error")
-    );
-  }, 6e4);
-}
-
 // artifacts/api-server/src/lib/banffpay-reconciliation.ts
 init_drizzle_orm();
 init_src();
 init_logger2();
-var RECONCILE_INTERVAL_MS3 = 60 * 1e3;
-var BATCH_SIZE3 = 40;
+var RECONCILE_INTERVAL_MS2 = 60 * 1e3;
+var BATCH_SIZE2 = 40;
 var readPendingBatch2 = createRotatingBatchReader(async (afterId, limit) => db.select().from(transactionsTable).where(and(
   eq(transactionsTable.status, "pending"),
   eq(transactionsTable.type, "recharge"),
   like(transactionsTable.externalDepositId, "banffpay:%"),
   afterId ? gt(transactionsTable.id, afterId) : void 0
-)).orderBy(asc(transactionsTable.id)).limit(limit), BATCH_SIZE3);
+)).orderBy(asc(transactionsTable.id)).limit(limit), BATCH_SIZE2);
 async function reconcilePendingBanffPayTransactions() {
   const pending = await readPendingBatch2();
   for (const deposit of pending) {
@@ -149488,33 +147965,33 @@ async function reconcilePendingBanffPayTransactions() {
     }
   }
 }
-var reconcileTimer3 = null;
+var reconcileTimer2 = null;
 var reconcileRunning2 = false;
 function startBanffPayReconciliation() {
-  if (reconcileTimer3) return;
-  logger.info({ intervalMs: RECONCILE_INTERVAL_MS3 }, "[BanffPay Reconcile] Background reconciliation started");
-  reconcileTimer3 = setInterval(() => {
+  if (reconcileTimer2) return;
+  logger.info({ intervalMs: RECONCILE_INTERVAL_MS2 }, "[BanffPay Reconcile] Background reconciliation started");
+  reconcileTimer2 = setInterval(() => {
     if (reconcileRunning2) return;
     reconcileRunning2 = true;
     reconcilePendingBanffPayTransactions().catch((error62) => logger.error({ error: error62.message }, "[BanffPay Reconcile] Unhandled error")).finally(() => {
       reconcileRunning2 = false;
     });
-  }, RECONCILE_INTERVAL_MS3);
+  }, RECONCILE_INTERVAL_MS2);
 }
 
 // artifacts/api-server/src/lib/payout-reconciliation.ts
 init_drizzle_orm();
 init_src();
 init_logger2();
-var RECONCILE_INTERVAL_MS4 = 3e4;
-var BATCH_SIZE4 = 100;
-var reconcileTimer4 = null;
+var RECONCILE_INTERVAL_MS3 = 3e4;
+var BATCH_SIZE3 = 100;
+var reconcileTimer3 = null;
 var reconciling = false;
 async function reconcilePendingPayouts() {
   if (reconciling) return;
   reconciling = true;
   try {
-    const pending = await db.select({ id: payoutsTable.id }).from(payoutsTable).where(eq(payoutsTable.status, "pending")).orderBy(asc(payoutsTable.updatedAt), asc(payoutsTable.createdAt)).limit(BATCH_SIZE4);
+    const pending = await db.select({ id: payoutsTable.id }).from(payoutsTable).where(eq(payoutsTable.status, "pending")).orderBy(asc(payoutsTable.updatedAt), asc(payoutsTable.createdAt)).limit(BATCH_SIZE3);
     for (const item of pending) {
       await refreshPayout(item.id);
     }
@@ -149525,10 +148002,10 @@ async function reconcilePendingPayouts() {
   }
 }
 function startPayoutReconciliation() {
-  if (reconcileTimer4) return;
-  logger.info({ intervalMs: RECONCILE_INTERVAL_MS4 }, "[payout-reconcile] Background reconciliation started");
+  if (reconcileTimer3) return;
+  logger.info({ intervalMs: RECONCILE_INTERVAL_MS3 }, "[payout-reconcile] Background reconciliation started");
   void reconcilePendingPayouts();
-  reconcileTimer4 = setInterval(() => void reconcilePendingPayouts(), RECONCILE_INTERVAL_MS4);
+  reconcileTimer3 = setInterval(() => void reconcilePendingPayouts(), RECONCILE_INTERVAL_MS3);
 }
 
 // artifacts/api-server/src/lib/seed-payment-methods.ts
@@ -149579,15 +148056,14 @@ init_logger2();
 init_feexpay();
 init_gateway_credentials();
 async function upsertGateway(params) {
-  const existing = await db.select({
+  const [existing] = await db.select({
     id: paymentGatewaysTable.id,
     supportedCountries: paymentGatewaysTable.supportedCountries,
     supportedOperators: paymentGatewaysTable.supportedOperators
   }).from(paymentGatewaysTable).where(eq(paymentGatewaysTable.slug, params.slug)).limit(1);
-  if (existing.length > 0) {
-    const current = existing[0];
-    const countries = Array.isArray(current.supportedCountries) ? current.supportedCountries : [];
-    const operators = Array.isArray(current.supportedOperators) ? current.supportedOperators : [];
+  if (existing) {
+    const countries = Array.isArray(existing.supportedCountries) ? existing.supportedCountries : [];
+    const operators = Array.isArray(existing.supportedOperators) ? existing.supportedOperators : [];
     const mergedCountries = [.../* @__PURE__ */ new Set([...countries, ...params.supportedCountries ?? []])];
     const mergedOperators = [.../* @__PURE__ */ new Set([...operators, ...params.supportedOperators ?? []])];
     if (mergedCountries.length !== countries.length || mergedOperators.length !== operators.length) {
@@ -149595,9 +148071,9 @@ async function upsertGateway(params) {
         supportedCountries: mergedCountries,
         supportedOperators: mergedOperators,
         updatedAt: /* @__PURE__ */ new Date()
-      }).where(eq(paymentGatewaysTable.id, current.id));
+      }).where(eq(paymentGatewaysTable.id, existing.id));
     }
-    return { id: current.id, slug: params.slug };
+    return { id: existing.id, slug: params.slug };
   }
   const [inserted] = await db.insert(paymentGatewaysTable).values({
     name: params.name,
@@ -149615,8 +148091,8 @@ async function upsertGateway(params) {
   return { id: inserted.id, slug: params.slug };
 }
 async function upsertOperator(params) {
-  const existing = await db.select({ id: mobileOperatorsTable.id }).from(mobileOperatorsTable).where(eq(mobileOperatorsTable.slug, params.slug)).limit(1);
-  if (existing.length > 0) return;
+  const [existing] = await db.select({ id: mobileOperatorsTable.id }).from(mobileOperatorsTable).where(eq(mobileOperatorsTable.slug, params.slug)).limit(1);
+  if (existing) return;
   await db.insert(mobileOperatorsTable).values({
     name: params.name,
     slug: params.slug,
@@ -149628,167 +148104,46 @@ async function upsertOperator(params) {
   });
   logger.info({ slug: params.slug }, "[seed-routing] Operator inserted");
 }
-var AFRICA_ROUTES = [
-  /* ── Ivory Coast (CI) ── */
-  { cc: "CI", op: "orange", viaClapay: true, viaPawaPay: true, preferClapay: false },
-  { cc: "CI", op: "mtn", viaClapay: true, viaPawaPay: true, preferClapay: false },
-  { cc: "CI", op: "wave", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  { cc: "CI", op: "moov", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  /* ── Senegal (SN) ── */
-  { cc: "SN", op: "orange", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  { cc: "SN", op: "wave", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  { cc: "SN", op: "free", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  { cc: "SN", op: "expresso", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  // legacy/inactive
-  { cc: "SN", op: "mtn", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  // SN has no MTN
-  /* ── Cameroon (CM) ── */
-  { cc: "CM", op: "mtn", viaClapay: true, viaPawaPay: true, preferClapay: false },
-  { cc: "CM", op: "orange", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  /* ── Burkina Faso (BF) ── */
-  { cc: "BF", op: "orange", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  { cc: "BF", op: "moov", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  { cc: "BF", op: "wave", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  /* ── Benin (BJ) ── */
-  { cc: "BJ", op: "mtn", viaClapay: true, viaPawaPay: true, preferClapay: false },
-  { cc: "BJ", op: "moov", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  { cc: "BJ", op: "flooz", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Mali (ML) ── */
-  { cc: "ML", op: "orange", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  { cc: "ML", op: "moov", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "ML", op: "wave", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  /* ── Guinea (GN) ── */
-  { cc: "GN", op: "orange", viaClapay: true, viaPawaPay: true, preferClapay: true },
-  { cc: "GN", op: "mtn", viaClapay: true, viaPawaPay: true, preferClapay: false },
-  { cc: "GN", op: "free", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  /* ── Niger (NE) ── */
-  { cc: "NE", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "NE", op: "moov", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  /* ── Togo (TG) ── */
-  { cc: "TG", op: "tmoney", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "TG", op: "flooz", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "TG", op: "moov", viaClapay: true, viaPawaPay: false, preferClapay: true },
-  /* ── Ghana (GH) ── */
-  { cc: "GH", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "GH", op: "vodafone", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "GH", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Kenya (KE) ── */
-  { cc: "KE", op: "mpesa", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "KE", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Tanzania (TZ) ── */
-  { cc: "TZ", op: "mpesa", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "TZ", op: "vodacom", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "TZ", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "TZ", op: "tigo", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Uganda (UG) ── */
-  { cc: "UG", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "UG", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Rwanda (RW) ── */
-  { cc: "RW", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "RW", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Zambia (ZM) ── */
-  { cc: "ZM", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "ZM", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "ZM", op: "zamtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Zimbabwe (ZW) ── */
-  { cc: "ZW", op: "econet", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Malawi (MW) ── */
-  { cc: "MW", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "MW", op: "tnm", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Mozambique (MZ) ── */
-  { cc: "MZ", op: "mpesa", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "MZ", op: "vodacom", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── DR Congo (CD) ── */
-  { cc: "CD", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "CD", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "CD", op: "orange", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  { cc: "CD", op: "vodacom", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Republic of Congo (CG) ── */
-  { cc: "CG", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "CG", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Gabon (GA) ── */
-  { cc: "GA", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "GA", op: "moov", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Madagascar (MG) ── */
-  { cc: "MG", op: "mvola", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "MG", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "MG", op: "moov", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  { cc: "MG", op: "orange", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Nigeria (NG) ── */
-  { cc: "NG", op: "mtn", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  { cc: "NG", op: "airtel", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── South Africa (ZA) ── */
-  { cc: "ZA", op: "mpesa", viaClapay: false, viaPawaPay: true, preferClapay: false },
-  /* ── Ethiopia (ET) ── */
-  { cc: "ET", op: "mpesa", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Guinea-Bissau (GW) ── */
-  { cc: "GW", op: "moov", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Mauritania (MR) ── */
-  { cc: "MR", op: "moov", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Cameroon extra ── */
-  { cc: "CM", op: "moov", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Angola (AO) ── */
-  { cc: "AO", op: "unitel", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Sierra Leone (SL) ── */
-  { cc: "SL", op: "orange", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  { cc: "SL", op: "africell", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  /* ── Gambia (GM) ── */
-  { cc: "GM", op: "africell", viaClapay: false, viaPawaPay: false, preferClapay: false },
-  { cc: "GM", op: "wave", viaClapay: false, viaPawaPay: false, preferClapay: false }
+var CLAPAY_ROUTE_CATALOG = [
+  { countryCode: "CI", operatorSlug: "orange" },
+  { countryCode: "CI", operatorSlug: "mtn" },
+  { countryCode: "CI", operatorSlug: "wave" },
+  { countryCode: "CI", operatorSlug: "moov" },
+  { countryCode: "SN", operatorSlug: "orange" },
+  { countryCode: "SN", operatorSlug: "wave" },
+  { countryCode: "SN", operatorSlug: "free" },
+  { countryCode: "CM", operatorSlug: "mtn" },
+  { countryCode: "CM", operatorSlug: "orange" },
+  { countryCode: "BF", operatorSlug: "orange" },
+  { countryCode: "BF", operatorSlug: "moov" },
+  { countryCode: "BF", operatorSlug: "wave" },
+  { countryCode: "BJ", operatorSlug: "mtn" },
+  { countryCode: "BJ", operatorSlug: "moov" },
+  { countryCode: "ML", operatorSlug: "orange" },
+  { countryCode: "ML", operatorSlug: "wave" },
+  { countryCode: "GN", operatorSlug: "orange" },
+  { countryCode: "GN", operatorSlug: "mtn" },
+  { countryCode: "GN", operatorSlug: "free" },
+  { countryCode: "NE", operatorSlug: "moov" },
+  { countryCode: "TG", operatorSlug: "moov" }
 ];
-async function seedPaymentRoutes(pawaPayId, clapayId, hasPawaPay, hasClapay) {
-  if (!hasPawaPay && !hasClapay) {
-    logger.info("[seed-routing] No gateway with API key \u2014 skipping route seeding");
-    return;
-  }
+async function seedClapayRoutes(clapayId, configured) {
+  if (!configured) return;
   let seeded = 0;
-  for (const r2 of AFRICA_ROUTES) {
-    let primaryId = null;
-    let secondaryId = null;
-    if (hasClapay && hasPawaPay) {
-      if (r2.viaClapay && r2.viaPawaPay) {
-        if (r2.preferClapay) {
-          primaryId = clapayId;
-          secondaryId = pawaPayId;
-        } else {
-          primaryId = pawaPayId;
-          secondaryId = clapayId;
-        }
-      } else if (r2.viaClapay) {
-        primaryId = clapayId;
-      } else if (r2.viaPawaPay) {
-        primaryId = pawaPayId;
-      } else {
-        continue;
-      }
-    } else if (hasPawaPay) {
-      if (!r2.viaPawaPay) continue;
-      primaryId = pawaPayId;
-      if (r2.viaClapay && clapayId) secondaryId = clapayId;
-    } else {
-      if (!r2.viaClapay) continue;
-      primaryId = clapayId;
-      if (r2.viaPawaPay && pawaPayId) secondaryId = pawaPayId;
-    }
-    if (!primaryId) continue;
-    try {
-      await db.insert(paymentRoutesTable).values({
-        countryCode: r2.cc,
-        operatorSlug: r2.op,
-        transactionType: "deposit",
-        primaryGatewayId: primaryId,
-        secondaryGatewayId: secondaryId,
-        tertiaryGatewayId: null,
-        active: true,
-        maintenanceMode: false,
-        notes: "Auto-seeded at startup"
-      }).onConflictDoNothing();
-      seeded++;
-    } catch (e2) {
-      logger.warn({ cc: r2.cc, op: r2.op, err: e2.message }, "[seed-routing] Route seed failed");
-    }
+  for (const route of CLAPAY_ROUTE_CATALOG) {
+    await db.insert(paymentRoutesTable).values({
+      ...route,
+      transactionType: "deposit",
+      primaryGatewayId: clapayId,
+      secondaryGatewayId: null,
+      tertiaryGatewayId: null,
+      active: true,
+      maintenanceMode: false,
+      notes: "Clapay API direct; route seed"
+    }).onConflictDoNothing();
+    seeded++;
   }
-  logger.info({ seeded }, "[seed-routing] Payment routes seeded");
+  logger.info({ seeded }, "[seed-routing] Clapay routes seeded");
 }
 async function seedFeexpayRoutes(feexpayId, configured) {
   if (!configured) {
@@ -149801,9 +148156,10 @@ async function seedFeexpayRoutes(feexpayId, configured) {
   let seeded = 0;
   let updated = 0;
   let hadFailure = false;
+  const cardEnabled = process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() === "true";
   const piSpiEnabled = process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true";
   const configuredChannels = FEEXPAY_ROUTE_CATALOG.filter(
-    (channel) => channel.networkCode !== "pi_spi" || piSpiEnabled
+    (channel) => (channel.networkCode !== "card" || cardEnabled) && (channel.networkCode !== "pi_spi" || piSpiEnabled)
   );
   for (const channel of configuredChannels) {
     try {
@@ -149876,44 +148232,6 @@ async function seedFeexpayRoutes(feexpayId, configured) {
 }
 async function seedRoutingData() {
   try {
-    const pawaPayGw = await upsertGateway({
-      slug: "pawapay",
-      name: "PawaPay",
-      logoUrl: "https://pawapay.com/favicon.ico",
-      apiUrl: "https://api.pawapay.io",
-      type: "deposit",
-      supportedCountries: [
-        "CI",
-        "SN",
-        "CM",
-        "GH",
-        "TZ",
-        "UG",
-        "ZM",
-        "ZW",
-        "CD",
-        "BJ",
-        "BF",
-        "ML",
-        "MG",
-        "RW",
-        "MZ",
-        "MW",
-        "KE",
-        "NG",
-        "CG",
-        "GA",
-        "NE",
-        "GN",
-        "TG",
-        "ZA",
-        "AO",
-        "ET",
-        "MW"
-      ],
-      supportedOperators: ["mtn", "orange", "airtel", "vodacom", "zamtel", "tigo", "africell", "mpesa", "wave", "moov", "mvola", "tmoney", "flooz", "econet", "tnm"],
-      notes: "PawaPay \u2014 Mobile Money aggregator for 20+ African countries"
-    });
     const clapayGw = await upsertGateway({
       slug: "clapay",
       name: "Clapay",
@@ -149934,215 +148252,40 @@ async function seedRoutingData() {
       notes: "FeexPay API v2 \u2014 Mobile Money, Nigeria bank rails, XOF card and optional PI SPI (merchant activation required)."
     });
     const operators = [
-      {
-        slug: "mtn",
-        name: "MTN Mobile Money",
-        color: "#FFC107",
-        sortOrder: 1,
-        countryCodes: ["CI", "CM", "GH", "SN", "BJ", "BF", "GN", "LR", "ZA", "RW", "UG", "ZM", "MW", "SS", "NG", "CG", "CD"]
-      },
-      {
-        slug: "orange",
-        name: "Orange Money",
-        color: "#FF6B00",
-        sortOrder: 2,
-        countryCodes: ["CI", "SN", "CM", "ML", "BF", "NE", "GN", "LR", "BI", "CF", "CD", "MG", "MA", "TN", "EG", "SL"]
-      },
-      {
-        slug: "wave",
-        name: "Wave",
-        color: "#00B4FF",
-        sortOrder: 3,
-        countryCodes: ["CI", "SN", "BF", "ML", "GN", "GM", "UG"]
-      },
-      {
-        slug: "moov",
-        name: "Moov Africa",
-        color: "#0058A3",
-        sortOrder: 4,
-        countryCodes: ["CI", "BJ", "BF", "ML", "NE", "TG", "CD", "GA", "MG", "GW", "MR", "CM"]
-      },
-      {
-        slug: "airtel",
-        name: "Airtel Money",
-        color: "#E30613",
-        sortOrder: 5,
-        countryCodes: ["CM", "GH", "RW", "UG", "TZ", "ZM", "MW", "NG", "KE", "CD", "MG", "BI", "SL", "NE"]
-      },
-      {
-        slug: "free",
-        name: "Free Money",
-        color: "#CC0000",
-        sortOrder: 6,
-        countryCodes: ["SN", "GN"]
-      },
-      {
-        slug: "expresso",
-        name: "Expresso",
-        color: "#009900",
-        sortOrder: 7,
-        countryCodes: ["SN", "GN"]
-      },
-      {
-        slug: "mpesa",
-        name: "M-Pesa",
-        color: "#00A651",
-        sortOrder: 8,
-        countryCodes: ["KE", "TZ", "MZ", "GH", "ZA", "CD", "RW", "ET", "MW"]
-      },
-      {
-        slug: "vodacom",
-        name: "Vodacom M-Pesa",
-        color: "#E60000",
-        sortOrder: 9,
-        countryCodes: ["TZ", "ZA", "MZ", "CD", "MG"]
-      },
-      {
-        slug: "vodafone",
-        name: "Vodafone Cash",
-        color: "#E60000",
-        sortOrder: 10,
-        countryCodes: ["GH", "EG"]
-      },
-      {
-        slug: "tigo",
-        name: "Tigo Cash",
-        color: "#0A5FBC",
-        sortOrder: 11,
-        countryCodes: ["TZ", "GH", "SN"]
-      },
-      {
-        slug: "zamtel",
-        name: "Zamtel Kwacha",
-        color: "#006633",
-        sortOrder: 12,
-        countryCodes: ["ZM"]
-      },
-      {
-        slug: "africell",
-        name: "Africell",
-        color: "#0066B3",
-        sortOrder: 13,
-        countryCodes: ["UG", "GM", "SL", "CD"]
-      },
-      {
-        slug: "tmoney",
-        name: "T-Money",
-        color: "#00AEEF",
-        sortOrder: 14,
-        countryCodes: ["TG"]
-      },
-      {
-        slug: "flooz",
-        name: "Flooz",
-        color: "#7B2D8B",
-        sortOrder: 15,
-        countryCodes: ["TG", "BJ"]
-      },
-      {
-        slug: "celtiis",
-        name: "Celtiis Money",
-        color: "#6B7280",
-        sortOrder: 20,
-        countryCodes: ["BJ"]
-      },
-      {
-        slug: "djamo",
-        name: "Djamo",
-        color: "#292929",
-        sortOrder: 21,
-        countryCodes: ["CI"]
-      },
-      {
-        slug: "coris",
-        name: "Coris Money",
-        color: "#1D4ED8",
-        sortOrder: 22,
-        countryCodes: ["BJ"]
-      },
-      {
-        slug: "bmo",
-        name: "B-MO",
-        color: "#16A34A",
-        sortOrder: 23,
-        countryCodes: ["BJ"]
-      },
-      {
-        slug: "bank_transfer_ng",
-        name: "Nigeria Bank Transfer",
-        color: "#166534",
-        sortOrder: 24,
-        countryCodes: ["NG"]
-      },
-      {
-        slug: "pay_with_bank_ng",
-        name: "Nigeria Pay with Bank",
-        color: "#15803D",
-        sortOrder: 25,
-        countryCodes: ["NG"]
-      },
-      {
-        slug: "feexpay_card",
-        name: "FeexPay Card",
-        color: "#1D4ED8",
-        sortOrder: 26,
-        countryCodes: ["BJ", "BF", "CI", "SN", "TG"]
-      },
-      ...process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true" ? [{
-        slug: "feexpay_pi_spi",
-        name: "FeexPay PI SPI",
-        color: "#0F766E",
-        sortOrder: 27,
-        countryCodes: ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"]
-      }] : [],
-      {
-        slug: "mvola",
-        name: "MVola",
-        color: "#E30613",
-        sortOrder: 16,
-        countryCodes: ["MG"]
-      },
-      {
-        slug: "econet",
-        name: "EcoCash (Econet)",
-        color: "#009900",
-        sortOrder: 17,
-        countryCodes: ["ZW"]
-      },
-      {
-        slug: "tnm",
-        name: "TNM Mpamba",
-        color: "#003087",
-        sortOrder: 18,
-        countryCodes: ["MW"]
-      },
-      {
-        slug: "unitel",
-        name: "Unitel Money",
-        color: "#E6001E",
-        sortOrder: 19,
-        countryCodes: ["AO"]
-      }
+      { slug: "mtn", name: "MTN Mobile Money", color: "#FFC107", sortOrder: 1, countryCodes: ["CI", "CM", "GH", "SN", "BJ", "BF", "GN", "LR", "ZA", "RW", "UG", "ZM", "MW", "SS", "NG", "CG", "CD"] },
+      { slug: "orange", name: "Orange Money", color: "#FF6B00", sortOrder: 2, countryCodes: ["CI", "SN", "CM", "ML", "BF", "NE", "GN", "LR", "BI", "CF", "CD", "MG", "MA", "TN", "EG", "SL"] },
+      { slug: "wave", name: "Wave", color: "#00B4FF", sortOrder: 3, countryCodes: ["CI", "SN", "BF", "ML", "GN", "GM", "UG"] },
+      { slug: "moov", name: "Moov Africa", color: "#0058A3", sortOrder: 4, countryCodes: ["CI", "BJ", "BF", "ML", "NE", "TG", "CD", "GA", "MG", "GW", "MR", "CM"] },
+      { slug: "airtel", name: "Airtel Money", color: "#E30613", sortOrder: 5, countryCodes: ["CM", "GH", "RW", "UG", "TZ", "ZM", "MW", "NG", "KE", "CD", "MG", "BI", "SL", "NE"] },
+      { slug: "free", name: "Free Money", color: "#CC0000", sortOrder: 6, countryCodes: ["SN", "GN"] },
+      { slug: "expresso", name: "Expresso", color: "#009900", sortOrder: 7, countryCodes: ["SN", "GN"] },
+      { slug: "mpesa", name: "M-Pesa", color: "#00A651", sortOrder: 8, countryCodes: ["KE", "TZ", "MZ", "GH", "ZA", "CD", "RW", "ET", "MW"] },
+      { slug: "vodacom", name: "Vodacom M-Pesa", color: "#E60000", sortOrder: 9, countryCodes: ["TZ", "ZA", "MZ", "CD", "MG"] },
+      { slug: "vodafone", name: "Vodafone Cash", color: "#E60000", sortOrder: 10, countryCodes: ["GH", "EG"] },
+      { slug: "tigo", name: "Tigo Cash", color: "#0A5FBC", sortOrder: 11, countryCodes: ["TZ", "GH", "SN"] },
+      { slug: "zamtel", name: "Zamtel Kwacha", color: "#006633", sortOrder: 12, countryCodes: ["ZM"] },
+      { slug: "africell", name: "Africell", color: "#0066B3", sortOrder: 13, countryCodes: ["UG", "GM", "SL", "CD"] },
+      { slug: "tmoney", name: "T-Money", color: "#00AEEF", sortOrder: 14, countryCodes: ["TG"] },
+      { slug: "flooz", name: "Flooz", color: "#7B2D8B", sortOrder: 15, countryCodes: ["TG", "BJ"] },
+      { slug: "celtiis", name: "Celtiis Money", color: "#6B7280", sortOrder: 20, countryCodes: ["BJ"] },
+      { slug: "djamo", name: "Djamo", color: "#292929", sortOrder: 21, countryCodes: ["CI"] },
+      { slug: "coris", name: "Coris Money", color: "#1D4ED8", sortOrder: 22, countryCodes: ["BJ"] },
+      { slug: "bmo", name: "B-MO", color: "#16A34A", sortOrder: 23, countryCodes: ["BJ"] },
+      { slug: "bank_transfer_ng", name: "Nigeria Bank Transfer", color: "#166534", sortOrder: 24, countryCodes: ["NG"] },
+      { slug: "pay_with_bank_ng", name: "Nigeria Pay with Bank", color: "#15803D", sortOrder: 25, countryCodes: ["NG"] },
+      ...process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() === "true" ? [{ slug: "feexpay_card", name: "FeexPay Card", color: "#1D4ED8", sortOrder: 26, countryCodes: ["BJ", "BF", "CI", "SN", "TG"] }] : [],
+      ...process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true" ? [{ slug: "feexpay_pi_spi", name: "FeexPay PI SPI", color: "#0F766E", sortOrder: 27, countryCodes: ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"] }] : [],
+      { slug: "mvola", name: "MVola", color: "#E30613", sortOrder: 16, countryCodes: ["MG"] },
+      { slug: "econet", name: "EcoCash (Econet)", color: "#009900", sortOrder: 17, countryCodes: ["ZW"] },
+      { slug: "tnm", name: "TNM Mpamba", color: "#003087", sortOrder: 18, countryCodes: ["MW"] },
+      { slug: "unitel", name: "Unitel Money", color: "#E6001E", sortOrder: 19, countryCodes: ["AO"] }
     ];
-    for (const op of operators) {
-      await upsertOperator(op);
-    }
-    const pawaPayKey = process.env.PAWAPAY_API_TOKEN?.trim() || null;
-    const clapayKey = process.env.CLAPAY_API_TOKEN?.trim() || null;
-    const hasPawaPay = !!pawaPayKey;
-    const hasClapay = !!clapayKey;
-    const hasFeexpay = !!resolveFeexpayCredentials() && !!resolveFeexpayWebhookSecret();
-    logger.info(
-      { hasPawaPay, hasClapay, hasFeexpay },
-      "[seed-routing] Gateway availability for route seeding"
-    );
+    for (const operator of operators) await upsertOperator(operator);
+    const hasClapay = Boolean(process.env.CLAPAY_API_TOKEN?.trim());
+    const hasFeexpay = Boolean(resolveFeexpayCredentials() && resolveFeexpayWebhookSecret());
+    logger.info({ hasClapay, hasFeexpay }, "[seed-routing] Gateway availability for route seeding");
+    await seedClapayRoutes(clapayGw.id, hasClapay);
     await seedFeexpayRoutes(feexpayGw.id, hasFeexpay);
-    await seedPaymentRoutes(
-      pawaPayGw.id,
-      clapayGw.id,
-      hasPawaPay,
-      hasClapay
-    );
     logger.info("[seed-routing] Payment routing data seeded successfully");
   } catch (err) {
     logger.warn({ err: err.message }, "[seed-routing] Routing seed failed (non-blocking)");
@@ -150236,10 +148379,10 @@ var CONFIGS = [
   { cc: "NG", slug: "airtel_money", min: 500 },
   { cc: "NG", slug: "bank_transfer_ng", min: 500 },
   { cc: "NG", slug: "pay_with_bank_ng", min: 500 },
-  /* ── FeexPay card checkout — documented direct-Payin markets ── */
-  ...["BJ", "BF", "CI", "SN", "TG"].map((cc) => ({ cc, slug: "feexpay_card", min: 500 })),
+  /* ── FeexPay card checkout — expose only after merchant KYB approval ── */
+  ...process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() === "true" ? ["BJ", "BF", "CI", "SN", "TG"].map((cc) => ({ cc, slug: "feexpay_card", min: 500 })) : [],
   /* ── FeexPay PI SPI — register only after FeexPay activates the merchant shop ── */
-  ...process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true" ? ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"].map((cc) => ({ cc, slug: "feexpay_pi_spi", min: 100 })) : [],
+  ...process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true" ? ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"].map((cc) => ({ cc, slug: "feexpay_pi_spi", min: 500 })) : [],
   /* ── South Africa (ZA) — ZAR ── */
   { cc: "ZA", slug: "mpesa", min: 10 }
 ];
@@ -150388,7 +148531,6 @@ async function start() {
         startFiveSimPoller();
         startFiveSimSyncScheduler();
         startClapayReconciliation();
-        startPawaPayReconciliation();
         startBanffPayReconciliation();
         startPayoutReconciliation();
         emailService.startBackgroundWorkers();

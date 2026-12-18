@@ -5,10 +5,8 @@
  * (recharge), not when they make a purchase. This helper is called from
  * every place a deposit transitions to "completed":
  *   - wallet.ts: instant credit path (non-mobile-money)
- *   - wallet.ts: PawaPay webhook
- *   - wallet.ts: Clapay webhook
- *   - wallet.ts: PawaPay status-poll safety net
- *   - pawapay-reconciliation.ts: background polling safety net
+ *   - wallet.ts: provider webhooks
+ *   - wallet.ts: payment status-poll safety net
  *
  * Referral bonuses are NOT added to the main wallet balance — they stay
  * isolated in referralBalance/referralEarnings and are only withdrawable

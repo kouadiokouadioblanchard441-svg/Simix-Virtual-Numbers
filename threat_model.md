@@ -55,7 +55,7 @@ stockage de fichiers.
   `artifacts/api-server/src/routes/auth.ts`, `forgot-password.ts`,
   `admin-auth.ts` et `admin-jwt-middleware.ts`.
 - Portefeuille et règlements : `wallet.ts`, `crypto-wallet.ts`,
-  `pawapay-settlement.ts`, `clapay-settlement.ts` et `payout-service.ts`.
+  `clapay-settlement.ts` et `payout-service.ts`.
 - Achats de numéros et remboursements : `numbers.ts` et `fivesim-poller.ts`.
 - Support, pièces jointes et stockage : `support.ts`, `lib/telegram.ts` et `storage.ts`.
 - Les tests et outils de développement ne sont pas une preuve de sécurité de Plesk.

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   countriesTable,
   db,
@@ -8,28 +8,15 @@ import {
   usersTable,
 } from "@workspace/db";
 import {
-  COUNTRY_CURRENCY,
-  ISO2_TO_ISO3,
-  PawaPayClient,
-  buildMSISDN,
-  getPawaPayOperationConfig,
-  normalizePawaPayProvider,
-  type PawaPayPayoutData,
-} from "./pawapay";
-import {
   ClapayClient,
   clapayOperatorSupportsMethod,
   formatClapayPhone,
   type ClapayCashoutResponse,
 } from "./clapay";
-import {
-  resolveClapayCredentials,
-  resolvePawaPayCredentials,
-} from "./gateway-credentials";
+import { resolveClapayCredentials } from "./gateway-credentials";
 import { logger } from "./logger";
 import {
   canonicalPayoutAmount,
-  claimExpiredPawaPayoutRecovery,
   claimInitialPayoutInitiation,
   finalizePayoutInStore,
   reconcileClapaySignature,
@@ -49,7 +36,7 @@ const canonicalAmount = canonicalPayoutAmount;
 export function normalizePayoutRecord(payout: typeof payoutsTable.$inferSelect) {
   return {
     id: payout.id,
-    gateway: payout.gateway as PayoutGateway,
+    gateway: payout.gateway === "clapay" ? "clapay" as const : "archived" as const,
     status: payout.status as "pending" | "completed" | "failed",
     amount: payout.amount,
     currency: payout.currency,
@@ -102,18 +89,6 @@ const payoutInitiationClaims: PayoutInitiationClaimStore = {
     )).returning({ id: payoutsTable.id });
     return Boolean(claimed);
   },
-  async claimExpiredPawaRecovery(payoutId, expiredBefore, at) {
-    const [claimed] = await db.update(payoutsTable).set({
-      initiationClaimedAt: at,
-      updatedAt: at,
-    }).where(and(
-      eq(payoutsTable.id, payoutId),
-      eq(payoutsTable.gateway, "pawapay"),
-      eq(payoutsTable.status, "pending"),
-      lt(payoutsTable.initiationClaimedAt, expiredBefore),
-    )).returning({ id: payoutsTable.id });
-    return Boolean(claimed);
-  },
 };
 
 export async function getPayoutById(id: string) {
@@ -125,40 +100,8 @@ export async function getPayoutById(id: string) {
 export async function initiatePayout(
   payout: typeof payoutsTable.$inferSelect,
   operatorOtp?: string,
-  mode: "initial" | "pawa-recovery" = "initial",
 ): Promise<void> {
-  if (payout.status !== "pending") return;
-  if (payout.gateway === "pawapay") {
-    const credentials = await resolvePawaPayCredentials();
-    if (!credentials) throw new Error("PawaPay non configuré");
-    const claim = mode === "pawa-recovery"
-      ? await claimExpiredPawaPayoutRecovery(payoutInitiationClaims, payout.id)
-      : await claimInitialPayoutInitiation(payoutInitiationClaims, payout.id);
-    if (!claim) return;
-    const client = new PawaPayClient(credentials.token, credentials.env);
-    try {
-      const result = await client.initiatePayout({
-        payoutId: payout.externalId,
-        amount: canonicalAmount(payout.amount),
-        currency: payout.currency,
-        recipient: {
-          type: "MMO",
-          accountDetails: { phoneNumber: payout.phone, provider: payout.provider },
-        },
-        customerMessage: "Simix retrait",
-        metadata: [{ type: "admin_payout", payout_id: payout.id }],
-      });
-      if (result.status === "REJECTED") {
-        await finalizePayout(payout.id, "failed", result.failureReason?.failureMessage ?? "PawaPay rejected payout");
-      }
-    } catch (error) {
-      /* Request outcome can be ambiguous; preserve the ID and reconcile it. */
-      logger.warn({ payoutId: payout.externalId, err: (error as Error).message }, "[payout] PawaPay initiation outcome unknown");
-      throw error;
-    }
-    return;
-  }
-
+  if (payout.status !== "pending" || payout.gateway !== "clapay") return;
   /* Clapay does not provide an idempotent initiation key. Never resubmit a
      claimed attempt; a lost response can recover its signature from an
      authenticated status lookup after the provider's callback. */
@@ -206,19 +149,6 @@ export async function initiatePayout(
       logger.error({ payoutId: payout.id }, "[payout] Clapay response signature conflicts with already verified signature");
     }
   }
-}
-
-function exactAmount(left: string | number, right: string | number): boolean {
-  return canonicalAmount(String(left)) === canonicalAmount(String(right));
-}
-
-function pawaIdentityMatches(payout: typeof payoutsTable.$inferSelect, data: PawaPayPayoutData): boolean {
-  return data.payoutId === payout.externalId &&
-    data.recipient?.accountDetails?.phoneNumber === payout.phone &&
-    data.recipient?.accountDetails?.provider === payout.provider &&
-    exactAmount(data.amount, payout.amount) &&
-    data.currency.toUpperCase() === payout.currency &&
-    data.country.toUpperCase() === (ISO2_TO_ISO3[payout.country] ?? payout.country).toUpperCase();
 }
 
 /**
@@ -302,31 +232,9 @@ export async function refreshPayout(
   callbackSignature?: string,
 ): Promise<typeof payoutsTable.$inferSelect | null> {
   const payout = await getPayoutById(payoutId);
-  if (!payout || payout.status !== "pending") return payout;
+  if (!payout || payout.status !== "pending" || payout.gateway !== "clapay") return payout;
   try {
-    if (payout.gateway === "pawapay") {
-      const credentials = await resolvePawaPayCredentials();
-      if (!credentials) throw new Error("PawaPay non configuré");
-      const client = new PawaPayClient(credentials.token, credentials.env);
-      const result = await client.getPayoutStatus(payout.externalId);
-      if (result.status === "NOT_FOUND") {
-        /* A retry uses only the already-persisted PawaPay UUID and exact
-           identity after its initiation lease expires; never mint a new ID. */
-        await initiatePayout(
-          payout,
-          undefined,
-          payout.initiationClaimedAt ? "pawa-recovery" : "initial",
-        );
-      } else if (result.status === "FOUND" && result.data) {
-        if (!pawaIdentityMatches(payout, result.data)) {
-          logger.error({ payoutId, externalId: payout.externalId }, "[payout] PawaPay payout identity mismatch; no transition");
-        } else if (result.data.status === "COMPLETED") {
-          await finalizePayout(payout.id, "completed");
-        } else if (result.data.status === "FAILED") {
-          await finalizePayout(payout.id, "failed", result.data.failureReason?.failureMessage);
-        }
-      }
-    } else if (payout.signature || callbackSignature) {
+    if (payout.signature || callbackSignature) {
       const credentials = await resolveClapayCredentials();
       if (!credentials) throw new Error("Clapay non configuré");
       const client = new ClapayClient(credentials.token, credentials.baseUrl);
@@ -338,77 +246,16 @@ export async function refreshPayout(
       );
     }
   } catch (error) {
-    logger.warn({ payoutId, gateway: payout.gateway, err: (error as Error).message }, "[payout] Reconciliation check failed");
+    logger.warn({
+      payoutId,
+      gateway: payout.gateway === "clapay" ? "clapay" : "archived",
+      err: (error as Error).message,
+    }, "[payout] Reconciliation check failed");
   } finally {
     await db.update(payoutsTable).set({ updatedAt: new Date() })
       .where(and(eq(payoutsTable.id, payout.id), eq(payoutsTable.status, "pending")));
   }
   return getPayoutById(payoutId);
-}
-
-export async function validatePawaPayRecipient(input: {
-  phoneNumber: string;
-  countryIso2: string;
-  provider: string;
-  currency: string;
-  amount: string | number;
-}) {
-  const iso2 = input.countryIso2.trim().toUpperCase();
-  const [countryRecord] = await db.select({ dialCode: countriesTable.dialCode })
-    .from(countriesTable).where(eq(countriesTable.code, iso2)).limit(1);
-  const credentials = await resolvePawaPayCredentials();
-  if (!credentials) throw new Error("PawaPay non configuré");
-  const client = new PawaPayClient(credentials.token, credentials.env);
-  const msisdn = buildMSISDN(input.phoneNumber);
-  const dialPrefix = countryRecord?.dialCode?.replace(/\D/g, "");
-  if (!dialPrefix || !msisdn.startsWith(dialPrefix)) {
-    throw new PayoutValidationError("Le numéro doit être saisi au format international complet pour le pays sélectionné.", 422);
-  }
-  if (!/^[1-9][0-9]{7,17}$/.test(msisdn)) {
-    throw new PayoutValidationError("Numéro de téléphone invalide. Utilisez le format international complet.", 422);
-  }
-  const provider = normalizePawaPayProvider(iso2, input.provider);
-  const amountString = String(input.amount).trim();
-  const amountNumber = Number(amountString);
-  if (!Number.isFinite(amountNumber) || amountNumber <= 0 ||
-    !/^([0]|([1-9][0-9]{0,17}))([.][0-9]{0,3}[1-9])?$/.test(amountString)) {
-    throw new PayoutValidationError("Format du montant invalide pour PawaPay", 400);
-  }
-  const predicted = await client.predictProvider(msisdn);
-  if (!predicted?.phoneNumber || !predicted.provider) {
-    throw new PayoutValidationError("PawaPay n'a pas pu valider ce numéro.", 422);
-  }
-  if (predicted.provider !== provider) {
-    throw new PayoutValidationError(`Ce numéro est identifié par PawaPay comme ${predicted.provider}, mais l'opérateur sélectionné est ${provider}.`, 422);
-  }
-  const iso3 = ISO2_TO_ISO3[iso2] ?? iso2;
-  const config = await client.getActiveConfiguration({ country: iso3, operationType: "PAYOUT" });
-  const configuredCountry = config.countries.find(c => c.country === iso3 || c.country === iso2);
-  const providerConfig = configuredCountry?.providers.find(p => p.provider === provider);
-  const payoutCurrency = providerConfig?.currencies.find(c =>
-    c.currency === input.currency.trim().toUpperCase() &&
-    getPawaPayOperationConfig(c.operationTypes, "PAYOUT"),
-  );
-  const payoutConfig = payoutCurrency
-    ? getPawaPayOperationConfig(payoutCurrency.operationTypes, "PAYOUT")
-    : undefined;
-  if (!providerConfig || !payoutCurrency || !payoutConfig) {
-    throw new PayoutValidationError(`Le retrait PawaPay n'est pas activé pour ${provider}.`, 422);
-  }
-  const min = Number(payoutConfig.minTransactionLimit ?? payoutConfig.minAmount);
-  const max = Number(payoutConfig.maxTransactionLimit ?? payoutConfig.maxAmount);
-  if (Number.isFinite(min) && amountNumber < min) throw new PayoutValidationError(`Le montant minimum est ${min} ${input.currency}.`, 422);
-  if (Number.isFinite(max) && amountNumber > max) throw new PayoutValidationError(`Le montant maximum est ${max} ${input.currency}.`, 422);
-  if (payoutConfig.decimalsInAmount === "NONE" && amountString.includes(".")) {
-    throw new PayoutValidationError("Les décimales ne sont pas autorisées pour cet opérateur.", 422);
-  }
-  return {
-    phone: predicted.phoneNumber,
-    provider,
-    country: iso2,
-    currency: input.currency.trim().toUpperCase(),
-    amount: amountString,
-  };
 }
 
 export class PayoutValidationError extends Error {
@@ -444,7 +291,7 @@ export async function resolveClapayReferralPayout(countryCode: string, operatorS
   if (!formattedPhone.replace(/\D/g, "").length) throw new PayoutValidationError("Numéro de téléphone invalide", 422);
   const countries = await client.getCountries(country);
   const countryCurrency = countries.find(c => c.code.toUpperCase() === country)?.currency;
-  const currency = countryCurrency || COUNTRY_CURRENCY[country];
+  const currency = countryCurrency;
   if (!currency) throw new PayoutValidationError("Devise du pays non disponible", 422);
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new PayoutValidationError("Montant invalide", 400);
   return {

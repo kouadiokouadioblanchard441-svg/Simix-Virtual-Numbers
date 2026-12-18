@@ -7,7 +7,6 @@ import { startFiveSimPoller } from "./lib/fivesim-poller";
 import { emailService } from "./lib/email-service";
 import { startFiveSimSyncScheduler, syncFiveSimCountries, syncFiveSimProducts } from "./lib/fivesim-sync";
 import { startClapayReconciliation } from "./lib/clapay-reconciliation";
-import { startPawaPayReconciliation } from "./lib/pawapay-reconciliation";
 import { startBanffPayReconciliation } from "./lib/banffpay-reconciliation";
 import { startPayoutReconciliation } from "./lib/payout-reconciliation";
 import { seedPaymentMethods } from "./lib/seed-payment-methods";
@@ -117,7 +116,6 @@ async function start(): Promise<void> {
         startFiveSimPoller();
         startFiveSimSyncScheduler();
         startClapayReconciliation();
-        startPawaPayReconciliation();
         startBanffPayReconciliation();
         startPayoutReconciliation();
         emailService.startBackgroundWorkers();

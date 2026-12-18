@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   clearPendingDeposit,
   loadPendingDeposit,
+  mergeDirectActions,
   PENDING_KEY,
   savePendingDeposit,
   toDirectAction,
@@ -41,6 +42,34 @@ test("operator completion link takes priority and MyNita code remains unchanged"
   assert.equal(result.message, "En attente");
 });
 
+test("Nigeria bank transfer details are parsed only while the temporary account is valid", () => {
+  const transfer = {
+    amountExpected: 5000,
+    accountName: "FEE-CHKOUT",
+    accountNumber: "1494901612",
+    bankName: "Wema Bank",
+    bankCode: "035",
+    expiresAt: "2099-11-20T17:43:59.845Z",
+  };
+  assert.deepEqual(toDirectAction({ bankTransfer: transfer }).bankTransfer, transfer);
+  assert.equal(toDirectAction({
+    bankTransfer: { ...transfer, accountNumber: "123<script>" },
+  }).bankTransfer, null);
+  assert.equal(toDirectAction({
+    bankTransfer: { ...transfer, expiresAt: "2020-01-01T00:00:00.000Z" },
+  }).bankTransfer, null);
+  const expired = toDirectAction({
+    bankTransfer: { ...transfer, expiresAt: "2020-01-01T00:00:00.000Z" },
+    message: "Compte : 1494901612",
+  });
+  assert.equal(expired.message?.includes("1494901612"), false);
+  assert.equal(mergeDirectActions(
+    { operatorPaymentUrl: null, paymentOtp: null, message: null, bankTransfer: transfer },
+    { operatorPaymentUrl: null, paymentOtp: null, message: "Les coordonnées temporaires ont expiré.", bankTransfer: null },
+    Date.parse("2099-11-20T17:44:00.000Z"),
+  ).bankTransfer, null);
+});
+
 test("pending payment credentials are never persisted to session storage", () => {
   const values = new Map<string, string>();
   Object.defineProperty(globalThis, "sessionStorage", {
@@ -64,6 +93,18 @@ test("pending payment credentials are never persisted to session storage", () =>
 
   assert.equal(values.get(PENDING_KEY)?.includes("SENSITIVE-OTP"), false);
   assert.equal(loadPendingDeposit()?.depositId, "deposit-test");
+
+  savePendingDeposit({
+    depositId: "bank-deposit-test",
+    message: "Banque : Wema Bank\nCompte : 1494901612",
+    methodSlug: "bank_transfer_ng",
+    methodName: "Virement bancaire",
+    methodColor: "#000000",
+    localAmount: 5000,
+    currencyCode: "NGN",
+  });
+  assert.equal(values.get(PENDING_KEY)?.includes("1494901612"), false);
+  assert.equal(loadPendingDeposit()?.message, null);
 
   // Remove credentials already stored by an older app version.
   values.set(PENDING_KEY, JSON.stringify({

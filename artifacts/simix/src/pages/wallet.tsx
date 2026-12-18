@@ -611,7 +611,12 @@ function DepositContent() {
   const [confirming, setConfirming] = useState(false);
   const [pendingDepositId, setPendingDepositId] = useState<string | null>(null);
   const [pendingPaymentUrl, setPendingPaymentUrl] = useState<string | null>(null);
-  const [pendingAction, setPendingAction] = useState<DirectAction>({ operatorPaymentUrl: null, paymentOtp: null, message: null });
+  const [pendingAction, setPendingAction] = useState<DirectAction>({
+    operatorPaymentUrl: null,
+    paymentOtp: null,
+    message: null,
+    bankTransfer: null,
+  });
   const [pendingAmbiguous, setPendingAmbiguous] = useState(false);
   const [pendingHidden, setPendingHidden] = useState(false);
   const [operatorOtp, setOperatorOtp] = useState("");
@@ -630,7 +635,12 @@ function DepositContent() {
     if (stored) {
       setPendingDepositId(stored.depositId);
       setPendingPaymentUrl(null);
-      setPendingAction({ operatorPaymentUrl: null, paymentOtp: null, message: stored.message ?? null });
+      setPendingAction({
+        operatorPaymentUrl: null,
+        paymentOtp: null,
+        message: stored.message ?? null,
+        bankTransfer: null,
+      });
     }
   }, []);
 

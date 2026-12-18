@@ -18,6 +18,14 @@ const http = require("http");
 const root = __dirname;
 const PORT = Number(process.env.PORT || 3000);
 
+/* The merchant's FeexPay card KYB approval was confirmed; allow the Plesk
+ * runtime to seed card routes by default. Set FEEXPAY_CARD_ENABLED=false to
+ * disable checkout without changing source. Replit preview has its own startup.
+ */
+if (process.env.FEEXPAY_CARD_ENABLED === undefined) {
+  process.env.FEEXPAY_CARD_ENABLED = "true";
+}
+
 /* ── Variables d'environnement requises ────────────────────────── */
 const REQUIRED_ENV = [
   { key: "DATABASE_URL",     label: "URL de la base de données PostgreSQL",  example: "postgresql://<host>:5432/<database>" },

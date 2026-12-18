@@ -1,7 +1,7 @@
 -- Migration 0018 : Verrou d'élection de leader pour les workers background
 -- Empêche plusieurs processus (previews Replit, artifact api-server, prod Plesk…)
 -- de faire tourner en double les jobs périodiques (5sim poller, retry email,
--- réconciliation Clapay/PawaPay) contre la même base.
+-- réconciliation des paiements) contre la même base.
 
 CREATE TABLE IF NOT EXISTS "worker_leader_lock" (
   "id"          smallint PRIMARY KEY,

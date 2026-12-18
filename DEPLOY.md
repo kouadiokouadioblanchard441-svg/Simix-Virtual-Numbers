@@ -36,8 +36,14 @@ SESSION_SECRET=<64 octets aléatoires>
 ADMIN_ACCESS_TOKEN=<48 octets hex>
 ADMIN_JWT_SECRET=<64 octets hex>
 FIVESIM_API_KEY=<votre clé 5sim>
-PAWAPAY_API_TOKEN=<votre token PawaPay>
-PAWAPAY_ENV=production
+FEEXPAY_API_KEY=<clé API FeexPay>
+FEEXPAY_SHOP_ID=<identifiant de boutique FeexPay>
+FEEXPAY_WEBHOOK_SECRET=<secret webhook FeexPay>
+CLAPAY_API_TOKEN=<jeton Clapay>
+BANFFPAY_CLIENT_ID=<identifiant client BanffPay>
+BANFFPAY_WALLET_ID=<identifiant portefeuille BanffPay>
+BANFFPAY_BANFF_ID=<identifiant marchand BanffPay>
+BANFFPAY_BANFF_SECRET=<secret marchand BanffPay>
 APP_URL=https://votredomaine.com
 ```
 
@@ -58,6 +64,7 @@ Au premier démarrage, le serveur :
 - Synchronise les pays et services depuis l'API 5sim
 - Crée les méthodes de paiement (Orange Money, MTN, Wave, etc.)
 - Configure le provider 5sim depuis `FIVESIM_API_KEY`
+- Configure les routes de dépôt depuis les identifiants des passerelles activées
 
 **Aucune commande manuelle nécessaire.**
 
@@ -75,7 +82,7 @@ Le `dist/` est versionné — aucun build nécessaire sur le serveur.
 URL : `https://votredomaine.com/admin?token=ADMIN_ACCESS_TOKEN`
 
 Depuis l'admin :
-- Configurer PawaPay (token, environnement)
+- Configurer les passerelles de paiement depuis les variables d'environnement
 - Gérer les utilisateurs, recharges, litiges
 - Activer/désactiver les méthodes de paiement
 

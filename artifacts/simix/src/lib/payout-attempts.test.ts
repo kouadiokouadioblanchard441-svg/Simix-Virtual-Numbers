@@ -38,13 +38,13 @@ test("repeated requests for one normalized payload retain its session idempotenc
 test("a changed normalized payload receives an independent idempotency key", async () => {
   resetSessionStorage();
   const original = await beginPayoutAttempt("merchant", {
-    gateway: "pawapay",
+    gateway: "clapay",
     countryIso2: "CM",
     phoneNumber: "+237683677872",
     amount: 50000,
   });
   const changed = await beginPayoutAttempt("merchant", {
-    gateway: "pawapay",
+    gateway: "clapay",
     countryIso2: "CM",
     phoneNumber: "+237683677872",
     amount: 50001,

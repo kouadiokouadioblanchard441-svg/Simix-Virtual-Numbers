@@ -18,6 +18,6 @@ Seed functions (both `scripts/src/seed.ts` and server-startup seeds like `seed-p
 - `countries`: `name`, `dialCode`, `flag`, `available`
 - `payment_methods`: `name`, `description` (stable, not admin-configured)
 
-**Why:** Re-running `pnpm seed` or restarting the server must not reset admin configurations. Before this was fixed, `upsertSystemSettings` used `onConflictDoUpdate { set: { value } }` which reset all settings (telegram tokens, pawapay tokens, maintenance mode, etc.) on every seed. Similarly, `upsertServices` and `upsertCountries` overwrote `price`, `popular`, `sortOrder`.
+**Why:** Re-running `pnpm seed` or restarting the server must not reset admin configurations. A prior upsert reset stored credentials and maintenance settings on every seed. Similarly, `upsertServices` and `upsertCountries` overwrote `price`, `popular`, `sortOrder`.
 
 **How to apply:** When writing or editing any seed/upsert function, check each field in the `set` clause — if an admin can configure it via the admin panel, it must NOT be in the `set` clause.

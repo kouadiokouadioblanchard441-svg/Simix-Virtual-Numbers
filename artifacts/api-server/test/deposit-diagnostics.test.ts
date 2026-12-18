@@ -118,9 +118,9 @@ test("cache enforces global outbound concurrency and a bounded in-flight key cou
   assert.equal(results.filter(r => r.status === "catalogue_access_failed").length, 6);
 });
 
-test("report covers enabled methods with actual resolver, leaves PawaPay alone, never confirms payment", async () => {
+test("report covers enabled methods with actual resolver, skips other gateways, never confirms payment", async () => {
   const resolved: string[] = [];
-  const methods = ["orange_money", "pawapay_only", "blocked_route", "disabled_local", "missing_method", "resolver_error"].map(methodSlug => ({
+  const methods = ["orange_money", "other_gateway_only", "blocked_route", "disabled_local", "missing_method", "resolver_error"].map(methodSlug => ({
     countryCode: "BF", methodSlug, methodName: methodSlug === "missing_method" ? null : methodSlug,
   }));
   const client = new ClapayClient("route-account", "https://route.example");
@@ -136,7 +136,7 @@ test("report covers enabled methods with actual resolver, leaves PawaPay alone, 
       resolved.push(`${country}/${method}`);
       if (method === "resolver_error") throw new Error("credential payload");
       return {
-        gateway: method === "pawapay_only" ? "pawapay" : method === "blocked_route" ? null : "clapay",
+        gateway: method === "other_gateway_only" ? "feexpay" : method === "blocked_route" ? null : "clapay",
         routingSource: "dynamic", clapayCtx: { client },
       };
     },

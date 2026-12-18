@@ -15,6 +15,32 @@ export interface DirectAction {
   operatorPaymentUrl: string | null;
   paymentOtp: string | null;
   message: string | null;
+  bankTransfer: {
+    amountExpected: number;
+    accountName: string;
+    accountNumber: string;
+    bankName: string;
+    bankCode?: string;
+    expiresAt: string;
+  } | null;
+}
+
+export function mergeDirectActions(previous: DirectAction, next: DirectAction, nowMs = Date.now()): DirectAction {
+  const previousBankTransferExpiresAt = previous.bankTransfer
+    ? Date.parse(previous.bankTransfer.expiresAt)
+    : Number.NaN;
+  const previousBankTransfer = Number.isFinite(previousBankTransferExpiresAt) &&
+    previousBankTransferExpiresAt > nowMs
+    ? previous.bankTransfer
+    : null;
+  const invalidBankTransferMessage = !!next.message &&
+    /coordonnées temporaires|compte temporaire/i.test(next.message);
+  return {
+    operatorPaymentUrl: next.operatorPaymentUrl ?? previous.operatorPaymentUrl,
+    paymentOtp: next.paymentOtp ?? previous.paymentOtp,
+    message: next.message ?? previous.message,
+    bankTransfer: next.bankTransfer ?? (invalidBankTransferMessage ? null : previousBankTransfer),
+  };
 }
 
 export interface StoredPending {
@@ -28,7 +54,8 @@ export interface StoredPending {
 }
 
 export function savePendingDeposit(data: StoredPending) {
-  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(data)); } catch { /* ignore */ }
+  const safeData = data.methodSlug === "bank_transfer_ng" ? { ...data, message: null } : data;
+  try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(safeData)); } catch { /* ignore */ }
 }
 export function loadPendingDeposit(): StoredPending | null {
   try {
@@ -39,13 +66,15 @@ export function loadPendingDeposit(): StoredPending | null {
       operatorPaymentUrl?: string | null;
       paymentUrl?: string | null;
     };
-    if ("paymentOtp" in parsed || "operatorPaymentUrl" in parsed || "paymentUrl" in parsed) {
+    const bankTransfer = parsed.methodSlug === "bank_transfer_ng";
+    if ("paymentOtp" in parsed || "operatorPaymentUrl" in parsed || "paymentUrl" in parsed || (bankTransfer && parsed.message)) {
       const {
         paymentOtp: _paymentOtp,
         operatorPaymentUrl: _operatorPaymentUrl,
         paymentUrl: _paymentUrl,
         ...safeData
       } = parsed;
+      if (bankTransfer) safeData.message = null;
       sessionStorage.setItem(PENDING_KEY, JSON.stringify(safeData));
       return safeData;
     }
@@ -69,14 +98,51 @@ export function asText(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v : null;
 }
 
+function asNigeriaBankTransfer(value: unknown): DirectAction["bankTransfer"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const transfer = value as Record<string, unknown>;
+  const amountExpected = Number(transfer.amountExpected);
+  const accountName = asText(transfer.accountName);
+  const accountNumber = asText(transfer.accountNumber);
+  const bankName = asText(transfer.bankName);
+  const expiresAt = asText(transfer.expiresAt);
+  const expiresAtMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+  if (
+    !Number.isSafeInteger(amountExpected) || amountExpected <= 0 ||
+    !accountName || accountName.length > 120 ||
+    !accountNumber || !/^[A-Za-z0-9-]{1,40}$/.test(accountNumber) ||
+    !bankName || bankName.length > 80 ||
+    !expiresAt || !Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()
+  ) return null;
+  const bankCode = typeof transfer.bankCode === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(transfer.bankCode)
+    ? transfer.bankCode
+    : undefined;
+  return {
+    amountExpected,
+    accountName,
+    accountNumber,
+    bankName,
+    ...(bankCode ? { bankCode } : {}),
+    expiresAt,
+  };
+}
+
 export function toDirectAction(d: { operatorPaymentUrl?: unknown; paymentOtp?: unknown; message?: unknown } | Record<string, unknown> | null | undefined): DirectAction {
   const fields = d as Record<string, unknown> | null | undefined;
+  const bankTransferPayload = fields?.bankTransfer;
+  const bankTransfer = asNigeriaBankTransfer(bankTransferPayload);
+  const hasBankTransferPayload = !!bankTransferPayload &&
+    typeof bankTransferPayload === "object" &&
+    !Array.isArray(bankTransferPayload);
   return {
     operatorPaymentUrl: safeHttpsUrl(fields?.operatorPaymentUrl)
       ?? safeHttpsUrl(fields?.payment_url_operator)
       ?? (fields?.paymentMode === "API" ? safeHttpsUrl(fields?.payment_url) : null),
     paymentOtp: asText(d?.paymentOtp),
-    message: asText(d?.message),
+    message: hasBankTransferPayload && !bankTransfer
+      ? "Les coordonnées temporaires ne sont plus valides. Ne faites pas de virement; contactez le support."
+      : asText(d?.message),
+    bankTransfer,
   };
 }
 

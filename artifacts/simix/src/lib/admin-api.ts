@@ -64,7 +64,7 @@ export class AdminApiError extends Error {
 
 export interface AdminPayoutRecord {
   id: string;
-  gateway: "pawapay" | "clapay";
+  gateway: "clapay" | "archived";
   status: "pending" | "completed" | "failed";
   amount: string | number;
   currency: string;
@@ -88,7 +88,7 @@ export interface DepositDiagnosticRow {
   countryCode: string;
   methodSlug: string;
   methodName: string;
-  gateway: "clapay" | "pawapay" | "banffpay" | "feexpay" | null;
+  gateway: "clapay" | "banffpay" | "feexpay" | null;
   routingSource: "dynamic" | "legacy" | null;
   status: DepositDiagnosticStatus;
   operatorCode: string | null;
@@ -190,45 +190,6 @@ export const adminApi = {
   getSettings: () => req<Record<string, string>>("GET", "/admin/settings"),
   updateSettings: (data: Record<string, string>) => req("PUT", "/admin/settings", data),
   testEmail: (email: string) => req<{ success: boolean; message: string; latencyMs?: number; id?: string; error?: string }>("POST", "/admin/emails/test", { email }),
-  getPendingPawaPayDeposits: () => req<Array<{
-    id: string;
-    externalDepositId: string;
-    amount: number;
-    status: string;
-    method: string;
-    createdAt: string;
-    userId: string;
-    userFullName: string;
-    userPhone: string;
-  }>>("GET", "/admin/pawapay/pending-deposits"),
-  simulatePawaPayDeposit: (depositId: string, status: "COMPLETED" | "FAILED", depositedAmount?: string) =>
-    req<{ success: boolean; message: string; depositId?: string; userId?: string; amount?: number; status?: string }>(
-      "POST", "/admin/pawapay/simulate-deposit", { depositId, status, depositedAmount }
-    ),
-  testPawaPay: () => req<{
-    success: boolean;
-    message: string;
-    latencyMs?: number;
-    env?: string;
-    activeCount?: number;
-    totalCount?: number;
-    operators?: { name: string; country: string; currency: string }[];
-  }>("POST", "/admin/pawapay/test", {}),
-  syncPawapayCorrespondents: () => req<{
-    success: boolean;
-    summary: {
-      env: string;
-      gateway: string;
-      countries: number;
-      providers: number;
-      operatorsCreated: number;
-      operatorsUpdated: number;
-      routesCreated: number;
-      routesUpdated: number;
-      errors: string[];
-    };
-  }>("POST", "/admin/payment-routing/pawapay-sync"),
-
   /* ── Clapay ── */
   testClapay: (baseUrl?: string) => req<{
     success: boolean;
@@ -484,39 +445,12 @@ export const adminApi = {
       "GET",
       `/admin/referral-withdrawals${status ? `?status=${status}` : ""}`,
     ),
-  sendReferralWithdrawal: (id: string, data: { gateway: "pawapay" | "clapay"; idempotencyKey: string; operatorOtp?: string }) =>
+  sendReferralWithdrawal: (id: string, data: { gateway: "clapay"; idempotencyKey: string; operatorOtp?: string }) =>
     req<AdminPayoutRecord>("POST", `/admin/referral-withdrawals/${id}/send`, data),
   rejectReferralWithdrawal: (id: string, reason?: string) =>
     req<{ success: boolean }>("POST", `/admin/referral-withdrawals/${id}/reject`, { reason }),
 
   /* ── Payouts (merchant withdrawals) ── */
-  getPayoutsPayapayConfig: () =>
-    req<{
-      env: string;
-      countries: Array<{
-        countryIso3: string;
-        countryIso2: string;
-        currency: string;
-        providers: Array<{
-          provider: string;
-          name: string;
-          currency: string;
-          minAmount?: string;
-          maxAmount?: string;
-          payoutEnabled?: boolean;
-        }>;
-      }>;
-    }>("GET", "/admin/payouts/pawapay/config"),
-
-  initiatePawapayPayout: (data: {
-    phoneNumber: string;
-    countryIso2: string;
-    provider: string;
-    currency: string;
-    amount: number;
-    idempotencyKey: string;
-  }) => req<AdminPayoutRecord>("POST", "/admin/payouts/pawapay", data),
-
   getPayoutHistory: () =>
     req<{ payouts: AdminPayoutRecord[] }>("GET", "/admin/payouts/history"),
   refreshPayout: (id: string) =>
@@ -526,26 +460,6 @@ export const adminApi = {
     req<{
       countries: Array<{ code: string; name: string; indicatif: string; currency: string }>;
     }>("GET", "/admin/payouts/clapay/countries"),
-
-  getPayoutsPawapayLocalOperators: () =>
-    req<{
-      source: "local";
-      payoutConfigChecked: boolean;
-      countries: Array<{
-        countryIso2: string;
-        countryName: string;
-        flag: string;
-        dialCode: string;
-        currency: string;
-        operators: Array<{
-          name: string;
-          slug: string;
-          pawapayCode: string;
-          logo: string | null;
-          payoutEnabled: boolean | null;
-        }>;
-      }>;
-    }>("GET", "/admin/payouts/pawapay/local-operators"),
 
   getClapayPayoutOperators: (country: string) =>
     req<{

@@ -5,7 +5,7 @@
  * (aperçu Replit "Start application", artifact "api-server" en dev,
  * potentiellement un déploiement de production séparé). Si chacun
  * démarre ses propres timers (poller 5sim, retry email, réconciliation
- * Clapay/PawaPay…), les jobs s'exécutent en double sur les mêmes lignes
+ * paiements, les jobs s'exécutent en double sur les mêmes lignes
  * et créent des races (ex : deux tentatives d'envoi d'email simultanées,
  * doubles remboursements potentiels).
  *

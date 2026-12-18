@@ -5,7 +5,7 @@ import { Clock, ExternalLink, Loader2, AlertCircle, Copy, CheckCircle2 } from "l
 import { formatFCFA } from "@/lib/format";
 import {
   cancelDeposit, CancelError, clearPendingDeposit, confirmFeexpayOtp, fetchDepositStatus, loadPendingDeposit,
-  savePendingDeposit, toDirectAction, type DirectAction,
+  mergeDirectActions, savePendingDeposit, toDirectAction, type DirectAction,
 } from "@/lib/clapay-direct";
 
 interface Props {
@@ -33,6 +33,8 @@ export function WalletPendingOverlay(p: Props) {
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedBankAccount, setCopiedBankAccount] = useState(false);
+  const [bankAccountCopyError, setBankAccountCopyError] = useState(false);
   const [operatorQr, setOperatorQr] = useState<string | null>(null);
   const [otpChallenge, setOtpChallenge] = useState<{
     type: "coris" | "bmo";
@@ -95,11 +97,7 @@ export function WalletPendingOverlay(p: Props) {
         const next = toDirectAction(d);
         if (next.operatorPaymentUrl || next.paymentOtp || next.message) {
           setAction(prev => {
-            const merged = {
-              operatorPaymentUrl: next.operatorPaymentUrl ?? prev.operatorPaymentUrl,
-              paymentOtp: next.paymentOtp ?? prev.paymentOtp,
-              message: next.message ?? prev.message,
-            };
+            const merged = mergeDirectActions(prev, next);
             const stored = loadPendingDeposit();
             if (stored && stored.depositId === p.depositId) {
               savePendingDeposit({
@@ -182,6 +180,18 @@ export function WalletPendingOverlay(p: Props) {
     try { await navigator.clipboard.writeText(action.paymentOtp); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
   }
 
+  async function copyBankAccount() {
+    if (!action.bankTransfer || Date.parse(action.bankTransfer.expiresAt) <= Date.now()) return;
+    setBankAccountCopyError(false);
+    try {
+      await navigator.clipboard.writeText(action.bankTransfer.accountNumber);
+      setCopiedBankAccount(true);
+      setTimeout(() => setCopiedBankAccount(false), 1500);
+    } catch {
+      setBankAccountCopyError(true);
+    }
+  }
+
   const amountStr = p.currencyCode === "XOF" || p.currencyCode === "XAF"
     ? formatFCFA(p.localAmount)
     : `${p.localAmount.toLocaleString("fr-FR")} ${p.currencyCode}`;
@@ -195,7 +205,12 @@ export function WalletPendingOverlay(p: Props) {
       ? ["awaiting_otp", "confirmed", "uncertain"].includes(otpChallenge.state)
       : otpChallenge.state === "awaiting_otp")
   );
-  const isBankTransfer = p.methodName.toLowerCase().includes("virement bancaire");
+  const activeBankTransfer = action.bankTransfer &&
+    Date.parse(action.bankTransfer.expiresAt) > Date.now()
+    ? action.bankTransfer
+    : null;
+  const bankTransferExpired = !!action.bankTransfer && !activeBankTransfer;
+  const isBankTransfer = !!action.bankTransfer || p.methodName.toLowerCase().includes("virement bancaire");
   const isHostedPayment = p.methodName.toLowerCase().includes("carte bancaire")
     || p.methodName.toLowerCase().includes("pay with bank");
   const minutes = Math.floor(elapsed / 60);
@@ -235,9 +250,62 @@ export function WalletPendingOverlay(p: Props) {
             </div>
           )}
 
-          {action.message && (
+          {action.message && !action.bankTransfer && (
             <div className="mt-4 p-3 bg-white/5 border border-white/10 rounded-2xl text-left" data-testid="text-pending-message">
               <p className="text-sm text-white/90 whitespace-pre-line break-words">{action.message}</p>
+            </div>
+          )}
+
+          {bankTransferExpired && (
+            <div className="mt-4 p-3 bg-amber-500/10 border border-amber-400/25 rounded-2xl text-left" data-testid="text-feexpay-ng-account-expired">
+              <p className="text-sm text-amber-100">Les coordonnées temporaires ont expiré. Ne faites pas de virement sur cet ancien compte.</p>
+            </div>
+          )}
+
+          {activeBankTransfer && (
+            <div className="mt-4 p-4 bg-white/5 border border-emerald-400/25 rounded-2xl text-left space-y-3" data-testid="panel-feexpay-ng-bank-transfer">
+              <p className="text-sm font-bold text-white">Coordonnées du virement</p>
+              <div>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Banque</p>
+                <p className="text-sm text-white">{activeBankTransfer.bankName}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Titulaire</p>
+                <p className="text-sm text-white">{activeBankTransfer.accountName}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Numéro de compte</p>
+                <p className="font-mono text-lg font-bold tracking-wide text-white select-all" data-testid="text-feexpay-ng-account">
+                  {activeBankTransfer.accountNumber}
+                </p>
+                <button type="button" onClick={copyBankAccount} data-testid="button-copy-feexpay-ng-account"
+                  className="mt-1 inline-flex items-center gap-1.5 text-xs text-emerald-200 hover:text-white">
+                  {copiedBankAccount ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedBankAccount ? "Numéro copié" : "Copier le numéro"}
+                </button>
+                {bankAccountCopyError && (
+                  <p className="mt-1 text-xs text-rose-300" role="alert">Copie impossible. Sélectionnez le numéro manuellement.</p>
+                )}
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Montant exact</p>
+                <p className="text-sm font-bold text-white">
+                  {activeBankTransfer.amountExpected.toLocaleString("en-NG")} NGN
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Expiration (heure du Nigeria)</p>
+                <p className="text-sm text-white">
+                  {new Date(activeBankTransfer.expiresAt).toLocaleString("fr-FR", {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                    timeZone: "Africa/Lagos",
+                  })}
+                </p>
+              </div>
+              <p className="text-xs text-emerald-100/80">
+                Le solde sera crédité après confirmation du virement par FeexPay.
+              </p>
             </div>
           )}
 

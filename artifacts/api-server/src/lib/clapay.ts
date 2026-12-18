@@ -624,8 +624,8 @@ export class ClapayClient {
 }
 
 /* ─────────────────────────────────────────────────────────────────
- * Clapay deposit ID prefix — used to distinguish Clapay deposits
- * from PawaPay deposits in externalDepositId.
+ * Clapay deposit ID prefix — used to identify provider deposits
+ * in externalDepositId.
  * Format: "clapay:<uuid>"
  * ─────────────────────────────────────────────────────────────── */
 export const CLAPAY_PREFIX = "clapay:";

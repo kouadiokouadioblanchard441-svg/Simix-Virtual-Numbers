@@ -438,8 +438,8 @@ router.post("/numbers", requireAuth, async (req, res): Promise<void> => {
   }
 
   /* NOTE: Referral commissions are credited on DEPOSIT (recharge), not on
-   * purchase — see lib/referral-commission.ts, wired into wallet.ts and
-   * pawapay-reconciliation.ts. Purchases no longer generate a referral bonus. */
+   * purchase — see lib/referral-commission.ts, wired into wallet.ts.
+   * Purchases no longer generate a referral bonus. */
 
   /* ── Push real-time purchase notification ── */
   try {

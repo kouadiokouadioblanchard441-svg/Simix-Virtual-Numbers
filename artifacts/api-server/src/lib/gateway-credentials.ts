@@ -1,7 +1,7 @@
 /**
  * Gateway credential resolution.
  *
- * PawaPay and Clapay credentials are deliberately environment-only: production
+ * Clapay credentials are deliberately environment-only: production
  * secrets are managed in Plesk and must never be copied into shared database
  * rows. Non-secret settings such as API base URLs may still come from the
  * selected route or system settings.
@@ -10,11 +10,6 @@ import { eq } from "drizzle-orm";
 import { db, paymentGatewaysTable, systemSettingsTable } from "@workspace/db";
 import type { BanffPayCredentials } from "./banffpay";
 import { FeexpayClient } from "./feexpay";
-
-export interface PawaPayCredentials {
-  token: string;
-  env: "sandbox" | "production";
-}
 
 export interface ClapayCredentials {
   token: string;
@@ -50,14 +45,6 @@ export async function resolveFeexpayGatewayClient(gatewayId: string): Promise<Fe
   if (!gateway || !gateway.slug.toLowerCase().includes("feexpay")) return null;
   const credentials = resolveFeexpayCredentials();
   return credentials ? new FeexpayClient(credentials.apiKey, credentials.shopId) : null;
-}
-
-export async function resolvePawaPayCredentials(): Promise<PawaPayCredentials | null> {
-  const token = process.env.PAWAPAY_API_TOKEN?.trim() || null;
-  const rawEnv = process.env.PAWAPAY_ENV?.trim().toLowerCase();
-  const env: "sandbox" | "production" = rawEnv === "production" ? "production" : "sandbox";
-  if (!token) return null;
-  return { token, env };
 }
 
 export async function resolveClapayCredentials(

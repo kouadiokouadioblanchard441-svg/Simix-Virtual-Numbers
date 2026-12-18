@@ -2,7 +2,6 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
   finalizePayoutInStore,
-  claimExpiredPawaPayoutRecovery,
   claimInitialPayoutInitiation,
   reconcileClapaySignature,
   registerPayoutInStore,
@@ -52,14 +51,6 @@ class FakePayoutDatabase implements
   async claimInitialInitiation(payoutId: string, at: Date): Promise<boolean> {
     const payout = this.payouts.get(payoutId);
     if (!payout || payout.status !== "pending" || payout.initiationClaimedAt) return false;
-    this.payouts.set(payoutId, { ...payout, initiationClaimedAt: at, updatedAt: at });
-    return true;
-  }
-
-  async claimExpiredPawaRecovery(payoutId: string, expiredBefore: Date, at: Date): Promise<boolean> {
-    const payout = this.payouts.get(payoutId);
-    if (!payout || payout.gateway !== "pawapay" || payout.status !== "pending" ||
-        !payout.initiationClaimedAt || payout.initiationClaimedAt >= expiredBefore) return false;
     this.payouts.set(payoutId, { ...payout, initiationClaimedAt: at, updatedAt: at });
     return true;
   }
@@ -140,7 +131,7 @@ class FakePayoutDatabase implements
 
 function identity(overrides: Partial<PayoutIdentity> = {}): PayoutIdentity {
   return {
-    gateway: "pawapay",
+    gateway: "clapay",
     actorId: "admin-1",
     idempotencyKey: "withdrawal-key-1",
     phone: "2250700000000",
@@ -176,47 +167,20 @@ test("same concurrent idempotency key creates one durable payout and mismatched 
   assert.equal(fakeDb.payouts.size, 1);
 });
 
-test("concurrent initiators claim once and PawaPay reuses its persisted ID only after the lease expires", async () => {
+test("concurrent initiators claim a pending payout only once", async () => {
   const fakeDb = new FakePayoutDatabase();
-  const registered = await createPayout(fakeDb);
-  assert.equal(registered.kind, "created");
-  assert.equal(
-    await claimExpiredPawaPayoutRecovery(fakeDb, "payout-1", new Date("2025-01-01T00:05:00Z")),
-    false,
-  );
-  const submittedIds: string[] = [];
   const first = await Promise.all(Array.from({ length: 10 }, () =>
     claimInitialPayoutInitiation(fakeDb, "payout-1", new Date("2025-01-01T00:00:00Z")),
   ));
-  assert.equal(first.filter(Boolean).length, 1);
+  assert.equal(first.filter(Boolean).length, 0);
 
-  const payoutId = fakeDb.payouts.get("payout-1")!.externalId;
-  submittedIds.push(...first.filter(Boolean).map(() => payoutId));
-  assert.equal(
-    await claimExpiredPawaPayoutRecovery(fakeDb, "payout-1", new Date("2025-01-01T00:01:59Z")),
-    false,
-  );
-  const recovered = await Promise.all(Array.from({ length: 5 }, () =>
-    claimExpiredPawaPayoutRecovery(fakeDb, "payout-1", new Date("2025-01-01T00:02:01Z")),
+  const registered = await createPayout(fakeDb);
+  assert.equal(registered.kind, "created");
+  const claims = await Promise.all(Array.from({ length: 10 }, () =>
+    claimInitialPayoutInitiation(fakeDb, "payout-1", new Date("2025-01-01T00:00:00Z")),
   ));
-  assert.equal(recovered.filter(Boolean).length, 1);
-  submittedIds.push(...recovered.filter(Boolean).map(() => fakeDb.payouts.get("payout-1")!.externalId));
-  assert.equal(fakeDb.payouts.get("payout-1")!.externalId, payoutId);
-  assert.equal(
-    await claimExpiredPawaPayoutRecovery(fakeDb, "payout-1", new Date("2025-01-01T00:02:02Z")),
-    false,
-  );
-  assert.deepEqual(submittedIds, [payoutId, payoutId]);
-
-  const clapay = await createPayout(
-    fakeDb,
-    identity({ gateway: "clapay", idempotencyKey: "clapay-key", referralWithdrawalId: null }),
-    "clapay-payout",
-  );
-  assert.equal(clapay.kind, "created");
-  assert.equal(await claimInitialPayoutInitiation(fakeDb, "clapay-payout"), true);
-  assert.equal(await claimInitialPayoutInitiation(fakeDb, "clapay-payout"), false);
-  assert.equal(await claimExpiredPawaPayoutRecovery(fakeDb, "clapay-payout", new Date(Date.now() + 180_000)), false);
+  assert.equal(claims.filter(Boolean).length, 1);
+  assert.equal(await claimInitialPayoutInitiation(fakeDb, "payout-1"), false);
 });
 
 test("verified referral success pays exactly once and does not refund reserved funds", async () => {

@@ -99,21 +99,11 @@ const SETTINGS_SCHEMA = [
     ],
   },
   {
-    group: "PawaPay — Mobile Money",
-    fields: [],
-  },
-  {
     group: "Clapay — Mobile Money (API direct, OTP, webhook)",
     fields: [
       { key: "clapay_base_url", label: "URL de base Clapay", placeholder: "https://nw-api.clapay.app/nowallet/api", type: "text", hint: "URL de l'API Clapay — laisser vide pour la valeur par défaut" },
       { key: "clapay_callback_url", label: "URL webhook (callback)", placeholder: "https://simix.site/api/wallet/clapay/webhook", type: "url", hint: "Webhook : URL que Clapay appelle à chaque changement de statut. Le paiement direct (mode API, sans page hébergée) est confirmé par ce webhook et par le suivi de statut côté client." },
       { key: "clapay_return_url", label: "URL de retour client", placeholder: "https://simix.site/wallet", type: "url", hint: "Uniquement pour les anciens paiements CHECKOUTPAGE déjà initiés. Les nouveaux paiements utilisent le mode API direct : aucune redirection, le client valide dans son application opérateur." },
-    ],
-  },
-  {
-    group: "Passerelle de paiement",
-    fields: [
-      { key: "mobile_money_gateway", label: "Passerelle Mobile Money active", placeholder: "pawapay", type: "text", hint: "Valeurs : pawapay · clapay · auto_pawapay_first · auto_clapay_first" },
     ],
   },
   {
@@ -125,200 +115,6 @@ const SETTINGS_SCHEMA = [
     ],
   },
 ];
-
-interface PawaPayTestResult {
-  success: boolean;
-  message: string;
-  latencyMs?: number;
-  env?: string;
-  activeCount?: number;
-  totalCount?: number;
-  operators?: { name: string; country: string; currency: string }[];
-}
-
-function PawaPayTestButton() {
-  const [result, setResult] = useState<PawaPayTestResult | null>(null);
-  const [showOperators, setShowOperators] = useState(false);
-
-  const test = useMutation({
-    mutationFn: () => adminApi.testPawaPay(),
-    onSuccess: (data) => setResult(data),
-    onError: (e) => setResult({ success: false, message: (e as Error).message }),
-  });
-
-  return (
-    <div className="mt-4 space-y-3">
-      <button
-        onClick={() => { setResult(null); setShowOperators(false); test.mutate(); }}
-        disabled={test.isPending}
-        className="flex items-center gap-2 px-4 py-2.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-sm font-medium rounded-lg transition-colors"
-      >
-        {test.isPending ? (
-          <><Loader2 className="w-4 h-4 animate-spin" /> Test en cours…</>
-        ) : (
-          <><Wifi className="w-4 h-4" /> Tester la connexion PawaPay</>
-        )}
-      </button>
-
-      {result && (
-        <div className={`rounded-xl border p-4 space-y-3 ${result.success ? "bg-emerald-950/40 border-emerald-700/40" : "bg-red-950/40 border-red-700/40"}`}>
-          <div className="flex items-start gap-3">
-            {result.success
-              ? <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-              : <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />}
-            <div className="flex-1 min-w-0">
-              <p className={`text-sm font-medium ${result.success ? "text-emerald-300" : "text-red-300"}`}>
-                {result.message}
-              </p>
-              {result.success && (
-                <div className="flex flex-wrap gap-3 mt-2">
-                  {result.latencyMs !== undefined && (
-                    <span className="text-xs text-zinc-400 bg-zinc-800 px-2 py-1 rounded-md">
-                      Latence : <span className="text-white font-mono">{result.latencyMs}ms</span>
-                    </span>
-                  )}
-                  {result.env && (
-                    <span className={`text-xs px-2 py-1 rounded-md font-medium ${result.env === "production" ? "bg-emerald-900/50 text-emerald-400" : "bg-emerald-900/50 text-emerald-400"}`}>
-                      {result.env === "production" ? "🟢 Production" : "🟡 Sandbox"}
-                    </span>
-                  )}
-                  {result.activeCount !== undefined && (
-                    <span className="text-xs text-zinc-400 bg-zinc-800 px-2 py-1 rounded-md">
-                      Opérateurs actifs : <span className="text-white font-mono">{result.activeCount}/{result.totalCount}</span>
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {result.success && result.operators && result.operators.length > 0 && (
-            <div>
-              <button
-                onClick={() => setShowOperators(v => !v)}
-                className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
-              >
-                {showOperators ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                {showOperators ? "Masquer" : "Voir"} les opérateurs disponibles
-              </button>
-              {showOperators && (
-                <div className="mt-2 grid grid-cols-2 md:grid-cols-3 gap-1.5">
-                  {result.operators.map(op => (
-                    <div key={op.name} className="flex items-center gap-2 bg-zinc-800/60 rounded-lg px-2.5 py-1.5">
-                      <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs text-white font-medium truncate">{op.name}</div>
-                        <div className="text-[10px] text-zinc-500">{op.country} · {op.currency}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {!result.success && (
-            <div className="flex items-center gap-2 text-xs text-red-400/80">
-              <WifiOff className="w-3.5 h-3.5 shrink-0" />
-              Vérifiez que le token est correct et que l'environnement correspond (sandbox / production).
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PawaPaySimulator() {
-  const { toast } = useToast();
-  const qc = useQueryClient();
-
-  const { data: pending = [], isLoading, refetch, isFetching } = useQuery({
-    queryKey: ["admin-pawapay-pending"],
-    queryFn: adminApi.getPendingPawaPayDeposits,
-    refetchInterval: 15000,
-  });
-
-  const simulate = useMutation({
-    mutationFn: ({ depositId, status }: { depositId: string; status: "COMPLETED" | "FAILED" }) =>
-      adminApi.simulatePawaPayDeposit(depositId, status),
-    onSuccess: (data) => {
-      toast({ title: data.success ? "Simulation réussie" : "Simulation échouée", description: data.message, variant: data.success ? "default" : "destructive" });
-      qc.invalidateQueries({ queryKey: ["admin-pawapay-pending"] });
-    },
-    onError: (e) => toast({ title: "Simulation impossible", description: (e as Error).message, variant: "destructive" }),
-  });
-
-  return (
-    <div className="mt-6 border-t border-zinc-800 pt-6">
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <FlaskConical className="w-4 h-4 text-violet-400" />
-          <h3 className="text-sm font-semibold text-white">Simulateur de dépôts</h3>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400 border border-violet-500/20 font-medium">TEST</span>
-        </div>
-        <button onClick={() => refetch()} disabled={isFetching} className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors">
-          <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? "animate-spin" : ""}`} />
-          Actualiser
-        </button>
-      </div>
-
-      <p className="text-xs text-zinc-500 mb-4">
-        Simule la réponse de PawaPay pour un dépôt en attente — utile pour tester l'intégration sans vrai paiement mobile.
-      </p>
-
-      {isLoading ? (
-        <div className="flex items-center gap-2 text-zinc-500 text-xs"><Loader2 className="w-4 h-4 animate-spin" /> Chargement…</div>
-      ) : pending.length === 0 ? (
-        <div className="bg-zinc-800/50 border border-zinc-700/50 rounded-lg px-4 py-6 text-center">
-          <p className="text-zinc-500 text-sm">Aucun dépôt en attente PawaPay pour l'instant.</p>
-          <p className="text-zinc-600 text-xs mt-1">Initie un dépôt depuis l'app pour le voir apparaître ici.</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {pending.map(dep => (
-            <div key={dep.id} className="flex items-center gap-3 bg-zinc-800/60 border border-zinc-700/50 rounded-xl px-4 py-3">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm text-white font-medium">{dep.userFullName || "—"}</span>
-                  <span className="text-xs text-zinc-500">{dep.userPhone || ""}</span>
-                  <span className="text-xs font-mono text-emerald-400 bg-emerald-900/30 px-1.5 py-0.5 rounded">
-                    {dep.amount.toLocaleString()} FCFA
-                  </span>
-                  <span className="text-xs text-zinc-600">{dep.method}</span>
-                </div>
-                <div className="text-[10px] text-zinc-600 mt-0.5 font-mono truncate">
-                  ID: {dep.externalDepositId}
-                </div>
-                <div className="text-[10px] text-zinc-600">
-                  {new Date(dep.createdAt).toLocaleString("fr-FR")}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  onClick={() => simulate.mutate({ depositId: dep.externalDepositId, status: "COMPLETED" })}
-                  disabled={simulate.isPending}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-medium rounded-lg transition-colors"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  Compléter
-                </button>
-                <button
-                  onClick={() => simulate.mutate({ depositId: dep.externalDepositId, status: "FAILED" })}
-                  disabled={simulate.isPending}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-red-700/80 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-medium rounded-lg transition-colors"
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                  Échouer
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ── Clapay Test Button ──────────────────────────────────── */
 interface ClapayTestResult {
@@ -1060,7 +856,6 @@ function SettingsContent() {
         />
 
         {SETTINGS_SCHEMA.map(({ group, fields }) => {
-          const isPawaPay = group === "PawaPay — Mobile Money";
           const isClapay  = group.startsWith("Clapay — Mobile Money");
           const isGateway = group === "Passerelle de paiement";
 
@@ -1068,23 +863,16 @@ function SettingsContent() {
             <div
               key={group}
               className={`bg-zinc-900 border rounded-xl p-5 space-y-4 ${
-                isPawaPay ? "border-orange-500/30 lg:col-span-2" :
                 isClapay  ? "border-blue-500/30 lg:col-span-2"  :
                 isGateway ? "border-emerald-500/30"              :
                 "border-zinc-800"
               }`}
             >
               <div className="flex items-center gap-2 border-b border-zinc-800 pb-3">
-                {isPawaPay && (
-                  <div className="w-5 h-5 rounded-full bg-orange-500/20 border border-orange-500/40 flex items-center justify-center text-orange-400 text-[10px] font-bold">P</div>
-                )}
                 {isClapay && (
                   <div className="w-5 h-5 rounded-full bg-blue-500/20 border border-blue-500/40 flex items-center justify-center text-blue-400 text-[10px] font-bold">C</div>
                 )}
                 <h2 className="text-sm font-semibold text-white">{group}</h2>
-                {isPawaPay && (
-                  <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-orange-500/15 text-orange-400 border border-orange-500/20 font-medium">Agrégateur de dépôts</span>
-                )}
                 {isClapay && (
                   <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/20 font-medium">Agrégateur de dépôts</span>
                 )}
@@ -1092,22 +880,6 @@ function SettingsContent() {
                   <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 font-medium">Routage</span>
                 )}
               </div>
-
-              {isPawaPay && (
-                <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-lg p-3 text-xs text-zinc-400 space-y-1">
-                  <p>PawaPay permet d'accepter des paiements Mobile Money réels (Orange Money, MTN, Wave, etc.) via une seule API.</p>
-                  <p>
-                    Obtenez vos identifiants sur{" "}
-                    <a href="https://dashboard.pawapay.io" target="_blank" rel="noreferrer" className="text-orange-400 hover:underline">dashboard.pawapay.io</a>.
-                    Utilisez <code className="text-violet-400">sandbox</code> pour les tests et <code className="text-violet-400">production</code> pour le live.
-                  </p>
-                  <p className="flex flex-col gap-0.5">
-                    <span>URLs webhook à configurer sur PawaPay Dashboard :</span>
-                    <span>• Dépôts : <code className="text-emerald-400">/api/wallet/pawapay/webhook</code></span>
-                    <span>• Remboursements : <code className="text-emerald-400">/api/wallet/pawapay/refund-webhook</code></span>
-                  </p>
-                </div>
-              )}
 
               {isClapay && (
                 <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-lg p-3 text-xs text-zinc-400 space-y-1">
@@ -1125,14 +897,11 @@ function SettingsContent() {
               {isGateway && (
                 <div className="bg-zinc-800/60 border border-zinc-700/60 rounded-lg p-3 text-xs text-zinc-400 space-y-1">
                   <p>Contrôle quelle passerelle est utilisée pour les paiements Mobile Money :</p>
-                  <p>• <code className="text-orange-400">pawapay</code> — PawaPay uniquement (défaut)</p>
                   <p>• <code className="text-blue-400">clapay</code> — Clapay uniquement</p>
-                  <p>• <code className="text-emerald-400">auto_pawapay_first</code> — PawaPay en priorité, Clapay en secours</p>
-                  <p>• <code className="text-emerald-400">auto_clapay_first</code> — Clapay en priorité, PawaPay en secours</p>
                 </div>
               )}
 
-              <div className={isPawaPay || isClapay ? "grid grid-cols-1 md:grid-cols-2 gap-4" : ""}>
+              <div className={isClapay ? "grid grid-cols-1 md:grid-cols-2 gap-4" : ""}>
                 {fields.map(({ key, label, placeholder, type, hint }: { key: string; label: string; placeholder: string; type: string; hint?: string }) => (
                   <div key={key} className={type === "textarea" ? "md:col-span-2" : ""}>
                     <label className="text-xs text-zinc-400 mb-1 block">{label}</label>
@@ -1151,7 +920,6 @@ function SettingsContent() {
                         onChange={e => set(key, e.target.value)}
                         placeholder={placeholder}
                         className={`w-full px-3 py-2 text-sm bg-zinc-800 border rounded-lg text-white placeholder:text-zinc-500 focus:outline-none transition-colors ${
-                          isPawaPay ? "border-zinc-700 focus:border-orange-500" :
                           isClapay  ? "border-zinc-700 focus:border-blue-500"   :
                           isGateway ? "border-zinc-700 focus:border-emerald-500" :
                           "border-zinc-700 focus:border-violet-500"
@@ -1164,24 +932,11 @@ function SettingsContent() {
                 ))}
               </div>
 
-              {isPawaPay && (
-                <div className="bg-zinc-800/60 border border-orange-500/20 rounded-lg p-3 text-xs text-zinc-300 space-y-1">
-                  <p>Les identifiants PawaPay sont configurés uniquement dans les variables d’environnement de Plesk.</p>
-                  <p>Définissez <code className="text-orange-300">PAWAPAY_API_TOKEN</code> et <code className="text-orange-300">PAWAPAY_ENV</code> (production ou sandbox), puis testez la connexion ci-dessous.</p>
-                </div>
-              )}
               {isClapay && (
                 <div className="bg-zinc-800/60 border border-blue-500/20 rounded-lg p-3 text-xs text-zinc-300 space-y-1">
                   <p>Le jeton Clapay est configuré uniquement dans les variables d’environnement de Plesk.</p>
                   <p>Définissez <code className="text-blue-300">CLAPAY_API_TOKEN</code> sur le serveur. L’URL de base ci-dessous n’est pas un secret et peut rester dans les paramètres.</p>
                 </div>
-              )}
-
-              {isPawaPay && (
-                <>
-                  <PawaPayTestButton />
-                  <PawaPaySimulator />
-                </>
               )}
 
               {isClapay && (

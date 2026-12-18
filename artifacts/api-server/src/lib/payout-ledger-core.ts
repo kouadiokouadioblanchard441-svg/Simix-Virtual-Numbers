@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export type DurablePayoutStatus = "pending" | "completed" | "failed";
-export type DurablePayoutGateway = "pawapay" | "clapay";
+export type DurablePayoutGateway = "clapay";
 
 export interface PayoutIdentity {
   gateway: DurablePayoutGateway;
@@ -118,7 +118,6 @@ export async function registerPayoutInStore(
 
 export interface PayoutInitiationClaimStore {
   claimInitialInitiation(payoutId: string, at: Date): Promise<boolean>;
-  claimExpiredPawaRecovery(payoutId: string, expiredBefore: Date, at: Date): Promise<boolean>;
 }
 
 export async function claimInitialPayoutInitiation(
@@ -127,15 +126,6 @@ export async function claimInitialPayoutInitiation(
   at = new Date(),
 ): Promise<boolean> {
   return store.claimInitialInitiation(payoutId, at);
-}
-
-export async function claimExpiredPawaPayoutRecovery(
-  store: PayoutInitiationClaimStore,
-  payoutId: string,
-  at = new Date(),
-  leaseMs = 120_000,
-): Promise<boolean> {
-  return store.claimExpiredPawaRecovery(payoutId, new Date(at.getTime() - leaseMs), at);
 }
 
 export interface ReferralWithdrawalSettlement {

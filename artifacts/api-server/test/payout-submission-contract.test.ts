@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { build } from "esbuild";
 
-test("PawaPay admin form and API client submit the backend idempotencyKey contract", async () => {
+test("Clapay admin form and API client submit the backend idempotencyKey contract", async () => {
   const frontendApi = new URL("../../simix/src/lib/admin-api.ts", import.meta.url);
   const page = await readFile(new URL("../../simix/src/pages/admin/payouts.tsx", import.meta.url), "utf8");
-  assert.match(page, /initiatePawapayPayout\(\{[^}]*idempotencyKey:\s*attempt\.idempotencyKey/);
+  assert.match(page, /initiateClapayPayout\(\{[^}]*idempotencyKey:\s*attempt\.idempotencyKey/);
   assert.doesNotMatch(page, /idempotencyKeyUUID/);
 
   const compiled = await build({
@@ -36,10 +36,10 @@ test("PawaPay admin form and API client submit the backend idempotencyKey contra
       phoneNumber: "2250700000000", countryIso2: "CI", provider: "TEST_PROVIDER",
       currency: "XOF", amount: 1000, idempotencyKey: "test-stable-attempt-key",
     };
-    await adminApi.initiatePawapayPayout(input);
-    await adminApi.initiatePawapayPayout(input);
+    await adminApi.initiateClapayPayout(input);
+    await adminApi.initiateClapayPayout(input);
     for (const call of calls) {
-      assert.equal(call.url, "/api/admin/payouts/pawapay");
+      assert.equal(call.url, "/api/admin/payouts/clapay");
       assert.equal(call.method, "POST");
       assert.deepEqual(call.body, input);
       assert.equal(call.body.idempotencyKeyUUID, undefined);

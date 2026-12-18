@@ -20,15 +20,10 @@ import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
 import { randomUUID } from "node:crypto";
 import {
-  COUNTRY_CURRENCY,
-  normalizePawaPayProvider,
-} from "../lib/pawapay";
-import {
   initiatePayout,
   refreshPayout,
-  PayoutValidationError,
   resolveClapayReferralPayout,
-  validatePawaPayRecipient,
+  PayoutValidationError,
   type PayoutGateway,
 } from "../lib/payout-service";
 import { payoutFingerprint } from "../lib/payout-ledger-core";
@@ -159,8 +154,8 @@ router.post("/admin/referral-withdrawals/:id/send", requireAdmin, async (req, re
     idempotencyKey?: string;
     operatorOtp?: string;
   };
-  if ((gateway !== "pawapay" && gateway !== "clapay") || !idempotencyKey?.trim()) {
-    res.status(400).json({ error: "Champs requis : gateway (pawapay|clapay), idempotencyKey" });
+  if (gateway !== "clapay" || !idempotencyKey?.trim()) {
+    res.status(400).json({ error: "Champs requis : gateway (clapay), idempotencyKey" });
     return;
   }
 
@@ -173,30 +168,13 @@ router.post("/admin/referral-withdrawals/:id/send", requireAdmin, async (req, re
       return;
     }
 
-    let prepared: { phone: string; provider: string; country: string; currency: string; amount: string };
-    let operatorRequiresOtp = false;
-    if (gateway === "pawapay") {
-      const country = snapshot.countryCode.toUpperCase();
-      const currency = COUNTRY_CURRENCY[country];
-      if (!currency) throw new PayoutValidationError("Devise PawaPay inconnue pour ce pays.", 422);
-      const provider = normalizePawaPayProvider(country, snapshot.operatorSlug);
-      prepared = await validatePawaPayRecipient({
-        phoneNumber: snapshot.phone,
-        countryIso2: country,
-        provider,
-        currency,
-        amount: snapshot.amount,
-      });
-    } else {
-      const clapay = await resolveClapayReferralPayout(
-        snapshot.countryCode,
-        snapshot.operatorSlug,
-        snapshot.phone,
-        snapshot.amount,
-      );
-      prepared = clapay;
-      operatorRequiresOtp = clapay.operatorRequiresOtp;
-    }
+    const prepared = await resolveClapayReferralPayout(
+      snapshot.countryCode,
+      snapshot.operatorSlug,
+      snapshot.phone,
+      snapshot.amount,
+    );
+    const operatorRequiresOtp = prepared.operatorRequiresOtp;
     if (operatorRequiresOtp && !operatorOtp?.trim()) {
       res.status(422).json({ error: "Un code OTP opérateur est requis pour ce payout." });
       return;
@@ -301,7 +279,7 @@ router.post("/admin/referral-withdrawals/:id/send", requireAdmin, async (req, re
 function normalizeReferralPayout(payout: typeof payoutsTable.$inferSelect) {
   return {
     id: payout.id,
-    gateway: payout.gateway,
+    gateway: payout.gateway === "clapay" ? "clapay" : "archived",
     status: payout.status,
     amount: payout.amount,
     currency: payout.currency,

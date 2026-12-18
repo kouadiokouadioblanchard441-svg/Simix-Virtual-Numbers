@@ -29,7 +29,7 @@ export const transactionsTable = pgTable(
     /**
      * Gateway-specific metadata stored as JSON string.
      * For Clapay: { clapaySignature, clapayCurrency, clapayCountry }
-     * For PawaPay: { provider, currency }
+     * Provider-specific reference and currency metadata.
      */
     gatewayMeta: text("gateway_meta"),
     createdAt: timestamp("created_at", { withTimezone: true })

@@ -15,9 +15,8 @@
 - [Email Router Infrastructure](email-router-infra.md) — multi-provider failover system; workers must start at boot; emailProvidersRouter must mount BEFORE adminRouter; SESSION_SECRET is the AES key.
 - [Plesk deployment architecture](plesk-deployment.md) — project self-builds via startup.js on Plesk; static frontend serves from root public/ not dist/public; object storage degrades gracefully without Replit sidecar.
 - [Email provider table empty despite valid key](email-provider-empty-table.md) — Resend auto-seed can silently never fire; check email_providers directly and seed manually if empty; resending old queued emails is useless since OTP codes expire in 10min, use resend-otps.ts for fresh codes.
-- [PawaPay payout eligibility](pawapay-payout-eligibility.md) — show the full country/operator catalogue with live status, but submit only providers enabled for PAYOUT.
 - [BanffPay collection contract](banffpay-collection-contract.md) — status lookup returns only final status and merchant ID; reconcile against the stored unique reference, and never infer API coverage from pricing.
-- [FeexPay direct Payins](feexpay-direct-payins.md) — separate mobile, bank, card, and PI SPI flows; gate card and PI SPI on merchant approvals.
+- [FeexPay direct Payins](feexpay-direct-payins.md) — card KYB is approved for this shop; PI SPI remains gated on separate FeexPay activation.
 - [AI token balance visibility](ai-token-balance-visibility.md) — OpenAI/Anthropic inference APIs may not expose cash balance; show verified health, exhaustion and rate-limit data instead.
 - [Transactional email visual style](transactional-email-style.md) — auth emails use one inline-styled, Gmail/mobile-safe template with clean sans-serif typography and blue verification accents.
 - [Email fallback idempotency](email-fallback-idempotency.md) — ambiguous provider outcomes must stay affined to that provider; never cross-fallback until non-delivery is certain.
@@ -30,7 +29,7 @@
 - [Workflow reconciliation listeners](workflow-reconciliation-listeners.md) — task merges can leave older servers alive; check for stale listeners before changing artifact ports.
 - [Validation registration](validation-registration.md) — registering a validation also links it to Project; check before adding another reference.
 - [Virtual-number validity policy](number-validity-and-cancellation.md) — 20-minute activation countdown, no paid extensions, provider TIMEOUT final, and no manual cancellation.
-- [Payment credential browser storage](payment-credential-browser-storage.md) — never persist operator OTPs or checkout links in browser storage; refetch them from authenticated deposit status.
+- [Payment credential browser storage](payment-credential-browser-storage.md) — never persist OTPs, checkout links, or temporary bank details; refetch them from authenticated deposit status.
 - [Telegram alert scope](telegram-alert-scope.md) — cover auth, OTP status, confirmed recharges, and admin actions; never include OTP values, passwords, or credentials.
 - [Telegram credentials on Plesk](telegram-credentials-plesk.md) — keep the bot token and chat target in Plesk env; never load or expose them through admin settings.
 - [Login lockout policy](login-lockout-policy.md) — lock an account for 10 minutes after its sixth failed password attempt; keep the limit server-side and account-scoped.

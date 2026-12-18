@@ -16,7 +16,9 @@ import {
   FEEXPAY_PI_SPI_CHANNELS,
   getFeexpayOtpChallengeKind,
   getFeexpayNetworkCode,
+  isFeexpayNigeriaBankTransferActive,
   isSupportedFeexpayCurrency,
+  normalizeFeexpayNigeriaBankTransfer,
   normalizeFeexpayStatus,
   verifyFeexpayWebhookSignature,
 } from "../src/lib/feexpay";
@@ -173,6 +175,52 @@ test("Nigeria bank Payins and card checkout use their documented direct endpoint
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Nigeria bank transfer details require the exact amount and a valid, unexpired account", () => {
+  const now = Date.parse("2026-12-01T12:00:00.000Z");
+  const response = {
+    reference: "bank-ref",
+    status: "PENDING",
+    amount_expected: 5000,
+    bank_account: {
+      account_name: "FEE-CHKOUT",
+      account_number: "1494901612",
+      bank_name: "Wema Bank",
+      bank_code: "035",
+      expires_at: "2026-12-01T13:00:00.000Z",
+    },
+  };
+  const normalized = normalizeFeexpayNigeriaBankTransfer(response, 5000, now);
+  assert.deepEqual(normalized, {
+    status: "ready",
+    bankTransfer: {
+      amountExpected: 5000,
+      accountName: "FEE-CHKOUT",
+      accountNumber: "1494901612",
+      bankName: "Wema Bank",
+      bankCode: "035",
+      expiresAt: "2026-12-01T13:00:00.000Z",
+    },
+  });
+  if (normalized.status === "ready") {
+    assert.equal(isFeexpayNigeriaBankTransferActive(normalized.bankTransfer, now), true);
+    assert.equal(isFeexpayNigeriaBankTransferActive(normalized.bankTransfer, Date.parse("2026-12-01T13:00:00.000Z")), false);
+  }
+
+  assert.deepEqual(normalizeFeexpayNigeriaBankTransfer(response, 5100, now), { status: "amount_mismatch" });
+  assert.deepEqual(normalizeFeexpayNigeriaBankTransfer({
+    ...response,
+    bank_account: { ...response.bank_account, expires_at: "2026-12-01T11:00:00.000Z" },
+  }, 5000, now), { status: "expired" });
+  assert.deepEqual(normalizeFeexpayNigeriaBankTransfer({
+    ...response,
+    bank_account: { ...response.bank_account, expires_at: "" },
+  }, 5000, now), { status: "invalid_expiry" });
+  assert.deepEqual(normalizeFeexpayNigeriaBankTransfer({
+    ...response,
+    bank_account: { ...response.bank_account, account_number: "123<script>" },
+  }, 5000, now), { status: "missing_details" });
 });
 
 test("direct Payin sends the v2 network route, XOF amount and idempotency key", async () => {
@@ -555,4 +603,18 @@ test("wallet route captures signed webhook bodies and reconciles FeexPay status 
   assert.match(wallet, /network === "bmo" \? localPhone : msisdn/);
   assert.match(wallet, /otpBeforeInitiation/);
   assert.match(wallet, /payment_url: null/);
+});
+
+test("Nigeria bank transfer instructions are expiry-checked and rendered without browser persistence", async () => {
+  const wallet = await readFile(new URL("../src/routes/wallet.ts", import.meta.url), "utf8");
+  const pendingOverlay = await readFile(new URL("../../simix/src/components/wallet-pending-overlay.tsx", import.meta.url), "utf8");
+  const directHelpers = await readFile(new URL("../../simix/src/lib/clapay-direct.ts", import.meta.url), "utf8");
+  assert.match(wallet, /normalizeFeexpayNigeriaBankTransfer/);
+  assert.match(wallet, /bankTransfer: activeBankTransfer/);
+  assert.match(wallet, /Les coordonnées temporaires ont expiré/);
+  assert.match(pendingOverlay, /panel-feexpay-ng-bank-transfer/);
+  assert.match(pendingOverlay, /button-copy-feexpay-ng-account/);
+  assert.match(pendingOverlay, /text-feexpay-ng-account-expired/);
+  assert.match(directHelpers, /methodSlug === "bank_transfer_ng" \? \{ \.\.\.data, message: null \}/);
+  assert.match(directHelpers, /mergeDirectActions/);
 });

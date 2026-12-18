@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
-type Gateway = "pawapay" | "clapay";
 type Payload = Record<string, string | number>;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -163,177 +162,6 @@ function usePayoutHistory() {
     refetchInterval: () => document.visibilityState === "visible" ? 10_000 : false,
     refetchIntervalInBackground: false,
   });
-}
-
-function PawaPayForm({ history }: { history: AdminPayoutRecord[] }) {
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
-  const [countryIso2, setCountryIso2] = useState("");
-  const [providerSlug, setProviderSlug] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [amount, setAmount] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [record, setRecord] = useState<AdminPayoutRecord | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { data: localData, isLoading, error: localError } = useQuery({
-    queryKey: ["admin-payouts-pawapay-local"],
-    queryFn: () => adminApi.getPayoutsPawapayLocalOperators(),
-    retry: 1,
-  });
-  const { data: liveConfig } = useQuery({
-    queryKey: ["admin-payouts-pawapay-config"],
-    queryFn: () => adminApi.getPayoutsPayapayConfig(),
-    retry: 0,
-  });
-  const selectedCountry = localData?.countries.find((country) => country.countryIso2 === countryIso2);
-  const countryOperators = selectedCountry?.operators ?? [];
-  const enabledOperators = countryOperators.filter((operator) => operator.payoutEnabled === true);
-  const selectedOperator = enabledOperators.find((operator) => operator.slug === providerSlug);
-  const providerCode = selectedOperator?.pawapayCode ?? "";
-  const currency = selectedCountry?.currency ?? "";
-  const liveProvider = liveConfig?.countries.find((country) => country.countryIso2 === countryIso2)
-    ?.providers.find((provider) => provider.provider === providerCode);
-  const minAmount = liveProvider?.minAmount ? Number(liveProvider.minAmount) : null;
-  const maxAmount = liveProvider?.maxAmount ? Number(liveProvider.maxAmount) : null;
-  const amountNumber = Number(amount);
-  const amountWithinLimits =
-    Number.isFinite(amountNumber)
-    && (minAmount === null || amountNumber >= minAmount)
-    && (maxAmount === null || amountNumber <= maxAmount);
-  const normalizedPhone = phoneNumber.trim().replace(/[\s()-]/g, "");
-  const payload = useMemo<Payload | null>(() => providerCode && countryIso2 && amountNumber > 0 && normalizedPhone
-    ? { gateway: "pawapay", countryIso2, provider: providerCode, currency, phoneNumber: normalizedPhone, amount: amountNumber }
-    : null, [providerCode, countryIso2, amountNumber, normalizedPhone, currency]);
-  const attemptState = useAttempt("merchant", payload);
-  const internationalPhoneValid = /^\+[1-9]\d{7,14}$/.test(normalizedPhone);
-  const countryDialPrefix = selectedCountry?.dialCode.replace(/\D/g, "") ?? "";
-  const phoneMatchesCountry = !!countryDialPrefix && normalizedPhone.replace(/^\+/, "").startsWith(countryDialPrefix);
-  const phoneValid = internationalPhoneValid && phoneMatchesCountry;
-  const foundAttemptRecord = attemptState.attempt?.recordId
-    ? history.find((item) => item.id === attemptState.attempt?.recordId)
-    : undefined;
-
-  useEffect(() => {
-    if (!foundAttemptRecord || !payload) return;
-    setRecord(foundAttemptRecord);
-    void updatePayoutAttempt("merchant", payload, {
-      recordId: foundAttemptRecord.id,
-      status: foundAttemptRecord.status,
-    });
-    attemptState.setAttempt((current) => current ? { ...current, recordId: foundAttemptRecord.id, status: foundAttemptRecord.status } : current);
-  }, [foundAttemptRecord, payload]);
-
-  const selectCountry = (value: string) => {
-    const country = localData?.countries.find((item) => item.countryIso2 === value);
-    const eligible = country?.operators.filter((operator) => operator.payoutEnabled === true) ?? [];
-    setCountryIso2(value);
-    setProviderSlug(eligible.length === 1 ? eligible[0].slug : "");
-    setRecord(null);
-    setError(null);
-  };
-
-  const submit = async () => {
-    if (!payload || !phoneValid || !amountWithinLimits) return;
-    setBusy(true);
-    setError(null);
-    setRecord(null);
-    try {
-      const existing = await getPayoutAttempt("merchant", payload);
-      if (existing?.status === "pending") {
-        setError("Ce retrait est déjà en traitement. Consultez l’historique avant toute nouvelle action.");
-        setBusy(false);
-        return;
-      }
-      const attempt = await beginPayoutAttempt("merchant", payload);
-      attemptState.setAttempt(attempt);
-      const result = await adminApi.initiatePawapayPayout({
-        phoneNumber: normalizedPhone,
-        countryIso2,
-        provider: providerCode,
-        currency,
-        amount: amountNumber,
-        idempotencyKey: attempt.idempotencyKey,
-      });
-      setRecord(result);
-      await updatePayoutAttempt("merchant", payload, { status: result.status, recordId: result.id });
-      attemptState.setAttempt({ ...attempt, status: result.status, recordId: result.id });
-      await queryClient.invalidateQueries({ queryKey: ["admin-payout-history"] });
-    } catch (caught) {
-      const message = (caught as Error).message;
-      setError(message);
-      const status = (caught as { status?: number }).status;
-      if (status === 400 || status === 422) {
-        await updatePayoutAttempt("merchant", payload, { status: "failed" }).catch(() => undefined);
-      } else {
-        await updatePayoutAttempt("merchant", payload, { status: "unknown" }).catch(() => undefined);
-      }
-      attemptState.setAttempt((current) => current ? { ...current, status: status === 400 || status === 422 ? "failed" : "unknown" } : current);
-      toast({ title: "Erreur de paiement", description: message, variant: "destructive" });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (isLoading) return <div className="flex items-center justify-center py-16 gap-3 text-zinc-500"><Loader2 className="w-5 h-5 animate-spin" /> Chargement des opérateurs…</div>;
-  if (localError || !localData?.countries.length) {
-    return <div role="alert" className="flex items-center gap-3 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-sm"><AlertTriangle className="w-5 h-5 shrink-0" />{(localError as Error)?.message ?? "Aucun opérateur PawaPay configuré."}</div>;
-  }
-  const pendingAttempt = attemptState.attempt?.status === "pending";
-  const unknownAttempt = attemptState.attempt?.status === "unknown";
-  const canSubmit = !!payload && phoneValid && amountNumber > 0 && amountWithinLimits
-    && !busy && !attemptState.loading && !pendingAttempt;
-
-  return (
-    <div className="space-y-5">
-      <div className="text-xs text-zinc-500 bg-zinc-900/60 rounded-xl p-3 border border-zinc-800">
-        <span className="font-semibold text-zinc-400">Environnement :</span>{" "}
-        {liveConfig ? <span className={liveConfig.env === "production" ? "text-emerald-400" : "text-amber-400"}>{liveConfig.env === "production" ? "Production" : "Sandbox"}</span> : "non déterminé"}
-        {" — "} Le catalogue complet reste visible ; seuls les opérateurs explicitement autorisés aux payouts peuvent être envoyés.
-      </div>
-      <PayoutFeedback record={record} error={error} />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Field label="Pays">
-          <Select testId="payout-country" value={countryIso2} onChange={selectCountry} placeholder="— Sélectionner un pays —">
-            {localData.countries.map((country) => (
-              <option key={country.countryIso2} value={country.countryIso2}>{country.flag} {country.countryName} — {country.currency}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Opérateur">
-          <Select testId="payout-operator" value={providerSlug} onChange={(value) => { setProviderSlug(value); setRecord(null); setError(null); }} disabled={!selectedCountry} placeholder={selectedCountry ? "— Catalogue complet des opérateurs —" : "— Sélectionnez d'abord un pays —"}>
-            {countryOperators.map((operator) => (
-              <option key={operator.slug} value={operator.slug} disabled={operator.payoutEnabled !== true}>
-                {operator.name} — {operator.payoutEnabled === true ? "Payout disponible" : operator.payoutEnabled === false ? "Payout indisponible" : "Disponibilité non confirmée"}
-              </option>
-            ))}
-          </Select>
-          {selectedCountry && enabledOperators.length === 0 && <p className="text-[11px] text-amber-300">Catalogue conservé. Aucun opérateur de ce pays n’est confirmé comme autorisé aux payouts ; l’envoi est bloqué tant que la disponibilité ne l’est pas.</p>}
-          {selectedOperator && <p className="text-[11px] text-emerald-400">Payout confirmé disponible pour ce fournisseur selon la configuration active.</p>}
-        </Field>
-        <Field label="Numéro international complet">
-          <Input testId="payout-phone" value={phoneNumber} onChange={setPhoneNumber} placeholder="+237683677872" />
-          {phoneNumber && !internationalPhoneValid
-            ? <p className="text-[11px] text-red-400">Entrez un numéro international complet valide, avec + et le code pays.</p>
-            : phoneNumber && !phoneMatchesCountry
-              ? <p className="text-[11px] text-red-400">Le numéro doit commencer par l’indicatif du pays sélectionné ({selectedCountry?.dialCode}).</p>
-              : <p className="text-[11px] text-zinc-500">Entrez le numéro complet au format international {selectedCountry?.dialCode ? `(indicatif ${selectedCountry.dialCode})` : ""}, avec le signe +.</p>}
-        </Field>
-        <Field label={`Montant${currency ? ` (${currency})` : ""}`}>
-          <Input testId="payout-amount" type="number" min={minAmount ?? 1} value={amount} onChange={setAmount} placeholder={minAmount ? `Minimum : ${minAmount}` : "ex: 50000"} />
-          {(minAmount !== null || maxAmount !== null) && <p className="text-[11px] text-zinc-500">Limites : {minAmount ?? "—"} à {maxAmount ?? "—"} {currency}</p>}
-          {amount && !amountWithinLimits && <p className="text-[11px] text-red-400">Le montant doit respecter les limites de cet opérateur.</p>}
-        </Field>
-      </div>
-      {unknownAttempt && (
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-300">
-          Tentative incertaine : une nouvelle demande utilisera la même clé idempotente. Vérifiez d’abord l’historique.
-        </div>
-      )}
-      <button data-testid="payout-send" onClick={submit} disabled={!canSubmit} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-        {busy ? <><Loader2 className="w-4 h-4 animate-spin" /> Envoi en cours…</> : unknownAttempt ? <><RefreshCw className="w-4 h-4" /> Vérifier / reprendre avec la même clé</> : <><ArrowDownToLine className="w-4 h-4" /> Lancer le retrait PawaPay</>}
-      </button>
-    </div>
-  );
 }
 
 function ClapayForm({ history }: { history: AdminPayoutRecord[] }) {
@@ -507,7 +335,7 @@ function PayoutHistory({ payouts, isLoading, error, onRefresh, isRefreshing, onR
               {payouts.map((payout) => (
                 <article key={payout.id} data-testid={`payout-history-row-${payout.id}`} className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between rounded-xl border border-zinc-800 bg-zinc-900 p-4">
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap"><span className="text-sm font-semibold text-white">{payout.gateway === "pawapay" ? "PawaPay" : "Clapay"}</span><PayoutStatus status={payout.status} /><span className="text-xs text-zinc-500">{payout.amount} {payout.currency}</span></div>
+                    <div className="flex items-center gap-2 flex-wrap"><span className="text-sm font-semibold text-white">{payout.gateway === "archived" ? "Ancien transfert" : "Clapay"}</span><PayoutStatus status={payout.status} /><span className="text-xs text-zinc-500">{payout.amount} {payout.currency}</span></div>
                     <p className="text-xs text-zinc-400">{payout.countryCode} · {payout.phoneNumber} · {payout.providerCode}</p>
                     <p className="text-[11px] text-zinc-600 break-all">{payout.externalId || payout.id}{payout.failureReason ? ` · ${payout.failureReason}` : ""}</p>
                   </div>
@@ -523,7 +351,6 @@ function PayoutHistory({ payouts, isLoading, error, onRefresh, isRefreshing, onR
 
 function PayoutsContent() {
   const { toast } = useToast();
-  const [gateway, setGateway] = useState<Gateway>("pawapay");
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const historyQuery = usePayoutHistory();
@@ -557,15 +384,8 @@ function PayoutsContent() {
         <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
         <div><p className="font-semibold">Règle importante — retrait par pays</p><p className="text-amber-300/70 mt-0.5">Les fonds collectés dans un pays ne peuvent être retirés que dans ce même pays.</p></div>
       </div>
-      <div className="bg-zinc-900 rounded-2xl border border-zinc-800 overflow-hidden">
-        <div className="flex border-b border-zinc-800">
-          {(["pawapay", "clapay"] as const).map((value) => (
-            <button key={value} data-testid={`payout-gateway-${value}`} onClick={() => setGateway(value)} className={`flex-1 px-6 py-4 text-sm font-semibold transition-all ${gateway === value ? "bg-zinc-800 text-white border-b-2 border-violet-500" : "text-zinc-500 hover:text-zinc-300"}`}>
-              <span className="inline-flex items-center justify-center gap-2"><RefreshCw className={`w-4 h-4 ${gateway === value ? "text-violet-400" : ""}`} />{value === "pawapay" ? "PawaPay" : "Clapay"}</span>
-            </button>
-          ))}
-        </div>
-        <div className="p-6">{gateway === "pawapay" ? <PawaPayForm history={payouts} /> : <ClapayForm history={payouts} />}</div>
+      <div className="bg-zinc-900 rounded-2xl border border-zinc-800 p-6">
+        <ClapayForm history={payouts} />
       </div>
       <DepositDiagnosticsPanel />
       <PayoutHistory

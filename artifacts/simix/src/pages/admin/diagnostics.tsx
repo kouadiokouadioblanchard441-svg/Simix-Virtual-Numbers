@@ -4,7 +4,7 @@ import { AdminGuard } from "@/components/admin-guard";
 import { AdminLayout } from "@/components/admin-layout";
 import {
   CheckCircle2, XCircle, AlertTriangle, RefreshCw, Loader2,
-  Database, Shield, Zap, CreditCard, MessageSquare, Globe, Server,
+  Database, Shield, Zap, MessageSquare, Globe, Server,
   Clock, Banknote, Phone, Play,
 } from "lucide-react";
 import { formatFCFA } from "@/lib/format";
@@ -12,7 +12,6 @@ import { formatFCFA } from "@/lib/format";
 const ICON_MAP: Record<string, React.ElementType> = {
   database:     Database,
   google:       Globe,
-  pawapay:      CreditCard,
   fivesim:      Zap,
   session:      Shield,
   sms_simulator: MessageSquare,

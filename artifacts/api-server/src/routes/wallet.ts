@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { randomUUID } from "node:crypto";
 import { asc, desc, eq, sql, and, inArray, like } from "drizzle-orm";
 import {
   db,
@@ -15,20 +16,6 @@ import {
 import { RechargeWalletBody } from "@workspace/api-zod";
 import { requireAuth } from "../lib/auth";
 import { toPaymentMethod, toTransaction } from "../lib/serializers";
-import {
-  type PawaPayDepositCallback,
-  generateDepositId,
-  buildMSISDN,
-  getProviderForCountry,
-  verifyContentDigest,
-  COUNTRY_CURRENCY,
-} from "../lib/pawapay";
-import {
-  getPawaPayClientForDeposit,
-  failPawaPayDeposit,
-  makePawaPayGatewayMeta,
-  verifyAndSettlePawaPayDeposit,
-} from "../lib/pawapay-settlement";
 import { createPendingDepositWithFx, isValidClapayLocalAmount } from "../lib/wallet-deposit";
 import {
   makeClapayDepositId,
@@ -77,6 +64,8 @@ import {
   getFeexpayNetworkCode,
   FEEXPAY_PI_SPI_COUNTRIES,
   isSupportedFeexpayCurrency,
+  isFeexpayNigeriaBankTransferActive,
+  normalizeFeexpayNigeriaBankTransfer,
   normalizeFeexpayStatus,
   verifyFeexpayWebhookSignature,
   type FeexpayCardPayinInput,
@@ -94,7 +83,7 @@ import {
   updateFeexpayDepositMeta,
 } from "../lib/feexpay-settlement";
 import { logger } from "../lib/logger";
-import { getBanffPayClient, getClapayClient, getEnabledMobileOperator, getPawaPayClient, resolveWalletGateway } from "../lib/wallet-gateway";
+import { getBanffPayClient, getClapayClient, getEnabledMobileOperator, resolveWalletGateway } from "../lib/wallet-gateway";
 import { getMinDepositFcfa, getMaxBalanceFcfa } from "../lib/settings";
 import { broadcastNotification } from "./notifications";
 import { notificationsTable } from "@workspace/db";
@@ -103,6 +92,14 @@ import { auditLog } from "../lib/audit";
 import { creditReferralDepositCommission } from "../lib/referral-commission";
 
 const router: IRouter = Router();
+
+function buildInternationalPhoneNumber(phoneNumber: string, dialCode?: string): string {
+  const digits = phoneNumber.replace(/\D/g, "");
+  const countryDigits = dialCode?.replace(/\D/g, "");
+  if (!countryDigits) return digits;
+  if (digits.startsWith(countryDigits) && digits.length > countryDigits.length + 6) return digits;
+  return `${countryDigits}${digits}`;
+}
 const FEEXPAY_ONLY_METHODS = new Set([
   "bank_transfer_ng",
   "pay_with_bank_ng",
@@ -151,12 +148,34 @@ function serializeWalletTransaction(tx: typeof transactionsTable.$inferSelect) {
     const otpChallengeExpired = otpChallengeWaiting &&
       !!otpChallenge?.expiresAt &&
       Date.parse(otpChallenge.expiresAt) <= Date.now();
+      const bankTransferActive = tx.status === "pending" &&
+        !!meta?.bankTransfer &&
+        isFeexpayNigeriaBankTransferActive(meta.bankTransfer);
+      const bankTransferExpired = tx.status === "pending" &&
+        meta?.network === "bank_transfer_ng" &&
+        !!meta.bankTransfer &&
+        !bankTransferActive;
+      const bankTransferUnavailable = tx.status === "pending" &&
+        meta?.network === "bank_transfer_ng" &&
+        !bankTransferActive &&
+        !meta.bankTransfer;
     return {
       ...base,
       gateway: "feexpay",
       paymentMode: "API",
       ...(tx.status === "pending" && meta?.paymentUrl ? { payment_url: meta.paymentUrl } : {}),
-      ...(tx.status === "pending" && meta?.message ? { message: meta.message } : {}),
+        ...(bankTransferActive && meta?.bankTransfer ? { bankTransfer: meta.bankTransfer } : {}),
+        ...(tx.status === "pending" && meta?.network === "bank_transfer_ng"
+          ? {
+              message: bankTransferExpired
+                ? "Les coordonnées temporaires ont expiré. Ne faites pas de virement sur cet ancien compte; contactez le support ou créez une nouvelle demande."
+                : bankTransferUnavailable
+                  ? "FeexPay n’a pas fourni de coordonnées temporaires valides. Ne faites pas de virement; contactez le support."
+                  : meta?.message ?? null,
+            }
+          : tx.status === "pending" && meta?.message
+            ? { message: meta.message }
+            : {}),
       ...(otpChallenge
         ? {
             requiresCustomerOtp: otpChallengeWaiting && !otpChallengeExpired,
@@ -437,17 +456,10 @@ router.get("/wallet/payment-options", requireAuth, async (req, res): Promise<voi
 /* ────────────────────────────────────────────────────────────────
  * POST /wallet/recharge
  *
- * DEPOSIT RULES (critical):
- *  - Mobile money + PawaPay configured → MUST use PawaPay, NEVER instant credit
- *  - Mobile money + PawaPay NOT configured → return 503 error, NEVER instant credit
- *  - Unverified/non-mobile methods → reject; crypto uses its dedicated verified route
- *
- * PawaPay v2 flow:
- *  1. Build MSISDN from phone + dial code
- *  2. Call predict-provider to get exact provider code (fallback: static map)
- *  3. Store depositId in DB BEFORE calling PawaPay (idempotency)
- *  4. Initiate deposit → ACCEPTED = wait for webhook
- *  5. REJECTED → return 422 with clear error, NO credit
+ * DEPOSIT RULES:
+ *  - Mobile money must use a configured, verified provider flow.
+ *  - A wallet is credited only after provider status verification.
+ *  - Unverified methods are rejected; crypto uses its dedicated verified route.
  * ──────────────────────────────────────────────────────────────── */
 router.post(
   "/wallet/recharge",
@@ -558,12 +570,11 @@ router.post(
     const description = `Recharge via ${method.name}${phoneDisplay}`;
 
     /* ════════════════════════════════════════════════════════════
-     * MOBILE MONEY PATH — Gateway-aware (PawaPay v2 / Clapay)
+     * MOBILE MONEY PATH — Gateway-aware (Clapay / BanffPay / FeexPay)
      * Account is NEVER credited here; only webhook/poll does it.
      *
-     * ROUTING PRIORITY:
-     *  1. Dynamic routing via payment_routes table (admin-configurable)
-     *  2. Legacy fallback via system_settings.mobile_money_gateway
+      * The payment_routes table is the source of truth; unsupported or
+      * inactive gateways fail closed instead of falling back to a preference.
      * ════════════════════════════════════════════════════════════ */
     if (mobileOperator) {
       const networkIsPhoneFree = methodSlug === "bank_transfer_ng" || methodSlug === "pay_with_bank_ng";
@@ -585,7 +596,6 @@ router.post(
 
       const {
         gateway: activeGateway,
-        pawaPayCtx,
         clapayCtx,
         banffPayCtx,
         feexpayCtx,
@@ -623,125 +633,6 @@ router.post(
       const phoneForGateway = phoneNumber ?? "";
       if (activeGateway !== "feexpay" && !phoneForGateway) {
         res.status(400).json({ error: "Ce moyen de paiement exige un numéro de téléphone." });
-        return;
-      }
-
-      /* ── PawaPay v2 path ── */
-      if (activeGateway === "pawapay") {
-        const { client } = pawaPayCtx!;
-        const currency = COUNTRY_CURRENCY[countryCode.toUpperCase()] ?? "XOF";
-        const msisdn = buildMSISDN(phoneForGateway, dialCode);
-
-        let provider: string | null = null;
-        try {
-          const predicted = await client.predictProvider(msisdn);
-          if (predicted?.provider) {
-            provider = predicted.provider;
-            logger.info({ msisdn, provider }, "[PawaPay] Provider predicted via API");
-          }
-        } catch (e) {
-          logger.warn({ error: (e as Error).message }, "[PawaPay] predict-provider failed, using static map");
-        }
-
-        if (!provider) {
-          provider = getProviderForCountry(countryCode, methodSlug);
-          if (provider) logger.info({ msisdn, provider, fallback: true }, "[PawaPay] Using static provider mapping");
-        }
-
-        if (!provider) {
-          res.status(422).json({
-            error: `Opérateur Mobile Money non supporté pour ce pays (${countryCode}). Essayez un autre mode de paiement.`,
-          });
-          return;
-        }
-
-        const depositId = generateDepositId();
-
-        const pendingTx = await createPendingDepositWithFx({
-          userId: user.id, type: "recharge", amount: amountXof, status: "pending",
-          method: method?.name ?? methodSlug, description, externalDepositId: depositId,
-          gatewayMeta: makePawaPayGatewayMeta({
-            amount: localAmount,
-            currency,
-            provider,
-            phoneNumber: msisdn,
-            countryCode,
-            gatewayConfigId,
-          }),
-        }, fxMeta && !isXofCurrency ? {
-          currency: currencyCode,
-          localAmount: String(localAmount),
-          realRate: String(fxMeta.realRate),
-          clientRate: String(fxMeta.clientRate),
-          amountXof: String(amountXof),
-          profitXof: String(fxMeta.profitXof),
-          status: "pending",
-        } : undefined);
-
-        auditLog({ userId: user.id, userName: user.fullName, action: "deposit_initiated", entity: "transaction", entityId: pendingTx.id, ip: req.ip ?? "unknown", userAgent: req.headers["user-agent"] ?? "", severity: "info", description: `Recharge ${amountXof} FCFA via PawaPay (${methodSlug})` });
-
-        let depositRes;
-        try {
-          depositRes = await client.initiateDeposit({
-            depositId,
-            amount: String(localAmount),   /* local currency amount sent to gateway */
-            currency,
-            payer: { type: "MMO", accountDetails: { phoneNumber: msisdn, provider } },
-            customerMessage: "Simix recharge",
-            metadata: [{ userId: user.id }, { methodSlug }],
-          });
-        } catch (e) {
-          const errMsg = (e as Error).message ?? "Erreur inconnue";
-          logger.error({ error: errMsg, depositId, userId: user.id }, "[PawaPay] Deposit request failed");
-
-          /* Only explicit client-side rejection proves initiation did not happen.
-           * 5xx, timeouts and network failures are ambiguous: retain this ID and
-           * let authoritative status polling reconcile it; never retry initiation. */
-          const pawaStatus = Number(errMsg.match(/^PawaPay\s+(\d{3})/)?.[1]);
-          const nodeStatus = Number((e as NodeJS.ErrnoException).code?.match(/^[45]\d\d$/)?.[0]);
-          const isDefinitiveClientRejection =
-            (Number.isFinite(pawaStatus) && pawaStatus >= 400 && pawaStatus < 500 && ![408, 425, 429].includes(pawaStatus)) ||
-            (Number.isFinite(nodeStatus) && nodeStatus >= 400 && nodeStatus < 500 && ![408, 425, 429].includes(nodeStatus));
-          if (isDefinitiveClientRejection) {
-            await failPawaPayDeposit(depositId);
-            res.status(422).json({ error: `Dépôt refusé par l'opérateur. ${errMsg}` });
-          } else {
-            res.status(502).json({
-              error: "Erreur de communication avec l'opérateur. Votre dépôt est en attente de confirmation — vérifiez l'historique.",
-              depositId, pending: true,
-            });
-          }
-          return;
-        }
-
-        if (depositRes.status === "ACCEPTED") {
-          logger.info({ depositId, userId: user.id, amount, provider, msisdn }, "[PawaPay] Deposit ACCEPTED");
-          res.json({
-            ...toTransaction(pendingTx!), pending: true, depositId, provider,
-            message: `Confirmez le paiement sur votre téléphone (${method?.name ?? methodSlug}). Votre solde sera crédité automatiquement.`,
-          });
-          return;
-        }
-
-        if (depositRes.status === "DUPLICATE_IGNORED") {
-          logger.warn({ depositId }, "[PawaPay] Duplicate deposit ID");
-          res.json({ ...toTransaction(pendingTx!), pending: true, depositId, message: "Ce dépôt est déjà en cours de traitement." });
-          return;
-        }
-
-        if (depositRes.status === "REJECTED") {
-          await failPawaPayDeposit(depositId);
-          const reason = depositRes.failureReason?.failureMessage ?? depositRes.failureReason?.failureCode ?? "Rejeté par l'opérateur";
-          logger.warn({ depositRes, provider, msisdn, depositId }, "[PawaPay] Deposit REJECTED");
-          res.status(422).json({ error: `Dépôt refusé : ${reason}. Vérifiez votre numéro et réessayez.` });
-          return;
-        }
-
-        res.status(502).json({
-          error: "Réponse d'initiation incertaine. Le dépôt reste en attente; ne le soumettez pas à nouveau avant de vérifier l'historique.",
-          depositId,
-          pending: true,
-        });
         return;
       }
 
@@ -790,7 +681,7 @@ router.post(
         logger.info({ country: countryCode, methodSlug, operatorCode }, "[Clapay] Resolved operator code");
 
         /* Generate our tracking UUID (sent to Clapay as transaction_id, echoed back in webhook) */
-        const trackingId = generateDepositId(); /* UUID v4 */
+        const trackingId = randomUUID();
         const externalDepositId = makeClapayDepositId(trackingId);
         const localCurrency = currencyCode.toUpperCase();
         const clapayAmount = localAmount;
@@ -1004,7 +895,7 @@ router.post(
           return;
         }
 
-        const merchantTransactionId = generateDepositId();
+        const merchantTransactionId = randomUUID();
         const externalDepositId = makeBanffPayDepositId(merchantTransactionId);
         const metadata = {
           gatewayConfigId,
@@ -1194,7 +1085,7 @@ router.post(
           res.status(422).json({ error: "PI SPI FeexPay est disponible uniquement dans la zone UEMOA." });
           return;
         }
-        const msisdn = phoneNumber ? buildMSISDN(phoneNumber, dialCode).replace(/\D/g, "") : "";
+        const msisdn = phoneNumber ? buildInternationalPhoneNumber(phoneNumber, dialCode) : "";
         if (!isNigeriaBankNetwork && (msisdn.length < 8 || msisdn.length > 15)) {
           res.status(422).json({ error: "Le numéro de téléphone n'est pas valide pour FeexPay." });
           return;
@@ -1261,7 +1152,7 @@ router.post(
           return;
         }
 
-        const trackingId = generateDepositId();
+        const trackingId = randomUUID();
         const externalDepositId = makeFeexpayDepositId(trackingId);
         const otpChallengeKind = getFeexpayOtpChallengeKind(network);
         const initialMeta = serializeFeexpayMeta({
@@ -1406,36 +1297,11 @@ router.post(
           }
 
           const paymentUrl = safeFeexpayCheckoutUrl(initiated.payment_url ?? initiated.url);
-          const expectedTransferAmount = Number(initiated.amount_expected ?? localAmount);
-          const providerAccount = initiated.bank_account;
-          const accountName = typeof providerAccount?.account_name === "string"
-            ? providerAccount.account_name.replace(/[\r\n]/g, " ").trim().slice(0, 120)
-            : "";
-          const accountNumber = typeof providerAccount?.account_number === "string"
-            ? providerAccount.account_number.replace(/[\r\n]/g, "").trim().slice(0, 40)
-            : "";
-          const bankName = typeof providerAccount?.bank_name === "string"
-            ? providerAccount.bank_name.replace(/[\r\n]/g, " ").trim().slice(0, 80)
-            : "";
-          const transferExpiry = typeof providerAccount?.expires_at === "string"
-            ? providerAccount.expires_at.trim().slice(0, 50)
-            : "";
-          const bankTransfer = network === "bank_transfer_ng" &&
-            providerAccount &&
-            Number.isSafeInteger(expectedTransferAmount) &&
-            expectedTransferAmount > 0 &&
-            expectedTransferAmount === localAmount &&
-            !!accountName &&
-            /^[A-Za-z0-9-]{1,40}$/.test(accountNumber) &&
-            !!bankName
-            ? {
-                amountExpected: expectedTransferAmount,
-                accountName,
-                accountNumber,
-                bankName,
-                ...(typeof providerAccount.bank_code === "string" ? { bankCode: providerAccount.bank_code } : {}),
-                expiresAt: transferExpiry,
-              }
+          const bankTransferResult = network === "bank_transfer_ng"
+            ? normalizeFeexpayNigeriaBankTransfer(initiated, localAmount)
+            : null;
+          const bankTransfer = bankTransferResult?.status === "ready"
+            ? bankTransferResult.bankTransfer
             : undefined;
           const paymentMessage = bankTransfer
             ? makeFeexpayNigeriaTransferMessage({
@@ -1446,9 +1312,11 @@ router.post(
                 expiresAt: bankTransfer.expiresAt,
               })
             : network === "bank_transfer_ng"
-              ? Number.isSafeInteger(expectedTransferAmount) && expectedTransferAmount !== localAmount
+              ? bankTransferResult?.status === "amount_mismatch"
                 ? "FeexPay a indiqué un montant de virement différent de celui demandé. Aucun compte n’est affiché; ne faites pas de virement et contactez le support."
-                : "FeexPay a accepté le dépôt mais n’a pas renvoyé les coordonnées bancaires. Le paiement reste en vérification; ne recommencez pas le dépôt."
+                : bankTransferResult?.status === "expired"
+                  ? "Le compte temporaire fourni par FeexPay a déjà expiré. Ne faites pas de virement; contactez le support."
+                  : "FeexPay a accepté le dépôt mais n’a pas fourni de coordonnées temporaires complètes et valides. Ne faites pas de virement; contactez le support."
               : paymentUrl
                 ? `Ouvrez le lien sécurisé FeexPay pour terminer le paiement${selectedBank ? ` avec ${selectedBank.name}` : ""}. Votre solde sera crédité après confirmation.`
                 : isCardNetwork || network === "pay_with_bank_ng"
@@ -1548,6 +1416,10 @@ router.post(
             return;
           }
 
+          const activeBankTransfer = persistedMeta.bankTransfer &&
+            isFeexpayNigeriaBankTransferActive(persistedMeta.bankTransfer)
+            ? persistedMeta.bankTransfer
+            : null;
           res.json({
             ...toTransaction(pendingTx),
             pending: true,
@@ -1557,8 +1429,13 @@ router.post(
             payment_url: persistedMeta.paymentUrl ?? null,
             operatorPaymentUrl: null,
             paymentOtp: null,
-            message: persistedMeta.message
-              ?? "Confirmez la demande sur votre téléphone. Votre solde sera crédité après confirmation FeexPay.",
+            bankTransfer: activeBankTransfer,
+            message: network === "bank_transfer_ng" && !activeBankTransfer
+              ? persistedMeta.bankTransfer
+                ? "Les coordonnées temporaires ont expiré. Ne faites pas de virement sur cet ancien compte; contactez le support ou créez une nouvelle demande."
+                : "FeexPay n’a pas fourni de coordonnées temporaires valides. Ne faites pas de virement; contactez le support."
+              : persistedMeta.message
+                ?? "Confirmez la demande sur votre téléphone. Votre solde sera crédité après confirmation FeexPay.",
           });
           return;
         } catch (error) {
@@ -1600,176 +1477,6 @@ router.post(
     });
   },
 );
-
-/* ────────────────────────────────────────────────────────────────
- * POST /wallet/predict-provider
- * Predict mobile money provider from MSISDN (proxy to PawaPay v2)
- * ──────────────────────────────────────────────────────────────── */
-router.post("/wallet/predict-provider", requireAuth, async (req, res): Promise<void> => {
-  const { phoneNumber, dialCode } = req.body as { phoneNumber?: string; dialCode?: string };
-  if (!phoneNumber) { res.status(400).json({ error: "phoneNumber requis" }); return; }
-
-  const pawaPayCtx = await getPawaPayClient();
-  if (!pawaPayCtx) { res.status(503).json({ error: "PawaPay non configuré" }); return; }
-
-  const msisdn = buildMSISDN(phoneNumber, dialCode);
-
-  try {
-    const result = await pawaPayCtx.client.predictProvider(msisdn);
-    res.json(result ?? { provider: null, phoneNumber: msisdn });
-  } catch (e) {
-    res.status(500).json({ error: (e as Error).message });
-  }
-});
-
-/* ────────────────────────────────────────────────────────────────
- * PawaPay v2 Webhook — Deposit Callback
- * URL: POST /api/wallet/pawapay/webhook
- *
- * PawaPay POSTs the final deposit status here.
- * Security: verify Content-Digest if present (optional signed callbacks).
- *
- * The callback is only a hint: query PawaPay's status endpoint and process it
- * before acknowledging. Account credit is based only on verified status data.
- * ──────────────────────────────────────────────────────────────── */
-router.post("/wallet/pawapay/webhook", async (req: Request, res: Response): Promise<void> => {
-  try {
-    /* Content-Digest verification (if signed callbacks are enabled in PawaPay dashboard) */
-    const contentDigest = req.headers["content-digest"] as string | undefined;
-    if (contentDigest) {
-      const digestOk = Boolean(req.rawBody) && verifyContentDigest(req.rawBody!, contentDigest);
-      if (!digestOk) {
-        logger.error({ contentDigest, hasRawBody: !!req.rawBody }, "[PawaPay Webhook] Content-Digest MISMATCH — possible tampering, ignoring");
-        res.status(400).json({ error: "Invalid Content-Digest" });
-        return;
-      }
-      logger.info("[PawaPay Webhook] Content-Digest verified ✓");
-    } else {
-      logger.info("[PawaPay Webhook] No Content-Digest header — processing without signature verification");
-    }
-
-    /* PawaPay v2 sends a single object (not an array) */
-    const body = req.body;
-    const items: PawaPayDepositCallback[] = Array.isArray(body) ? body : [body];
-
-    for (const item of items) {
-      await processDepositCallback(item);
-    }
-    res.status(200).json({ received: true });
-  } catch (e) {
-    logger.error({ error: (e as Error).message }, "[PawaPay Webhook] Error processing deposit callback");
-    res.status(503).json({ error: "Unable to verify or process deposit status; retry later." });
-  }
-});
-
-/* ── Process a single v2 deposit callback ── */
-async function processDepositCallback(payload: PawaPayDepositCallback): Promise<void> {
-  if (!payload || typeof payload !== "object") {
-    logger.warn("[PawaPay Webhook] Invalid callback payload ignored");
-    return;
-  }
-  const { depositId, status } = payload;
-
-  if (!depositId || !status) {
-    logger.warn({ payload }, "[PawaPay Webhook] Invalid payload — missing depositId or status");
-    return;
-  }
-
-  logger.info({ depositId, status }, "[PawaPay Webhook] Callback received as a status hint");
-  if (status !== "COMPLETED" && status !== "FAILED") return;
-
-  const [deposit] = await db.select().from(transactionsTable)
-    .where(and(
-      eq(transactionsTable.externalDepositId, depositId),
-      eq(transactionsTable.type, "recharge"),
-    ))
-    .limit(1);
-  if (!deposit || deposit.status !== "pending") {
-    logger.info({ depositId }, "[PawaPay Webhook] Unknown or already processed deposit ignored");
-    return;
-  }
-
-  const client = await getPawaPayClientForDeposit(deposit);
-  if (!client) throw new Error("PawaPay credentials for the initiating gateway are unavailable");
-  const outcome = await verifyAndSettlePawaPayDeposit(depositId, client);
-  if (outcome.ignored) {
-    logger.warn({ depositId }, "[PawaPay Webhook] Authoritative status did not match stored deposit evidence");
-  }
-  if (outcome.failed) {
-    logger.warn({ depositId }, "[PawaPay Webhook] Verified failed deposit atomically marked failed");
-  }
-  if (!outcome.settled || !outcome.userId || outcome.amount === undefined || !outcome.transactionId) return;
-
-  // Everything below is best-effort after the atomic credit has committed. A
-  // notification/email outage must never undo or obscure the settled payment.
-  try {
-    const [notif] = await db.insert(notificationsTable).values({
-      userId: outcome.userId,
-      title: "💰 Solde rechargé",
-      body: `Votre solde a été crédité de ${outcome.amount.toLocaleString("fr-FR")} FCFA avec succès.`,
-      type: "deposit",
-      icon: "wallet",
-      link: "/wallet",
-      metadata: { amount: outcome.amount, depositId, gateway: "pawapay" },
-    }).returning();
-    if (notif) broadcastNotification(notif);
-  } catch (error) {
-    logger.warn({ depositId, error: (error as Error).message }, "[PawaPay Webhook] Notification failed after settlement");
-  }
-
-  try {
-    const [userRow] = await db.select({
-      email: usersTable.email,
-      fullName: usersTable.fullName,
-      balance: usersTable.balance,
-      referredBy: usersTable.referredBy,
-    }).from(usersTable).where(eq(usersTable.id, outcome.userId)).limit(1);
-    if (userRow?.email) {
-      const phoneMatch = deposit.description?.match(/[\+\d]{8,}/);
-      await sendDepositConfirmationEmail({
-        userEmail: userRow.email,
-        userFullName: userRow.fullName ?? "Utilisateur",
-        amount: outcome.amount,
-        method: deposit.method ?? "Mobile Money",
-        phoneNumber: phoneMatch?.[0] ?? null,
-        transactionId: outcome.transactionId,
-        depositId,
-        createdAt: deposit.createdAt ? new Date(deposit.createdAt) : new Date(),
-        newBalance: userRow.balance,
-      });
-    }
-    void creditReferralDepositCommission({
-      depositorId: outcome.userId,
-      referredBy: userRow?.referredBy,
-      depositAmount: outcome.amount,
-      sourceLabel: deposit.method ?? "Mobile Money",
-    });
-  } catch (error) {
-    logger.warn({ depositId, error: (error as Error).message }, "[PawaPay Webhook] Post-settlement email/referral lookup failed");
-  }
-}
-
-/* ────────────────────────────────────────────────────────────────
- * PawaPay Refund/Payout Callback
- * URL: POST /api/wallet/pawapay/refund-webhook
- * ──────────────────────────────────────────────────────────────── */
-router.post("/wallet/pawapay/refund-webhook", async (req: Request, res: Response): Promise<void> => {
-  res.status(200).json({ received: true });
-
-  try {
-    const body = req.body;
-    const items = Array.isArray(body) ? body : [body];
-
-    for (const item of items) {
-      const { refundId, depositId, status, amount } = item as {
-        refundId?: string; depositId?: string; status?: string; amount?: string;
-      };
-      logger.info({ refundId, depositId, status, amount }, "[PawaPay Refund Webhook] Received");
-    }
-  } catch (e) {
-    logger.error({ error: (e as Error).message }, "[PawaPay Refund Webhook] Error");
-  }
-});
 
 /* ────────────────────────────────────────────────────────────────
  * Clapay Webhook — Payment Callback
@@ -2459,22 +2166,6 @@ router.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res): P
       return;
     }
 
-    const pawaPayClient = await getPawaPayClientForDeposit(tx);
-    if (pawaPayClient) {
-      try {
-        const outcome = await verifyAndSettlePawaPayDeposit(depositId, pawaPayClient);
-        if (outcome.settled && outcome.userId && outcome.amount !== undefined) {
-          void creditReferralDepositCommission({
-            depositorId: outcome.userId,
-            referredBy: user.referredBy,
-            depositAmount: outcome.amount,
-            sourceLabel: tx.method ?? "Mobile Money",
-          });
-        }
-      } catch (e) {
-        logger.warn({ error: (e as Error).message }, "[PawaPay Poll] Status check failed");
-      }
-    }
     const [updated] = await db.select().from(transactionsTable)
       .where(eq(transactionsTable.id, tx.id)).limit(1);
     res.json(serializeWalletTransaction(updated ?? tx));

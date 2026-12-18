@@ -1851,8 +1851,8 @@ function SectionWebhooks() {
           <h3 className="text-sm font-bold text-foreground">Webhooks de paiement</h3>
         </div>
         <p className="text-[12px] text-muted-foreground leading-relaxed">
-          Simix reçoit les notifications de paiement de PawaPay et Clapay via webhooks sécurisés.
-          Les webhooks sont vérifiés par signature cryptographique avant traitement.
+          Simix reçoit les notifications des fournisseurs de paiement via des webhooks sécurisés,
+          puis vérifie le statut auprès du fournisseur avant de confirmer une recharge.
         </p>
       </div>
 
@@ -1861,9 +1861,8 @@ function SectionWebhooks() {
           <p className="text-sm font-bold text-foreground">Endpoints Webhook</p>
         </div>
         {[
-          { method: "POST" as HttpMethod, path: "/wallet/pawapay/webhook", label: "PawaPay Dépôt", badge: "Signature Content-Digest" },
-          { method: "POST" as HttpMethod, path: "/wallet/pawapay/refund-webhook", label: "PawaPay Remboursement", badge: "Signature Content-Digest" },
           { method: "POST" as HttpMethod, path: "/wallet/clapay/webhook", label: "Clapay Dépôt", badge: "Signature HMAC-SHA256" },
+          { method: "POST" as HttpMethod, path: "/wallet/feexpay/webhook", label: "FeexPay Dépôt", badge: "Statut vérifié par API" },
         ].map(e => (
           <div key={e.path} className="px-4 py-3 border-b border-card-border/40 last:border-0">
             <div className="flex items-center gap-2 mb-1">
@@ -1876,23 +1875,6 @@ function SectionWebhooks() {
             </div>
           </div>
         ))}
-      </div>
-
-      <div>
-        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Événements PawaPay</p>
-        <CodeBlock
-          id="webhook-event"
-          lang="json"
-          code={`{
-  "depositId": "DEP-SIMIX-UUID",
-  "status": "COMPLETED",
-  "amount": "5000",
-  "currency": "XOF",
-  "correspondent": "MTN_MOMO_CIV",
-  "country": "CIV",
-  "payer": { "type": "MSISDN", "address": { "value": "2250701234567" } }
-}`}
-        />
       </div>
 
       <div className="bg-amber-500/8 border border-amber-500/20 rounded-2xl p-4">

@@ -26,7 +26,7 @@ export const mobileOperatorsTable = pgTable("mobile_operators", {
 export type MobileOperator = typeof mobileOperatorsTable.$inferSelect;
 export type InsertMobileOperator = typeof mobileOperatorsTable.$inferInsert;
 
-/* ── Payment Gateways (Fapshi, PayDunya, Flutterwave, PawaPay, etc.) ── */
+/* ── Payment gateways ── */
 export const paymentGatewaysTable = pgTable("payment_gateways", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),

@@ -3,13 +3,13 @@ import { test } from "node:test";
 import { fxProfitsTable, transactionsTable } from "@workspace/db";
 import { createPendingDepositWithFx, isValidClapayLocalAmount } from "../src/lib/wallet-deposit";
 
-test("Clapay accepts only positive integer local amounts without changing Pawa decimal support", () => {
+test("Clapay accepts only positive integer local amounts while providers can support decimals", () => {
   assert.equal(isValidClapayLocalAmount(100), true);
   assert.equal(isValidClapayLocalAmount(0), false);
   assert.equal(isValidClapayLocalAmount(-1), false);
   assert.equal(isValidClapayLocalAmount(100.25), false);
   assert.equal(isValidClapayLocalAmount(Number.NaN), false);
-  assert.equal(Number.isFinite(100.25), true); // PawaPay continues accepting numeric decimals.
+  assert.equal(Number.isFinite(100.25), true); // Provider amounts may include decimal precision.
 });
 
 function fakeTransactionalDatabase(failFxInsert: boolean) {

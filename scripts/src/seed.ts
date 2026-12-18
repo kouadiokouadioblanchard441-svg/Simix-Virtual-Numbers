@@ -1,6 +1,6 @@
 /**
  * Seed Simix reference data: services, countries, payment methods,
- * API providers (5sim, PawaPay).
+ * API providers (5sim).
  * Target: Supabase (SUPABASE_DATABASE_URL)
  */
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -163,8 +163,6 @@ const API_PROVIDERS: ApiProviderSeed[] = [
     priority: 1,
     markup: 400,
   },
-  // PawaPay is a deposit-only payment aggregator and belongs in payment_gateways,
-  // NOT in api_providers (which is reserved for SMS/number providers like 5sim).
 ];
 
 const COUNTRY_PAYMENT_CONFIGS: Array<{ countryCode: string; methodSlug: string; minDeposit: number; feePercent: number }> = [
@@ -298,10 +296,6 @@ async function upsertSystemSettings() {
     { key: "telegram_bot_token",     value: "" },
     { key: "telegram_chat_id",       value: "" },
     { key: "telegram_alerts_enabled",value: "false" },
-    /* PawaPay */
-    { key: "pawapay_api_token",      value: "" },
-    { key: "pawapay_env",            value: "sandbox" },
-    { key: "pawapay_webhook_secret", value: "" },
     /* Réseaux sociaux */
     { key: "social_telegram_url",    value: "" },
     { key: "social_whatsapp_url",    value: "" },
@@ -336,8 +330,7 @@ async function main() {
   console.log("\n✅ Seed completed successfully!");
   console.log("\n📝 Next steps:");
   console.log("  1. Add your 5sim API key via the admin panel → Fournisseurs → 5sim → Modifier");
-  console.log("  2. Add your PawaPay token via l'admin → Fournisseurs → PawaPay → Modifier");
-  console.log("  3. Activer les fournisseurs après avoir ajouté les clés");
+  console.log("  2. Activer les fournisseurs après avoir ajouté les clés");
   await pool.end();
   process.exit(0);
 }

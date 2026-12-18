@@ -1317,9 +1317,6 @@ router.get("/admin/api-providers/sync-status", requireAdmin, async (_req, res): 
 /* ─────────────────── SYSTEM SETTINGS ─────────────────── */
 router.get("/admin/settings", requireAdmin, async (_req, res): Promise<void> => {
   const environmentOnlyCredentialSettings = new Set([
-    "pawapay_api_token",
-    "pawapay_env",
-    "pawapay_webhook_secret",
     "clapay_api_token",
     "telegram_bot_token",
     "telegram_chat_id",
@@ -1327,7 +1324,9 @@ router.get("/admin/settings", requireAdmin, async (_req, res): Promise<void> => 
   ]);
   const rows = await db.select().from(systemSettingsTable)
     .where(notInArray(sql`lower(${systemSettingsTable.key})`, [...environmentOnlyCredentialSettings]));
-  const settings = Object.fromEntries(rows.map(row => [row.key, row.value]));
+  const settings = Object.fromEntries(rows
+    .filter(row => !row.key.toLowerCase().startsWith("pawa"))
+    .map(row => [row.key, row.value]));
   res.json(settings);
 });
 
@@ -1335,16 +1334,15 @@ router.put("/admin/settings", requireAdmin, async (req, res): Promise<void> => {
   const updates = req.body as Record<string, string>;
   if (!updates || typeof updates !== "object") { res.status(400).json({ error: "Données invalides" }); return; }
   const environmentOnlyCredentialSettings = new Set([
-    "pawapay_api_token",
-    "pawapay_env",
-    "pawapay_webhook_secret",
     "clapay_api_token",
     "telegram_bot_token",
     "telegram_chat_id",
     "telegram_alerts_enabled",
   ]);
-  if (Object.keys(updates).some(key => environmentOnlyCredentialSettings.has(key.toLowerCase()))) {
-    res.status(400).json({ error: "Les identifiants PawaPay, Clapay et Telegram doivent être configurés dans les variables d’environnement Plesk." });
+  if (Object.keys(updates).some(key =>
+    environmentOnlyCredentialSettings.has(key.toLowerCase()) || key.toLowerCase().startsWith("pawa")
+  )) {
+    res.status(400).json({ error: "Les identifiants Clapay et Telegram doivent être configurés dans les variables d’environnement Plesk." });
     return;
   }
 
@@ -1371,180 +1369,6 @@ router.put("/admin/settings", requireAdmin, async (req, res): Promise<void> => {
   } catch (e) {
     logger.error({ err: e }, "Failed to update settings");
     res.status(500).json({ error: "Erreur lors de la sauvegarde : " + (e as Error).message });
-  }
-});
-
-/* ─────────────────── PAWAPAY CONNECTION TEST ─────────────────── */
-router.post("/admin/pawapay/test", requireAdmin, async (_req, res): Promise<void> => {
-  const { resolvePawaPayCredentials } = await import("../lib/gateway-credentials");
-  const credentials = await resolvePawaPayCredentials();
-  if (!credentials) {
-    res.status(400).json({
-      success: false,
-      message: "Configurez PAWAPAY_API_TOKEN dans les variables d’environnement Plesk.",
-    });
-    return;
-  }
-
-  const { PawaPayClient } = await import("../lib/pawapay");
-  const { token, env } = credentials;
-  const client = new PawaPayClient(token, env);
-  const start = Date.now();
-
-  try {
-    /* v2: getActiveConfiguration returns {companyName, countries:[{providers:[...]}]} */
-    const config = await client.getActiveConfiguration();
-    const latencyMs = Date.now() - start;
-
-    const providers = config.countries?.flatMap(c =>
-      (c.providers ?? []).map(p => ({ name: p.nameDisplayedToCustomer ?? p.provider, country: c.country, provider: p.provider }))
-    ) ?? [];
-
-    res.json({
-      success: true,
-      latencyMs,
-      env,
-      message: `Connexion réussie (${latencyMs}ms) — ${providers.length} opérateur(s) configuré(s)`,
-      activeCount: providers.length,
-      totalCount: providers.length,
-      operators: providers.slice(0, 10).map(p => ({ name: p.name, country: p.country, provider: p.provider })),
-    });
-  } catch (e) {
-    res.json({
-      success: false,
-      latencyMs: Date.now() - start,
-      message: (e as Error).message,
-    });
-  }
-});
-
-/* ─────────────────── PAWAPAY PENDING DEPOSITS ─────────────────── */
-router.get("/admin/pawapay/pending-deposits", requireAdmin, async (_req, res): Promise<void> => {
-  const rows = await db
-    .select({
-      id: transactionsTable.id,
-      externalDepositId: transactionsTable.externalDepositId,
-      amount: transactionsTable.amount,
-      status: transactionsTable.status,
-      method: transactionsTable.method,
-      createdAt: transactionsTable.createdAt,
-      userId: transactionsTable.userId,
-      userFullName: usersTable.fullName,
-      userPhone: usersTable.phone,
-    })
-    .from(transactionsTable)
-    .leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
-    .where(and(
-      eq(transactionsTable.status, "pending"),
-      eq(transactionsTable.type, "recharge"),
-      sql`${transactionsTable.externalDepositId} IS NOT NULL`,
-    ))
-    .orderBy(desc(transactionsTable.createdAt))
-    .limit(50);
-  res.json(rows);
-});
-
-/* ─────────────────── PAWAPAY DEPOSIT SIMULATION ─────────────────── */
-router.post("/admin/pawapay/simulate-deposit", requireAdmin, async (req, res): Promise<void> => {
-  const { depositId, status = "COMPLETED", depositedAmount } = req.body as {
-    depositId?: string;
-    status?: string;
-    depositedAmount?: string;
-  };
-
-  if (!depositId) { res.status(400).json({ error: "depositId requis" }); return; }
-
-  /* Find the pending transaction */
-  const [tx] = await db.select().from(transactionsTable)
-    .where(eq(transactionsTable.externalDepositId, depositId))
-    .limit(1);
-
-  if (!tx) {
-    res.status(404).json({ error: `Transaction avec depositId ${depositId} introuvable` });
-    return;
-  }
-
-  if (tx.status !== "pending") {
-    res.status(400).json({ error: `La transaction est déjà en statut "${tx.status}"` });
-    return;
-  }
-
-  if (status === "COMPLETED") {
-    const actualAmount = depositedAmount ? Math.round(Number(depositedAmount)) : tx.amount;
-
-    /* Atomic transition pending → completed — guards against double-credit if
-     * this endpoint is called twice in quick succession (double-click, retry). */
-    const [justCompleted] = await db.update(transactionsTable)
-      .set({ status: "completed" })
-      .where(and(
-        eq(transactionsTable.id, tx.id),
-        eq(transactionsTable.status, "pending"),
-      ))
-      .returning();
-
-    if (!justCompleted) {
-      res.status(400).json({ error: "La transaction a déjà été traitée entre-temps" });
-      return;
-    }
-
-    await db.update(usersTable)
-      .set({ balance: sql`${usersTable.balance} + ${actualAmount}` })
-      .where(eq(usersTable.id, tx.userId));
-
-    void sendDepositCreditAlert({
-      userId: tx.userId,
-      amount: actualAmount,
-      gateway: "PawaPay (simulation)",
-      operator: tx.method ?? "Mobile Money",
-      transactionId: String(tx.id),
-      ip: req.ip,
-    });
-
-    logger.info({ depositId, userId: tx.userId, amount: actualAmount }, "[PawaPay SIM] Deposit simulated as COMPLETED");
-
-    /* ── Send deposit confirmation email for simulated deposits ── */
-    try {
-      const [userRow] = await db.select({ email: usersTable.email, fullName: usersTable.fullName, balance: usersTable.balance })
-        .from(usersTable).where(eq(usersTable.id, tx.userId)).limit(1);
-      if (userRow?.email) {
-        const phoneMatch = tx.description?.match(/[\+\d]{8,}/);
-        sendDepositConfirmationEmail({
-          userEmail: userRow.email,
-          userFullName: userRow.fullName ?? "Utilisateur",
-          amount: actualAmount,
-          method: tx.method ?? "Mobile Money",
-          phoneNumber: phoneMatch?.[0] ?? null,
-          transactionId: String(tx.id),
-          depositId: tx.externalDepositId ?? depositId,
-          createdAt: tx.createdAt ? new Date(tx.createdAt) : new Date(),
-          newBalance: userRow.balance + actualAmount,
-        }).catch((e: Error) => logger.warn({ error: e.message }, "[email] Simulate-deposit email non-critical error"));
-      }
-    } catch { /* non-critical */ }
-
-    res.json({
-      success: true,
-      message: `Dépôt simulé comme COMPLÉTÉ — ${actualAmount} FCFA crédités`,
-      depositId,
-      userId: tx.userId,
-      amount: actualAmount,
-      status: "completed",
-    });
-  } else if (status === "FAILED") {
-    await db.update(transactionsTable)
-      .set({ status: "failed" })
-      .where(eq(transactionsTable.id, tx.id));
-
-    logger.info({ depositId }, "[PawaPay SIM] Deposit simulated as FAILED");
-
-    res.json({
-      success: true,
-      message: `Dépôt simulé comme ÉCHOUÉ`,
-      depositId,
-      status: "failed",
-    });
-  } else {
-    res.status(400).json({ error: "status doit être COMPLETED ou FAILED" });
   }
 });
 
@@ -2609,24 +2433,6 @@ router.get("/admin/diagnostics", requireAdmin, async (_req, res): Promise<void> 
       ? `Configuré — redirect: ${gRedirect}`
       : `Configuré — redirect_uri dérivé du domaine (dev: REPLIT_DEV_DOMAIN)`;
     checks.push({ name: "google", label: "Google OAuth", status: "ok", detail });
-  }
-
-  /* ── PawaPay ── */
-  try {
-    const { resolvePawaPayCredentials } = await import("../lib/gateway-credentials");
-    const credentials = await resolvePawaPayCredentials();
-    if (!credentials) {
-      checks.push({ name: "pawapay", label: "PawaPay", status: "warn", detail: "Token API non configuré" });
-    } else {
-      const { PawaPayClient } = await import("../lib/pawapay");
-      const client = new PawaPayClient(credentials.token, credentials.env);
-      const t0 = Date.now();
-      await client.getActiveConfiguration();
-      checks.push({ name: "pawapay", label: "PawaPay", status: "ok", detail: `Connecté (${credentials.env})`, latencyMs: Date.now() - t0 });
-    }
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    checks.push({ name: "pawapay", label: "PawaPay", status: "error", detail: `Erreur de connexion: ${msg.slice(0, 120)}` });
   }
 
   /* ── 5sim ── */

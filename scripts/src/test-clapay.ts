@@ -108,15 +108,8 @@ async function run() {
     info("Token Clapay non configuré — test du webhook uniquement (normal en dev)");
   }
 
-  /* ── ÉTAPE 4 : Vérifier le gateway configuré ── */
-  const gatewayRow = await db
-    .select({ value: systemSettingsTable.value })
-    .from(systemSettingsTable)
-    .where(eq(systemSettingsTable.key, "mobile_money_gateway"))
-    .limit(1);
-
-  const gateway = process.env.MOBILE_MONEY_GATEWAY ?? gatewayRow[0]?.value ?? "pawapay";
-  info(`Passerelle active : ${gateway}`);
+  /* ── ÉTAPE 4 : Vérifier le gateway utilisé par ce test ── */
+  info("Passerelle testée : Clapay");
 
   /* ── ÉTAPE 5 : Insérer une transaction de test ── */
   step("4. Création d'une transaction de test en attente");

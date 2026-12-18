@@ -29,6 +29,30 @@ function adminId(req: Request): string {
   return req.adminPayload?.sub ?? req.user?.id ?? "unknown";
 }
 
+const supportedGatewaySlugs = new Set(["clapay", "banffpay", "feexpay"]);
+
+function isSupportedGatewaySlug(slug: string): boolean {
+  return supportedGatewaySlugs.has(slug.toLowerCase());
+}
+
+function routeWithoutLegacyGatewayIds<T extends {
+  primaryGatewayId: string | null;
+  secondaryGatewayId: string | null;
+  tertiaryGatewayId: string | null;
+}>(route: T, gatewayMap: Map<string, { slug: string }>) {
+  const visibleIds = [
+    route.primaryGatewayId,
+    route.secondaryGatewayId,
+    route.tertiaryGatewayId,
+  ].filter((id): id is string => !!id && isSupportedGatewaySlug(gatewayMap.get(id)?.slug ?? ""));
+  return {
+    ...route,
+    primaryGatewayId: visibleIds[0] ?? null,
+    secondaryGatewayId: visibleIds[1] ?? null,
+    tertiaryGatewayId: visibleIds[2] ?? null,
+  };
+}
+
 /* ═══════════════════════════════════════════════════════
    ROUTING ENGINE — used by wallet/payment routes
    ═══════════════════════════════════════════════════════ */
@@ -85,6 +109,7 @@ export async function resolvePaymentRoute(
       .limit(1);
 
     if (gw) {
+      if (!isSupportedGatewaySlug(gw.slug)) continue;
       if (
         transactionType === "withdrawal" &&
         /banffpay|feexpay/i.test(gw.slug)
@@ -172,10 +197,11 @@ router.delete("/admin/payment-routing/operators/:id", requireAdmin, async (req: 
    ═══════════════════════════════════════════════════════ */
 
 router.get("/admin/payment-routing/gateways", requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-  const rows = await db.select().from(paymentGatewaysTable).orderBy(asc(paymentGatewaysTable.name));
+  const rows = (await db.select().from(paymentGatewaysTable).orderBy(asc(paymentGatewaysTable.name)))
+    .filter(g => isSupportedGatewaySlug(g.slug));
   /* Mask API keys in list view */
   const masked = rows.map(g => {
-    const environmentCredentials = /pawapay|clapay|banffpay|feexpay/i.test(g.slug);
+    const environmentCredentials = /clapay|banffpay|feexpay/i.test(g.slug);
     return {
       ...g,
       apiKey: environmentCredentials
@@ -203,14 +229,16 @@ router.post("/admin/payment-routing/gateways", requireAdmin, async (req: Request
     return;
   }
   const normalizedSlug = slug.trim().toLowerCase();
+  if (!isSupportedGatewaySlug(normalizedSlug)) {
+    res.status(400).json({ error: "Cette passerelle ne dispose pas d’une intégration active." });
+    return;
+  }
   const isBanffPay = normalizedSlug.includes("banffpay");
   const isFeexpay = normalizedSlug.includes("feexpay");
   const isDepositOnly = isBanffPay || isFeexpay;
-  const environmentCredentials = /pawapay|clapay|banffpay|feexpay/i.test(normalizedSlug);
+  const environmentCredentials = /clapay|banffpay|feexpay/i.test(normalizedSlug);
   if (environmentCredentials && [apiKey, apiSecret, webhookSecret].some(value => value?.trim())) {
-    const envName = normalizedSlug.includes("pawapay")
-      ? "PAWAPAY_API_TOKEN"
-      : normalizedSlug.includes("banffpay")
+    const envName = normalizedSlug.includes("banffpay")
         ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET"
         : normalizedSlug.includes("feexpay")
           ? "FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET"
@@ -252,19 +280,25 @@ router.put("/admin/payment-routing/gateways/:id", requireAdmin, async (req: Requ
     .limit(1);
   if (!currentGateway) { res.status(404).json({ error: "Passerelle introuvable" }); return; }
   const resultingSlug = (body.slug?.trim() ? body.slug : currentGateway.slug).trim().toLowerCase();
+  if (!isSupportedGatewaySlug(resultingSlug)) {
+    res.status(400).json({ error: "Cette passerelle ne dispose pas d’une intégration active." });
+    return;
+  }
   const isBanffPay = resultingSlug.includes("banffpay");
   const isFeexpay = resultingSlug.includes("feexpay");
   const isDepositOnly = isBanffPay || isFeexpay;
+  if (!isSupportedGatewaySlug(currentGateway.slug)) {
+    res.status(404).json({ error: "Passerelle introuvable" });
+    return;
+  }
   const environmentCredentials =
-    /pawapay|clapay|banffpay|feexpay/i.test(currentGateway.slug) || /pawapay|clapay|banffpay|feexpay/i.test(resultingSlug);
+    /clapay|banffpay|feexpay/i.test(currentGateway.slug) || /clapay|banffpay|feexpay/i.test(resultingSlug);
   if (isDepositOnly && body.type && body.type !== "deposit") {
     res.status(400).json({ error: `${isFeexpay ? "FeexPay" : "BanffPay"} est configuré uniquement pour les recharges.` });
     return;
   }
   if (environmentCredentials && [body.apiKey, body.apiSecret, body.webhookSecret].some(value => value?.trim())) {
-    const envName = /pawapay/i.test(currentGateway.slug) || resultingSlug.includes("pawapay")
-      ? "PAWAPAY_API_TOKEN"
-      : /banffpay/i.test(currentGateway.slug) || resultingSlug.includes("banffpay")
+    const envName = /banffpay/i.test(currentGateway.slug) || resultingSlug.includes("banffpay")
         ? "BANFFPAY_BANFF_ID / BANFFPAY_BANFF_SECRET"
         : /feexpay/i.test(currentGateway.slug) || resultingSlug.includes("feexpay")
           ? "FEEXPAY_API_KEY, FEEXPAY_SHOP_ID et FEEXPAY_WEBHOOK_SECRET"
@@ -309,48 +343,11 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
   if (!gw) { res.status(404).json({ error: "Passerelle introuvable" }); return; }
 
   const slug = gw.slug.toLowerCase();
-  const start = Date.now();
-
-  /* ── PawaPay: use dedicated client test ── */
-  if (slug === "pawapay" || slug.includes("pawapay")) {
-    const { resolvePawaPayCredentials } = await import("../lib/gateway-credentials");
-    const creds = await resolvePawaPayCredentials();
-    if (!creds) {
-      res.json({ status: "no_token", message: "PAWAPAY_API_TOKEN doit être configuré dans les variables d’environnement Plesk." });
-      return;
-    }
-    try {
-      const { PawaPayClient } = await import("../lib/pawapay");
-      const env = creds.env;
-      const client = new PawaPayClient(creds.token, env);
-      const config = await client.getActiveConfiguration();
-      const responseTimeMs = Date.now() - start;
-      const providers = config.countries?.flatMap((c: { providers?: { nameDisplayedToCustomer?: string; provider: string }[]; country: string }) =>
-        (c.providers ?? []).map((p: { nameDisplayedToCustomer?: string; provider: string }) => p.nameDisplayedToCustomer ?? p.provider),
-      ) ?? [];
-
-      await db.insert(paymentRouteLogsTable).values({
-        gatewayId: gw.id, eventType: "test", status: "success",
-        responseTimeMs, adminId: adminId(req),
-        metadata: { env, operatorCount: providers.length },
-      });
-
-      res.json({
-        status: "connected",
-        responseTimeMs,
-        message: `PawaPay connecté (${responseTimeMs}ms) — ${providers.length} opérateur(s) actif(s) — env: ${env}`,
-        details: { env, operatorCount: providers.length, operators: providers.slice(0, 8) },
-      });
-    } catch (err) {
-      const responseTimeMs = Date.now() - start;
-      await db.insert(paymentRouteLogsTable).values({
-        gatewayId: gw.id, eventType: "test", status: "error",
-        responseTimeMs, errorMessage: (err as Error).message, adminId: adminId(req),
-      });
-      res.json({ status: "error", responseTimeMs, message: `Erreur PawaPay: ${(err as Error).message}` });
-    }
+  if (!isSupportedGatewaySlug(slug)) {
+    res.status(404).json({ error: "Passerelle introuvable" });
     return;
   }
+  const start = Date.now();
 
   /* ── Clapay: use dedicated client test ── */
   if (slug === "clapay" || slug.includes("clapay")) {
@@ -542,18 +539,22 @@ router.get("/admin/payment-routing/routes", requireAdmin, async (req: Request, r
     db.select({ id: mobileOperatorsTable.id, name: mobileOperatorsTable.name, slug: mobileOperatorsTable.slug }).from(mobileOperatorsTable),
   ]);
 
+  const visibleGateways = gateways.filter(g => isSupportedGatewaySlug(g.slug));
   const gwMap = new Map(gateways.map(g => [g.id, g]));
   const opMap = new Map(operators.map(o => [o.slug, o]));
 
-  const enriched = filtered.map(r => ({
-    ...r,
-    primaryGateway: r.primaryGatewayId ? gwMap.get(r.primaryGatewayId) : null,
-    secondaryGateway: r.secondaryGatewayId ? gwMap.get(r.secondaryGatewayId) : null,
-    tertiaryGateway: r.tertiaryGatewayId ? gwMap.get(r.tertiaryGatewayId) : null,
-    operator: opMap.get(r.operatorSlug) ?? null,
-  }));
+  const enriched = filtered.map(r => {
+    const route = routeWithoutLegacyGatewayIds(r, gwMap);
+    return {
+      ...route,
+      primaryGateway: route.primaryGatewayId ? gwMap.get(route.primaryGatewayId) : null,
+      secondaryGateway: route.secondaryGatewayId ? gwMap.get(route.secondaryGatewayId) : null,
+      tertiaryGateway: route.tertiaryGatewayId ? gwMap.get(route.tertiaryGatewayId) : null,
+      operator: opMap.get(r.operatorSlug) ?? null,
+    };
+  });
 
-  res.json({ routes: enriched, gateways, operators });
+  res.json({ routes: enriched, gateways: visibleGateways, operators });
 });
 
 router.post("/admin/payment-routing/routes", requireAdmin, async (req: Request, res: Response): Promise<void> => {
@@ -792,7 +793,7 @@ router.get("/admin/payment-routing/logs", requireAdmin, async (req: Request, res
    MATRIX — full country → operator → gateway view
    ═══════════════════════════════════════════════════════ */
 router.get("/admin/payment-routing/matrix", requireAdmin, async (_req: Request, res: Response): Promise<void> => {
-  const [operators, gateways, routes, countries] = await Promise.all([
+  const [operators, allGateways, allRoutes, countries] = await Promise.all([
     db.select().from(mobileOperatorsTable).orderBy(asc(mobileOperatorsTable.sortOrder)),
     db.select({
       id: paymentGatewaysTable.id,
@@ -808,6 +809,9 @@ router.get("/admin/payment-routing/matrix", requireAdmin, async (_req: Request, 
     ),
     db.select({ code: countriesTable.code, name: countriesTable.name, flag: countriesTable.flag }).from(countriesTable),
   ]);
+  const gateways = allGateways.filter(g => isSupportedGatewaySlug(g.slug));
+  const gatewayMap = new Map(allGateways.map(g => [g.id, g]));
+  const routes = allRoutes.map(route => routeWithoutLegacyGatewayIds(route, gatewayMap));
 
   /* Build country → operator slugs map */
   const countryOpMap = new Map<string, string[]>();
@@ -831,186 +835,6 @@ router.get("/admin/payment-routing/matrix", requireAdmin, async (_req: Request, 
     .sort((a, b) => a.name.localeCompare(b.name));
 
   res.json({ countries: countryList, operators, gateways, routes });
-});
-
-/* ═══════════════════════════════════════════════════════
-   PAWAPAY CORRESPONDENT SYNC
-   ═══════════════════════════════════════════════════════ */
-
-/**
- * POST /admin/payment-routing/pawapay-sync
- * Calls PawaPay getActiveConfiguration() and upserts mobile_operators + payment_routes
- * for every active correspondent found on the merchant account.
- */
-router.post("/admin/payment-routing/pawapay-sync", requireAdmin, async (req: Request, res: Response): Promise<void> => {
-  try {
-    /* 1. Resolve credentials from the Plesk environment only. */
-    const { resolvePawaPayCredentials } = await import("../lib/gateway-credentials");
-    const credentials = await resolvePawaPayCredentials();
-    if (!credentials) {
-      res.status(400).json({ error: "Configurez PAWAPAY_API_TOKEN dans les variables d’environnement Plesk." });
-      return;
-    }
-
-    /* 2. Find PawaPay gateway in DB */
-    const allGateways = await db.select().from(paymentGatewaysTable);
-    const gw = allGateways.find(g => g.slug.toLowerCase().includes("pawapay"));
-    if (!gw) {
-      res.status(400).json({ error: "Passerelle PawaPay introuvable. Créez-la d'abord dans l'onglet Passerelles (slug doit contenir 'pawapay')." });
-      return;
-    }
-
-    /* 3. Fetch active configuration from PawaPay */
-    const { PawaPayClient, ISO2_TO_ISO3 } = await import("../lib/pawapay");
-    const env = credentials.env;
-    const client = new PawaPayClient(credentials.token, env);
-    const config = await client.getActiveConfiguration();
-
-    /* 4. Build ISO3 → ISO2 reverse map */
-    const iso3ToIso2: Record<string, string> = {};
-    for (const [iso2, iso3] of Object.entries(ISO2_TO_ISO3)) {
-      iso3ToIso2[iso3] = iso2;
-    }
-
-    /* 5. Known canonical operator slugs */
-    const KNOWN_SLUGS = [
-      "mtn", "orange", "wave", "moov", "airtel", "mpesa", "free",
-      "expresso", "tmoney", "flooz", "mvola", "zamtel", "vodacom", "tigo",
-      "africell", "glo", "vodafone", "econet", "unitel", "tnm", "mobicash", "iam",
-    ];
-
-    const BRAND_COLORS: Record<string, string> = {
-      orange: "#FF7A00", mtn: "#FFCC00", wave: "#1E90FF", moov: "#00A651",
-      airtel: "#FF0000", mpesa: "#00A550", vodacom: "#E60000", vodafone: "#E60000",
-      tigo: "#009BDE", tmoney: "#00A3E0", flooz: "#FF6B00", mvola: "#007BC3",
-      free: "#CD0000", expresso: "#5B2D8E", zamtel: "#00843D", econet: "#005B33",
-      unitel: "#C8102E", tnm: "#0072CE", africell: "#00AEEF",
-      mobicash: "#009E60", iam: "#D4002C",
-    };
-
-    function providerToSlug(provider: string): string {
-      const s = provider.toLowerCase();
-      for (const slug of KNOWN_SLUGS) {
-        if (s === slug || s.startsWith(slug + "_") || s.endsWith("_" + slug) || s.includes("_" + slug + "_")) return slug;
-      }
-      return s.split("_")[0] ?? s;
-    }
-
-    /* 6. Build aggregated operator map: slug → { name, color, countryCodes } */
-    interface OpEntry { name: string; color: string; countryCodes: Set<string> }
-    const operatorMap = new Map<string, OpEntry>();
-    const routePairs: { countryCode: string; slug: string }[] = [];
-    const errors: string[] = [];
-
-    for (const countryData of config.countries ?? []) {
-      const iso3 = countryData.country;
-      const iso2 = iso3ToIso2[iso3];
-      if (!iso2) { errors.push(`ISO-3 inconnu: ${iso3}`); continue; }
-
-      for (const prov of countryData.providers ?? []) {
-        const slug = providerToSlug(prov.provider);
-        const displayName = prov.nameDisplayedToCustomer ?? prov.provider;
-        const color = BRAND_COLORS[slug] ?? "#7C3AED";
-
-        if (!operatorMap.has(slug)) {
-          operatorMap.set(slug, { name: displayName, color, countryCodes: new Set() });
-        }
-        operatorMap.get(slug)!.countryCodes.add(iso2);
-        routePairs.push({ countryCode: iso2, slug });
-      }
-    }
-
-    /* 7. Upsert mobile_operators */
-    let operatorsCreated = 0;
-    let operatorsUpdated = 0;
-    const existingOps = await db.select().from(mobileOperatorsTable);
-    const existingOpMap = new Map(existingOps.map(o => [o.slug, o]));
-
-    for (const [slug, entry] of operatorMap) {
-      const countryCodes = Array.from(entry.countryCodes);
-      const existing = existingOpMap.get(slug);
-
-      if (existing) {
-        const merged = Array.from(new Set([...(existing.countryCodes as string[]), ...countryCodes]));
-        await db.update(mobileOperatorsTable)
-          .set({ color: entry.color, countryCodes: merged, active: true })
-          .where(eq(mobileOperatorsTable.slug, slug));
-        operatorsUpdated++;
-      } else {
-        await db.insert(mobileOperatorsTable).values({
-          slug, name: entry.name, color: entry.color, active: true, countryCodes,
-        });
-        operatorsCreated++;
-      }
-    }
-
-    /* 8. Upsert payment_routes (deposit)
-     *
-     * IMPORTANT: admin-configured routes are NEVER overwritten.
-     * - If a route already has a primaryGatewayId set → keep it as-is (admin choice).
-     *   We only add PawaPay as secondaryGateway if the slot is empty, so it can serve
-     *   as fallback without displacing the chosen primary.
-     * - If a route exists with no primary → PawaPay becomes primary.
-     * - If no route exists at all → create one with PawaPay as primary.
-     */
-    let routesCreated = 0;
-    let routesUpdated = 0;
-    let routesSkipped = 0;
-    const existingRoutes = await db.select().from(paymentRoutesTable)
-      .where(eq(paymentRoutesTable.transactionType, "deposit"));
-    const existingRouteMap = new Map(existingRoutes.map(r => [`${r.countryCode}:${r.operatorSlug}`, r]));
-
-    for (const { countryCode, slug } of routePairs) {
-      const key = `${countryCode}:${slug}`;
-      const existing = existingRouteMap.get(key);
-
-      try {
-        if (existing) {
-          if (!existing.primaryGatewayId) {
-            /* Route exists but has no primary yet — PawaPay fills the slot */
-            await db.update(paymentRoutesTable)
-              .set({ primaryGatewayId: gw.id, active: true, maintenanceMode: false })
-              .where(eq(paymentRoutesTable.id, existing.id));
-            routesUpdated++;
-          } else if (existing.primaryGatewayId !== gw.id && !existing.secondaryGatewayId) {
-            /* Admin already chose a different primary — add PawaPay as secondary fallback */
-            await db.update(paymentRoutesTable)
-              .set({ secondaryGatewayId: gw.id })
-              .where(eq(paymentRoutesTable.id, existing.id));
-            routesUpdated++;
-          } else {
-            /* Route already fully configured — do not touch */
-            routesSkipped++;
-          }
-        } else {
-          await db.insert(paymentRoutesTable).values({
-            countryCode, operatorSlug: slug, transactionType: "deposit",
-            primaryGatewayId: gw.id, active: true, maintenanceMode: false,
-          });
-          routesCreated++;
-        }
-      } catch (err) {
-        errors.push(`Route ${countryCode}/${slug}: ${(err as Error).message}`);
-      }
-    }
-
-    logger.info({ operatorsCreated, operatorsUpdated, routesCreated, routesUpdated, routesSkipped, env }, "[PawaPay Sync] Sync complete");
-
-    res.json({
-      success: true,
-      summary: {
-        env, gateway: gw.name,
-        countries: (config.countries ?? []).length,
-        providers: routePairs.length,
-        operatorsCreated, operatorsUpdated,
-        routesCreated, routesUpdated, routesSkipped,
-        errors,
-      },
-    });
-  } catch (err) {
-    logger.error({ err }, "[PawaPay Sync] Error");
-    res.status(500).json({ error: `Synchronisation échouée: ${(err as Error).message}` });
-  }
 });
 
 /* ═══════════════════════════════════════════════════════
@@ -1053,7 +877,7 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
     FROM payment_route_logs
     WHERE event_type = 'payment'
       AND created_at >= ${sevenDaysAgo}
-      AND metadata->>'gateway' IN ('clapay','pawapay','banffpay','feexpay')
+      AND metadata->>'gateway' IN ('clapay','banffpay','feexpay')
     GROUP BY 1, 2, 3
     ORDER BY 3 DESC
   `);
@@ -1065,11 +889,11 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
         WHEN external_deposit_id LIKE 'clapay:%' THEN 'clapay'
         WHEN external_deposit_id LIKE 'banffpay:%' THEN 'banffpay'
         WHEN external_deposit_id LIKE 'feexpay:%' THEN 'feexpay'
-        ELSE 'pawapay'
       END AS gateway,
       COUNT(*)::int AS pending_count
     FROM transactions
     WHERE type = 'recharge' AND status = 'pending'
+      AND (external_deposit_id LIKE 'clapay:%' OR external_deposit_id LIKE 'banffpay:%' OR external_deposit_id LIKE 'feexpay:%')
     GROUP BY 1
   `);
 
@@ -1087,13 +911,12 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
 
   const gateways: Record<string, GatewayData> = {
     clapay:  { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
-    pawapay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
     banffpay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
     feexpay: { today: { success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 }, pending: 0, days: [] },
   };
 
   /* Map logs into structure */
-  const dayMap: Record<string, Record<string, DayEntry>> = { clapay: {}, pawapay: {}, banffpay: {}, feexpay: {} };
+  const dayMap: Record<string, Record<string, DayEntry>> = { clapay: {}, banffpay: {}, feexpay: {} };
   for (const row of (logsRaw as { rows: Record<string, unknown>[] }).rows ?? (logsRaw as unknown as Record<string, unknown>[])) {
     const gw = String(row.gateway ?? "");
     if (!(gw in gateways)) continue;
@@ -1123,7 +946,7 @@ router.get("/admin/payment-routing/gateway-stats", requireAdminJwt, async (_req,
     const d = new Date(Date.now() - (6 - i) * 24 * 60 * 60 * 1000);
     return d.toISOString().slice(0, 10);
   });
-  for (const gw of ["clapay", "pawapay", "banffpay", "feexpay"]) {
+  for (const gw of ["clapay", "banffpay", "feexpay"]) {
     gateways[gw].days = dayLabels.map(d => dayMap[gw][d] ?? { day: d, success: 0, error: 0, timeout: 0, avgLatencyMs: 0, totalXof: 0 });
   }
 

@@ -301,13 +301,11 @@ app.use(
 );
 
 /* ── Body parsing — capture raw body for webhook signature verification ──
- * Webhook paths (PawaPay, Clapay) need the raw bytes for HMAC/digest check.
+ * Webhook paths need raw bytes for provider signature checks.
  * Regular API routes are capped at 256 KB to prevent request amplification.
  * Webhook routes are capped at 1 MB (gateway payloads are always < 10 KB,
  * but 1 MB gives room without being dangerously large).                   */
 const WEBHOOK_PATHS_SET = new Set([
-  "/api/wallet/pawapay/webhook",
-  "/api/wallet/pawapay/refund-webhook",
   "/api/wallet/clapay/webhook",
   "/api/wallet/feexpay/webhook",
 ]);

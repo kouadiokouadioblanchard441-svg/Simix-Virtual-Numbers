@@ -2,18 +2,17 @@
  * PaymentRouterService — intelligent dynamic payment gateway routing
  *
  * Reads `payment_routes` + `payment_gateways` from PostgreSQL.
- * Decides Clapay vs PawaPay per country + operator — zero hardcoded logic.
+ * Resolves an enabled gateway per country + operator from the routing tables.
  * Falls back to secondary/tertiary gateway automatically on failure.
  */
 import { db, mobileOperatorsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { resolvePaymentRoute, type ResolvedRoute } from "../routes/admin-payment-routing";
-import { PawaPayClient, getProviderForCountry } from "./pawapay";
 import { ClapayClient } from "./clapay";
 import { BanffPayClient } from "./banffpay";
 import { resolveBanffPayCollectionConfig } from "./banffpay-collection";
 import { FeexpayClient, getFeexpayNetworkCode } from "./feexpay";
-import { resolveBanffPayCredentials, resolvePawaPayCredentials, resolveClapayCredentials, resolveFeexpayCredentials, resolveFeexpayWebhookSecret } from "./gateway-credentials";
+import { resolveBanffPayCredentials, resolveClapayCredentials, resolveFeexpayCredentials, resolveFeexpayWebhookSecret } from "./gateway-credentials";
 import { logger } from "./logger";
 
 /* ── Operator slug normalizer ────────────────────────────────────────────
@@ -66,15 +65,6 @@ async function resolveOperatorSlugFromDb(methodSlug: string): Promise<string | n
 }
 
 /* ── Resolved gateway descriptors ───────────────────────────────────── */
-export interface RouterResultPawaPay {
-  type: "pawapay";
-  client: PawaPayClient;
-  gatewayId: string;
-  gatewaySlug: string;
-  gatewayName: string;
-  routeId: string;
-  priority: "primary" | "secondary" | "tertiary";
-}
 export interface RouterResultClapay {
   type: "clapay";
   client: ClapayClient;
@@ -103,7 +93,7 @@ export interface RouterResultFeexpay {
   routeId: string;
   priority: "primary" | "secondary" | "tertiary";
 }
-export type RouterResult = RouterResultPawaPay | RouterResultClapay | RouterResultBanffPay | RouterResultFeexpay;
+export type RouterResult = RouterResultClapay | RouterResultBanffPay | RouterResultFeexpay;
 
 export class GatewayRouteUnavailableError extends Error {
   constructor(message: string) {
@@ -114,12 +104,6 @@ export class GatewayRouteUnavailableError extends Error {
 
 /* ── Build clients from server environment credentials; route URLs remain
  * non-secret gateway metadata. ── */
-async function buildPawaPayClient(): Promise<PawaPayClient | null> {
-  const creds = await resolvePawaPayCredentials();
-  if (!creds) return null;
-  return new PawaPayClient(creds.token, creds.env);
-}
-
 async function buildClapayClient(route: ResolvedRoute): Promise<ClapayClient | null> {
   const creds = await resolveClapayCredentials(route.apiUrl);
   if (!creds) return null;
@@ -169,15 +153,6 @@ export async function resolveGateway(
   /* 3. Build and return the correct client */
   const slug = route.gatewaySlug.toLowerCase();
 
-  if (slug.includes("pawapay") || slug === "pawapay") {
-    const client = await buildPawaPayClient();
-    if (!client) {
-      logger.warn({ routeId: route.routeId }, "[PaymentRouter] PawaPay route found but no API token available");
-      return null;
-    }
-    return { type: "pawapay", client, gatewayId: route.gatewayId, gatewaySlug: route.gatewaySlug, gatewayName: route.gatewayName, routeId: route.routeId, priority: route.priority };
-  }
-
   if (slug.includes("clapay") || slug === "clapay") {
     const client = await buildClapayClient(route);
     if (!client) {
@@ -223,5 +198,3 @@ export async function resolveGateway(
   logger.warn({ gatewaySlug: route.gatewaySlug }, "[PaymentRouter] Unknown gateway slug — cannot build client");
   throw new GatewayRouteUnavailableError("La passerelle sélectionnée n'est pas prise en charge.");
 }
-
-export { getProviderForCountry };

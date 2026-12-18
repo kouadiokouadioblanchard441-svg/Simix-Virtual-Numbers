@@ -27,6 +27,73 @@ export interface FeexpayPaymentResponse {
   [key: string]: unknown;
 }
 
+export interface FeexpayNigeriaBankTransfer {
+  amountExpected: number;
+  accountName: string;
+  accountNumber: string;
+  bankName: string;
+  bankCode?: string;
+  expiresAt: string;
+}
+
+export type FeexpayNigeriaBankTransferResult =
+  | { status: "ready"; bankTransfer: FeexpayNigeriaBankTransfer }
+  | { status: "amount_mismatch" | "missing_details" | "invalid_expiry" | "expired" };
+
+export function normalizeFeexpayNigeriaBankTransfer(
+  response: FeexpayPaymentResponse,
+  requestedAmount: number,
+  nowMs = Date.now(),
+): FeexpayNigeriaBankTransferResult {
+  const amountExpected = Number(response.amount_expected ?? requestedAmount);
+  if (!Number.isSafeInteger(amountExpected) || amountExpected <= 0 || amountExpected !== requestedAmount) {
+    return { status: "amount_mismatch" };
+  }
+
+  const account = response.bank_account;
+  const accountName = typeof account?.account_name === "string"
+    ? account.account_name.replace(/[\r\n]/g, " ").trim().slice(0, 120)
+    : "";
+  const accountNumber = typeof account?.account_number === "string"
+    ? account.account_number.replace(/[\r\n]/g, "").trim().slice(0, 40)
+    : "";
+  const bankName = typeof account?.bank_name === "string"
+    ? account.bank_name.replace(/[\r\n]/g, " ").trim().slice(0, 80)
+    : "";
+  const expiresAt = typeof account?.expires_at === "string" ? account.expires_at.trim().slice(0, 50) : "";
+  if (!accountName || !/^[A-Za-z0-9-]{1,40}$/.test(accountNumber) || !bankName) {
+    return { status: "missing_details" };
+  }
+
+  const expiresAtMs = Date.parse(expiresAt);
+  if (!expiresAt || !Number.isFinite(expiresAtMs)) return { status: "invalid_expiry" };
+  if (expiresAtMs <= nowMs) return { status: "expired" };
+
+  const bankCode = typeof account?.bank_code === "string" &&
+    /^[A-Za-z0-9_-]{1,32}$/.test(account.bank_code)
+    ? account.bank_code
+    : undefined;
+  return {
+    status: "ready",
+    bankTransfer: {
+      amountExpected,
+      accountName,
+      accountNumber,
+      bankName,
+      ...(bankCode ? { bankCode } : {}),
+      expiresAt,
+    },
+  };
+}
+
+export function isFeexpayNigeriaBankTransferActive(
+  bankTransfer: FeexpayNigeriaBankTransfer,
+  nowMs = Date.now(),
+): boolean {
+  const expiresAtMs = Date.parse(bankTransfer.expiresAt);
+  return Number.isFinite(expiresAtMs) && expiresAtMs > nowMs;
+}
+
 export interface FeexpayBank {
   code: string;
   name: string;

@@ -13,7 +13,7 @@ Merchant payouts use `CASHIN` with the `API` tunnel, not a guessed `CASHOUT` ope
 
 **Why:** English withdrawal terminology and legacy client method names misleadingly suggested a separate cashout endpoint; the official payment-mode and initiation DTO documentation explicitly describes `CASHIN (PAYOUT)`.
 
-**How to apply:** Check https://docs.clapay.app/docs/nowallet/schemas/InitPaymentModelDTO and https://docs.clapay.app/docs/nowallet/metadata/operators-data when modifying payouts. Unlike PawaPay's documented UUID-based idempotence, Clapay initiation must not be resubmitted after an uncertain outcome. Recover a missing signature only from a callback candidate checked against the authenticated status API and the original immutable transaction identity.
+**How to apply:** Check https://docs.clapay.app/docs/nowallet/schemas/InitPaymentModelDTO and https://docs.clapay.app/docs/nowallet/metadata/operators-data when modifying payouts. Clapay initiation must not be resubmitted after an uncertain outcome. Recover a missing signature only from a callback candidate checked against the authenticated status API and the original immutable transaction identity.
 
 The live operator catalogue can omit the entire legacy `code` object while retaining active operators, short `codeoperator`, and method-specific OTP/instruction data. Missing long-code metadata is not proof that an operator is unavailable; still reject inactive operators and explicit method denials.
 
