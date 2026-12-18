@@ -24,6 +24,14 @@ const PAYMENT_METHODS = [
   { name: "MVola",             slug: "mvola",           description: "MG (Madagascar)",               color: "#E30613", recommended: false, sortOrder: 120 },
   /* ── Southern Africa ── */
   { name: "EcoCash (Econet)",  slug: "econet",         description: "ZW (Zimbabwe)",                 color: "#009900", recommended: false, sortOrder: 130 },
+  { name: "Celtiis Money",     slug: "celtiis_money",  description: "Celtiis Benin",                  color: "#6B7280", recommended: false, sortOrder: 140 },
+  { name: "Djamo",             slug: "djamo_money",    description: "Djamo Côte d’Ivoire",            color: "#292929", recommended: false, sortOrder: 150 },
+  { name: "Coris Money",       slug: "coris_money",    description: "Coris Bénin",                    color: "#1D4ED8", recommended: false, sortOrder: 160 },
+  { name: "B-MO",              slug: "bmo_money",      description: "B-MO Bénin",                      color: "#16A34A", recommended: false, sortOrder: 170 },
+  { name: "Virement bancaire", slug: "bank_transfer_ng", description: "Nigeria · compte bancaire virtuel FeexPay", color: "#166534", recommended: false, sortOrder: 180 },
+  { name: "Pay with Bank", slug: "pay_with_bank_ng", description: "Nigeria · paiement via votre banque", color: "#15803D", recommended: false, sortOrder: 190 },
+  { name: "Carte bancaire", slug: "feexpay_card", description: "Paiement sécurisé par carte via FeexPay", color: "#1D4ED8", recommended: false, sortOrder: 200 },
+  { name: "PI SPI", slug: "feexpay_pi_spi", description: "Paiement instantané BCEAO · zone UEMOA", color: "#0F766E", recommended: false, sortOrder: 210 },
 ] as const;
 
 export async function seedPaymentMethods(): Promise<void> {

@@ -1,10 +1,10 @@
 ---
 name: FeexPay direct Payins
-description: FeexPay's documented single-step Mobile Money channels and customer OTP requirements.
+description: FeexPay's documented Mobile Money, Nigeria bank, card, and PI SPI collection contracts.
 ---
 
-Only route direct Payins through documented network endpoints that do not need a customer-entered provider OTP. The current wallet flow does not collect FeexPay's OTP, so Coris and B-MO must stay unavailable until that interaction is built end to end.
+Route documented Mobile Money through network-specific API v2 endpoints. Orange Burkina requires a customer OTP before initiation; Coris requires a second request with the SMS OTP; B-MO requires initiation, reference-based confirmation, and cancellation within one minute. B-MO phone numbers stay local with the leading zero and no country prefix. Nigeria offers Bank Transfer (temporary bank account details) and Pay with Bank (provider redirect), not Mobile Money. Card uses the hosted `/requesttopay/init` checkout, is documented for XOF, and requires FeexPay merchant KYB. PI SPI is a separate UEMOA payment flow and FeexPay must activate it on the merchant shop before requests are enabled. Ghana network labels alone do not establish an active direct Payin endpoint.
 
-**Why:** FeexPay documents Coris as a two-call OTP flow and B-MO as a three-call OTP/confirm/cancel flow. Sending only the initial request can leave the customer unable to complete payment.
+**Why:** Each network has a different documented OTP contract. Reusing the generic one-step request or storing a customer code can cause failed or duplicate debits and exposes a payment credential.
 
-**How to apply:** Re-check FeexPay's network-specific API contract before adding an operator mapping. Keep deposits pending and require the status API to confirm terminal outcomes before wallet credit.
+**How to apply:** Verify the exact network endpoint and phone format, keep ambiguous deposits pending, and credit only after authoritative status verification. Gate card checkout on merchant KYB and PI SPI on explicit activation; do not force bank, card, or PI SPI flows through the Mobile Money endpoint.

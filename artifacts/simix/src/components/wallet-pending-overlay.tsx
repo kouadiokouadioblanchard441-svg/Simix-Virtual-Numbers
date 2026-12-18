@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Clock, ExternalLink, Loader2, AlertCircle, Copy, CheckCircle2 } from "lucide-react";
 import { formatFCFA } from "@/lib/format";
 import {
-  cancelDeposit, CancelError, clearPendingDeposit, fetchDepositStatus, loadPendingDeposit,
+  cancelDeposit, CancelError, clearPendingDeposit, confirmFeexpayOtp, fetchDepositStatus, loadPendingDeposit,
   savePendingDeposit, toDirectAction, type DirectAction,
 } from "@/lib/clapay-direct";
 
@@ -34,6 +34,16 @@ export function WalletPendingOverlay(p: Props) {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [operatorQr, setOperatorQr] = useState<string | null>(null);
+  const [otpChallenge, setOtpChallenge] = useState<{
+    type: "coris" | "bmo";
+    state: "initiating" | "awaiting_otp" | "confirming" | "confirmed" | "uncertain";
+    expiresAt: string | null;
+    expired: boolean;
+  } | null>(null);
+  const [customerOtp, setCustomerOtp] = useState("");
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpSubmitting, setOtpSubmitting] = useState(false);
+  const [otpBlocked, setOtpBlocked] = useState(false);
   const cbs = useRef(p);
   cbs.current = p;
 
@@ -63,6 +73,24 @@ export function WalletPendingOverlay(p: Props) {
         if (d.status === "completed") { clearPendingDeposit(); cbs.current.onSuccess(); return true; }
         if (d.status === "failed" || d.status === "cancelled" || d.status === "expired") {
           clearPendingDeposit(); cbs.current.onFailed(); return true;
+        }
+        const customerOtpType = d.customerOtpType;
+        if (customerOtpType === "coris" || customerOtpType === "bmo") {
+          const knownStates = ["initiating", "awaiting_otp", "confirming", "confirmed", "uncertain"] as const;
+          const state = knownStates.includes(d.customerOtpState as typeof knownStates[number])
+            ? d.customerOtpState as typeof knownStates[number]
+            : d.requiresCustomerOtp === true ? "awaiting_otp" : "uncertain";
+          const nextChallenge: NonNullable<typeof otpChallenge> = {
+            type: customerOtpType === "coris" ? "coris" : "bmo",
+            state,
+            expiresAt: typeof d.customerOtpExpiresAt === "string" ? d.customerOtpExpiresAt : null,
+            expired: d.customerOtpExpired === true,
+          };
+          setOtpChallenge(nextChallenge);
+          setOtpBlocked(state !== "awaiting_otp" || nextChallenge.expired);
+        } else if (d.requiresCustomerOtp === false) {
+          setOtpChallenge(null);
+          setOtpBlocked(false);
         }
         const next = toDirectAction(d);
         if (next.operatorPaymentUrl || next.paymentOtp || next.message) {
@@ -118,6 +146,37 @@ export function WalletPendingOverlay(p: Props) {
     }
   }
 
+  async function handleConfirmCustomerOtp() {
+    const otp = customerOtp.trim();
+    if (!otpChallenge || otpChallenge.state !== "awaiting_otp" || !/^\d{4,10}$/.test(otp) || otpSubmitting || otpBlocked) return;
+    setOtpSubmitting(true);
+    setOtpError(null);
+    setCustomerOtp("");
+    try {
+      const result = await confirmFeexpayOtp(p.depositId, otp);
+      if (result.status === "completed") {
+        clearPendingDeposit();
+        p.onSuccess();
+        return;
+      }
+      if (result.status === "failed" || result.status === "cancelled" || result.status === "expired") {
+        clearPendingDeposit();
+        p.onFailed();
+        return;
+      }
+      setOtpBlocked(true);
+      if (typeof result.message === "string") {
+        setAction(previous => ({ ...previous, message: result.message as string }));
+      }
+    } catch (error) {
+      const status = (error as Error & { status?: number }).status;
+      setOtpError((error as Error).message || "Impossible de confirmer le code.");
+      if (status === 502 || status === 409 || status === 410) setOtpBlocked(true);
+    } finally {
+      setOtpSubmitting(false);
+    }
+  }
+
   async function copyOtp() {
     if (!action.paymentOtp) return;
     try { await navigator.clipboard.writeText(action.paymentOtp); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
@@ -126,7 +185,19 @@ export function WalletPendingOverlay(p: Props) {
   const amountStr = p.currencyCode === "XOF" || p.currencyCode === "XAF"
     ? formatFCFA(p.localAmount)
     : `${p.localAmount.toLocaleString("fr-FR")} ${p.currencyCode}`;
-  const canCancel = p.depositId.startsWith("clapay:");
+  const otpExpiryTime = otpChallenge?.expiresAt ? Date.parse(otpChallenge.expiresAt) : null;
+  const otpSecondsRemaining = otpExpiryTime === null ? null : Math.max(0, Math.ceil((otpExpiryTime - Date.now()) / 1000));
+  const otpExpired = otpChallenge?.expired === true || otpSecondsRemaining === 0;
+  const canCancel = p.depositId.startsWith("clapay:") || (
+    p.depositId.startsWith("feexpay:") &&
+    !!otpChallenge &&
+    (otpChallenge.type === "bmo"
+      ? ["awaiting_otp", "confirmed", "uncertain"].includes(otpChallenge.state)
+      : otpChallenge.state === "awaiting_otp")
+  );
+  const isBankTransfer = p.methodName.toLowerCase().includes("virement bancaire");
+  const isHostedPayment = p.methodName.toLowerCase().includes("carte bancaire")
+    || p.methodName.toLowerCase().includes("pay with bank");
   const minutes = Math.floor(elapsed / 60);
   const timeStr = minutes > 0 ? `${minutes}m ${elapsed % 60}s` : `${elapsed}s`;
   const legacyUrl = p.paymentUrl;
@@ -167,6 +238,59 @@ export function WalletPendingOverlay(p: Props) {
           {action.message && (
             <div className="mt-4 p-3 bg-white/5 border border-white/10 rounded-2xl text-left" data-testid="text-pending-message">
               <p className="text-sm text-white/90 whitespace-pre-line break-words">{action.message}</p>
+            </div>
+          )}
+
+          {otpChallenge && (
+            <div className="mt-4 p-4 bg-white/5 border border-white/10 rounded-2xl text-left" data-testid="panel-feexpay-otp">
+              <p className="text-sm font-bold text-white">
+                {otpChallenge.type === "bmo" ? "Code SMS B-MO" : "Code SMS Coris"}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {otpChallenge.state === "awaiting_otp"
+                  ? "Saisissez le code reçu par SMS, jamais votre code PIN Mobile Money."
+                  : otpChallenge.state === "initiating"
+                    ? "FeexPay prépare l'envoi du code."
+                    : "Le code a été transmis; attendez la vérification sans le renvoyer."}
+              </p>
+              {otpSecondsRemaining !== null && (
+                <p className={`mt-2 text-xs font-semibold ${otpExpired ? "text-rose-300" : "text-amber-200"}`} data-testid="text-feexpay-otp-expiry">
+                  {otpExpired ? "Le code a expiré. Annulez puis recommencez." : `Code valable encore ${otpSecondsRemaining}s.`}
+                </p>
+              )}
+              {otpChallenge.state === "awaiting_otp" ? (
+                <>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={customerOtp}
+                    onChange={event => setCustomerOtp(event.target.value.replace(/\D/g, "").slice(0, 10))}
+                    disabled={otpBlocked || otpExpired || otpSubmitting}
+                    aria-label="Code OTP reçu par SMS"
+                    data-testid="input-feexpay-customer-otp"
+                    className="mt-3 w-full rounded-xl bg-black/30 border border-white/15 px-3 py-3 text-center text-lg font-mono tracking-[0.25em] text-white outline-none focus:border-violet-400 disabled:opacity-50"
+                    placeholder="Code reçu par SMS"
+                  />
+                  {otpError && (
+                    <p className="mt-2 text-xs text-rose-300" role="alert" data-testid="text-feexpay-otp-error">{otpError}</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleConfirmCustomerOtp}
+                    disabled={!/^\d{4,10}$/.test(customerOtp.trim()) || otpBlocked || otpExpired || otpSubmitting}
+                    data-testid="button-confirm-feexpay-otp"
+                    className="mt-3 w-full py-3 rounded-xl font-bold text-sm text-white bg-violet-600 disabled:opacity-40 flex items-center justify-center gap-2"
+                  >
+                    {otpSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Confirmer le code
+                  </button>
+                </>
+              ) : (
+                <p className="mt-3 text-xs text-amber-200" data-testid="text-feexpay-otp-verifying">
+                  Vérification en cours. Ne relancez pas le paiement.
+                </p>
+              )}
             </div>
           )}
 
@@ -214,15 +338,33 @@ export function WalletPendingOverlay(p: Props) {
           <div className="mt-4 p-3 bg-white/5 border border-white/10 rounded-2xl text-left">
             <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-1.5">Pendant ce temps</p>
             <ul className="space-y-1 text-xs text-muted-foreground">
-              <li>• Validez la demande sur votre téléphone</li>
-              <li>• Votre solde sera crédité automatiquement</li>
+              {isBankTransfer ? (
+                <>
+                  <li>• Effectuez le virement avec le montant exact avant l'expiration du compte</li>
+                  <li>• Le solde sera crédité après confirmation bancaire</li>
+                </>
+              ) : isHostedPayment ? (
+                <>
+                  <li>• Terminez le paiement sur la page sécurisée du prestataire</li>
+                  <li>• Le solde sera crédité après confirmation du paiement</li>
+                </>
+              ) : (
+                <>
+                  <li>• Validez la demande sur votre téléphone</li>
+                  <li>• Votre solde sera crédité automatiquement</li>
+                </>
+              )}
               <li>• Fermer cette fenêtre n'annule pas le paiement</li>
             </ul>
           </div>
 
           {elapsed >= DELAY_NOTICE_S && (
             <p className="mt-3 text-xs text-amber-300" data-testid="text-pending-delayed">
-              Toujours en attente de la confirmation de l'opérateur. Ce n'est pas un échec : la confirmation peut prendre quelques minutes.
+              {isBankTransfer
+                ? "Toujours en attente de la confirmation du virement. Ce n'est pas un échec : le traitement peut prendre quelques minutes."
+                : isHostedPayment
+                  ? "Toujours en attente de la confirmation du paiement. Ce n'est pas un échec : le prestataire peut prendre quelques minutes."
+                  : "Toujours en attente de la confirmation de l'opérateur. Ce n'est pas un échec : la confirmation peut prendre quelques minutes."}
             </p>
           )}
 

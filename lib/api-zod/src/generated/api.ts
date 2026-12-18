@@ -449,6 +449,15 @@ export const RechargeWalletBody = zod.object({
     .describe(
       "Operator-provided one-time code, required only when the selected gateway\/operator requires it",
     ),
+  bankCode: zod
+    .string()
+    .optional()
+    .describe("FeexPay bank code for Nigerian Pay with Bank deposits"),
+  firstName: zod.string().optional(),
+  lastName: zod.string().optional(),
+  email: zod.string().email().optional(),
+  city: zod.string().optional(),
+  zip: zod.string().optional(),
 });
 
 export const RechargeWalletResponse = zod
@@ -480,6 +489,19 @@ export const RechargeWalletResponse = zod
       operatorPaymentUrl: zod.string().nullish(),
       paymentOtp: zod.string().nullish(),
       message: zod.string().nullish(),
+      requiresCustomerOtp: zod.boolean().optional(),
+      customerOtpType: zod.enum(["coris", "bmo"]).nullish(),
+      customerOtpState: zod
+        .enum([
+          "initiating",
+          "awaiting_otp",
+          "confirming",
+          "confirmed",
+          "uncertain",
+        ])
+        .nullish(),
+      customerOtpExpiresAt: zod.coerce.date().nullish(),
+      customerOtpExpired: zod.boolean().optional(),
     }),
   );
 
@@ -494,8 +516,22 @@ export const GetWalletPaymentOptionsQueryParams = zod.object({
 export const GetWalletPaymentOptionsResponse = zod.object({
   gateway: zod.string(),
   requiresOtp: zod.boolean(),
+  otpAfterInitiation: zod
+    .boolean()
+    .optional()
+    .describe(
+      "Whether the selected operator sends an OTP after the deposit request starts",
+    ),
   instruction: zod.string().nullable(),
   operatorCode: zod.string().nullable(),
+  banks: zod
+    .array(
+      zod.object({
+        code: zod.string(),
+        name: zod.string(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -534,11 +570,24 @@ export const GetWalletDepositStatusResponse = zod
       operatorPaymentUrl: zod.string().nullish(),
       paymentOtp: zod.string().nullish(),
       message: zod.string().nullish(),
+      requiresCustomerOtp: zod.boolean().optional(),
+      customerOtpType: zod.enum(["coris", "bmo"]).nullish(),
+      customerOtpState: zod
+        .enum([
+          "initiating",
+          "awaiting_otp",
+          "confirming",
+          "confirmed",
+          "uncertain",
+        ])
+        .nullish(),
+      customerOtpExpiresAt: zod.coerce.date().nullish(),
+      customerOtpExpired: zod.boolean().optional(),
     }),
   );
 
 /**
- * @summary Cancel an owned pending Clapay payment
+ * @summary Cancel an owned pending payment when its gateway supports cancellation
  */
 export const CancelWalletDepositParams = zod.object({
   depositId: zod.coerce.string(),
@@ -573,6 +622,86 @@ export const CancelWalletDepositResponse = zod
       operatorPaymentUrl: zod.string().nullish(),
       paymentOtp: zod.string().nullish(),
       message: zod.string().nullish(),
+      requiresCustomerOtp: zod.boolean().optional(),
+      customerOtpType: zod.enum(["coris", "bmo"]).nullish(),
+      customerOtpState: zod
+        .enum([
+          "initiating",
+          "awaiting_otp",
+          "confirming",
+          "confirmed",
+          "uncertain",
+        ])
+        .nullish(),
+      customerOtpExpiresAt: zod.coerce.date().nullish(),
+      customerOtpExpired: zod.boolean().optional(),
+    }),
+  );
+
+/**
+ * @summary Confirm an owned FeexPay customer OTP challenge
+ */
+export const ConfirmFeexpayWalletDepositParams = zod.object({
+  depositId: zod.coerce.string(),
+});
+
+export const confirmFeexpayWalletDepositBodyOtpMin = 4;
+export const confirmFeexpayWalletDepositBodyOtpMax = 10;
+
+export const confirmFeexpayWalletDepositBodyOtpRegExp = new RegExp(
+  "^[0-9]{4,10}$",
+);
+
+export const ConfirmFeexpayWalletDepositBody = zod.object({
+  otp: zod
+    .string()
+    .min(confirmFeexpayWalletDepositBodyOtpMin)
+    .max(confirmFeexpayWalletDepositBodyOtpMax)
+    .regex(confirmFeexpayWalletDepositBodyOtpRegExp),
+});
+
+export const ConfirmFeexpayWalletDepositResponse = zod
+  .object({
+    id: zod.string(),
+    type: zod.enum(["recharge", "purchase", "refund"]),
+    amount: zod.number().int(),
+    status: zod.enum(["pending", "completed", "failed"]),
+    method: zod.string().optional(),
+    description: zod.string().optional(),
+    createdAt: zod.coerce.date(),
+    externalDepositId: zod.string().optional(),
+    pending: zod.boolean().optional(),
+    depositId: zod.string().optional(),
+    gateway: zod.string().optional(),
+    paymentMode: zod.enum(["API"]).optional(),
+    payment_url: zod.string().nullish(),
+    operatorPaymentUrl: zod.string().nullish(),
+    paymentOtp: zod.string().nullish(),
+    message: zod.string().nullish(),
+  })
+  .and(
+    zod.object({
+      pending: zod.boolean().optional(),
+      depositId: zod.string().optional(),
+      gateway: zod.string().optional(),
+      paymentMode: zod.enum(["API"]).optional(),
+      payment_url: zod.string().nullish(),
+      operatorPaymentUrl: zod.string().nullish(),
+      paymentOtp: zod.string().nullish(),
+      message: zod.string().nullish(),
+      requiresCustomerOtp: zod.boolean().optional(),
+      customerOtpType: zod.enum(["coris", "bmo"]).nullish(),
+      customerOtpState: zod
+        .enum([
+          "initiating",
+          "awaiting_otp",
+          "confirming",
+          "confirmed",
+          "uncertain",
+        ])
+        .nullish(),
+      customerOtpExpiresAt: zod.coerce.date().nullish(),
+      customerOtpExpired: zod.boolean().optional(),
     }),
   );
 

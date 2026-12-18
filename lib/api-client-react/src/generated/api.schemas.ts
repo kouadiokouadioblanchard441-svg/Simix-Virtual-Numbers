@@ -176,13 +176,28 @@ export interface RechargeInput {
   currencyCode?: string;
   /** Operator-provided one-time code, required only when the selected gateway/operator requires it */
   operatorOtp?: string;
+  /** FeexPay bank code for Nigerian Pay with Bank deposits */
+  bankCode?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  city?: string;
+  zip?: string;
 }
+
+export type WalletPaymentOptionsBanksItem = {
+  code: string;
+  name: string;
+};
 
 export interface WalletPaymentOptions {
   gateway: string;
   requiresOtp: boolean;
+  /** Whether the selected operator sends an OTP after the deposit request starts */
+  otpAfterInitiation?: boolean;
   instruction: string | null;
   operatorCode: string | null;
+  banks?: WalletPaymentOptionsBanksItem[];
 }
 
 export type RechargeResponsePaymentMode =
@@ -190,6 +205,27 @@ export type RechargeResponsePaymentMode =
 
 export const RechargeResponsePaymentMode = {
   API: "API",
+} as const;
+
+export type RechargeResponseCustomerOtpType =
+  | (typeof RechargeResponseCustomerOtpType)[keyof typeof RechargeResponseCustomerOtpType]
+  | null;
+
+export const RechargeResponseCustomerOtpType = {
+  coris: "coris",
+  bmo: "bmo",
+} as const;
+
+export type RechargeResponseCustomerOtpState =
+  | (typeof RechargeResponseCustomerOtpState)[keyof typeof RechargeResponseCustomerOtpState]
+  | null;
+
+export const RechargeResponseCustomerOtpState = {
+  initiating: "initiating",
+  awaiting_otp: "awaiting_otp",
+  confirming: "confirming",
+  confirmed: "confirmed",
+  uncertain: "uncertain",
 } as const;
 
 export type TransactionType =
@@ -245,7 +281,21 @@ export type RechargeResponse = Transaction & {
   operatorPaymentUrl?: string | null;
   paymentOtp?: string | null;
   message?: string | null;
+  requiresCustomerOtp?: boolean;
+  customerOtpType?: RechargeResponseCustomerOtpType;
+  customerOtpState?: RechargeResponseCustomerOtpState;
+  customerOtpExpiresAt?: string | null;
+  customerOtpExpired?: boolean;
 };
+
+export interface FeexpayOtpConfirmationInput {
+  /**
+   * @minLength 4
+   * @maxLength 10
+   * @pattern ^[0-9]{4,10}$
+   */
+  otp: string;
+}
 
 export interface DashboardSummary {
   balance: number;

@@ -505,7 +505,7 @@ function OperatorList({
 function StepBar({ step }: { step: 1 | 2 | 3 }) {
   const steps = [
     { n: 1, label: "Pays" },
-    { n: 2, label: "Opérateur" },
+    { n: 2, label: "Méthode" },
     { n: 3, label: "Montant" },
   ];
   return (
@@ -616,6 +616,12 @@ function DepositContent() {
   const [pendingHidden, setPendingHidden] = useState(false);
   const [operatorOtp, setOperatorOtp] = useState("");
   const [otpRequestedFor, setOtpRequestedFor] = useState<string | null>(null);
+  const [bankCode, setBankCode] = useState("");
+  const [cardFirstName, setCardFirstName] = useState("");
+  const [cardLastName, setCardLastName] = useState("");
+  const [cardEmail, setCardEmail] = useState("");
+  const [cardCity, setCardCity] = useState("");
+  const [cardZip, setCardZip] = useState("");
   const [currencyInfo, setCurrencyInfo] = useState<CurrencyInfo | null>(null);
 
   /* Restore pending Clapay checkout if user navigated back from payment page */
@@ -657,6 +663,12 @@ function DepositContent() {
   useEffect(() => {
     setOperatorOtp("");
     setOtpRequestedFor(null);
+    setBankCode("");
+    setCardFirstName("");
+    setCardLastName("");
+    setCardEmail("");
+    setCardCity("");
+    setCardZip("");
   }, [selectedCountry?.code, selectedMethod?.slug]);
 
   const prevCountry = useRef<string | null>(null);
@@ -689,7 +701,31 @@ function DepositContent() {
   /* Minimum displayed in local currency */
   const minLocal   = isFxCurrency ? Math.ceil(minDeposit / clientRate) : minDeposit;
   const amountValid = amountXof >= minDeposit;
-  const canConfirm = !!selectedCountry && !!selectedMethod && phone.length >= 6 && amountValid && !confirming && optionsReady && (!requiresOtp || operatorOtp.trim().length > 0);
+  const isNigeriaBankMethod = selectedMethod?.slug === "bank_transfer_ng" || selectedMethod?.slug === "pay_with_bank_ng";
+  const isPayWithBank = selectedMethod?.slug === "pay_with_bank_ng";
+  const isCardMethod = selectedMethod?.slug === "feexpay_card";
+  const isPiSpiMethod = selectedMethod?.slug === "feexpay_pi_spi";
+  const phoneRequired = !isNigeriaBankMethod;
+  const nameDetailsValid = !(isCardMethod || isPiSpiMethod) || (
+    cardFirstName.trim().length > 0 &&
+    cardLastName.trim().length > 0
+  );
+  const cardDetailsValid = !isCardMethod || (
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cardEmail.trim()) &&
+    cardCity.trim().length > 0 &&
+    cardZip.trim().length > 0
+  );
+  const canConfirm =
+    !!selectedCountry &&
+    !!selectedMethod &&
+    (!phoneRequired || phone.replace(/\D/g, "").length >= 6) &&
+    (!isPayWithBank || (!!bankCode && !!payOptions?.banks.some(bank => bank.code === bankCode))) &&
+    nameDetailsValid &&
+    cardDetailsValid &&
+    amountValid &&
+    !confirming &&
+    optionsReady &&
+    (!requiresOtp || operatorOtp.trim().length > 0);
 
   const dialCode = selectedCountry?.dialCode ?? "";
 
@@ -736,6 +772,12 @@ function DepositContent() {
           dialCode: selectedCountry.dialCode,
           currencyCode: currencyCode !== "XOF" ? currencyCode : undefined,
           operatorOtp: otpToSend,
+          bankCode: isPayWithBank ? bankCode : undefined,
+          firstName: isCardMethod || isPiSpiMethod ? cardFirstName.trim() : undefined,
+          lastName: isCardMethod || isPiSpiMethod ? cardLastName.trim() : undefined,
+          email: isCardMethod ? cardEmail.trim() : undefined,
+          city: isCardMethod ? cardCity.trim() : undefined,
+          zip: isCardMethod ? cardZip.trim() : undefined,
         },
       });
 
@@ -913,7 +955,7 @@ function DepositContent() {
             )}
           >
             <Smartphone className="w-3.5 h-3.5" />
-            Mobile Money
+            Paiements
           </button>
           <button
             type="button"
@@ -1025,10 +1067,10 @@ function DepositContent() {
                 <p className="text-xs font-bold text-foreground uppercase tracking-wider">Détails du paiement</p>
               </div>
 
-              {/* Phone */}
-              <div className="space-y-1.5">
+              {/* Phone is not required for Nigerian bank deposits */}
+              {phoneRequired && <div className="space-y-1.5">
                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-0.5">
-                  Numéro de téléphone
+                  {isCardMethod ? "Téléphone du titulaire" : "Numéro de téléphone"}
                 </label>
                 <div className="flex gap-0 rounded-2xl overflow-hidden border border-card-border bg-card focus-within:border-primary/50 transition-all shadow-sm">
                   <div className="flex items-center gap-2 px-3 py-3 bg-secondary/40 border-r border-card-border flex-shrink-0">
@@ -1040,7 +1082,7 @@ function DepositContent() {
                     inputMode="numeric"
                     value={phone}
                     onChange={e => setPhone(e.target.value.replace(/\D/g, "").slice(0, 12))}
-                    placeholder="07 00 00 00 00"
+                    placeholder={selectedCountry?.code === "NG" ? "801 234 5678" : "07 00 00 00 00"}
                     className="flex-1 px-3 py-3 text-sm font-semibold text-foreground bg-transparent focus:outline-none placeholder:font-normal placeholder:text-muted-foreground"
                   />
                   {phone && (
@@ -1049,7 +1091,36 @@ function DepositContent() {
                     </button>
                   )}
                 </div>
-              </div>
+              </div>}
+
+              {(isCardMethod || isPiSpiMethod) && (
+                <div className="space-y-3 rounded-2xl border border-card-border bg-card/60 p-3">
+                  <p className="text-xs font-bold text-foreground">
+                    {isPiSpiMethod ? "Informations pour le paiement PI SPI" : "Informations pour le paiement sécurisé"}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={cardFirstName} onChange={e => setCardFirstName(e.target.value)}
+                      autoComplete="given-name" maxLength={80} placeholder="Prénom"
+                      className="min-w-0 rounded-xl border border-card-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50" />
+                    <input value={cardLastName} onChange={e => setCardLastName(e.target.value)}
+                      autoComplete="family-name" maxLength={80} placeholder="Nom"
+                      className="min-w-0 rounded-xl border border-card-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50" />
+                  </div>
+                  {isCardMethod && <>
+                    <input type="email" value={cardEmail} onChange={e => setCardEmail(e.target.value)}
+                      autoComplete="email" maxLength={160} placeholder="Adresse e-mail"
+                      className="w-full rounded-xl border border-card-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50" />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input value={cardCity} onChange={e => setCardCity(e.target.value)}
+                        autoComplete="address-level2" maxLength={100} placeholder="Ville"
+                        className="min-w-0 rounded-xl border border-card-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50" />
+                      <input value={cardZip} onChange={e => setCardZip(e.target.value)}
+                        autoComplete="postal-code" maxLength={20} placeholder="Code postal"
+                        className="min-w-0 rounded-xl border border-card-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50" />
+                    </div>
+                  </>}
+                </div>
+              )}
 
               {/* Payment options (gateway-resolved by the server) */}
               {optionsQuery.isLoading || optionsQuery.isFetching ? (
@@ -1072,6 +1143,20 @@ function DepositContent() {
                   )}
                 </>
               ) : null}
+
+              {isPayWithBank && optionsReady && (
+                <div className="space-y-1.5">
+                  <label htmlFor="feexpay-ng-bank" className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-0.5">
+                    Banque nigériane
+                  </label>
+                  <select id="feexpay-ng-bank" value={bankCode} onChange={e => setBankCode(e.target.value)}
+                    className="w-full rounded-2xl border border-card-border bg-card px-3 py-3 text-sm text-foreground outline-none focus:border-primary/50"
+                    data-testid="select-feexpay-ng-bank">
+                    <option value="">Choisissez une banque</option>
+                    {(payOptions?.banks ?? []).map(bank => <option key={bank.code} value={bank.code}>{bank.name}</option>)}
+                  </select>
+                </div>
+              )}
 
               {requiresOtp && (
                 <DepositOperatorOtp value={operatorOtp} onChange={setOperatorOtp} disabled={confirming} />
@@ -1203,7 +1288,7 @@ function DepositContent() {
 
               {/* Instructions */}
               <AnimatePresence>
-                {parsedAmount > 0 && amountValid && phone.length >= 6 && (
+                {parsedAmount > 0 && amountValid && (!phoneRequired || phone.replace(/\D/g, "").length >= 6) && (
                   <motion.div
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}

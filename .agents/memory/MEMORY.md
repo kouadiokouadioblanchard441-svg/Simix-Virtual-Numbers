@@ -17,7 +17,7 @@
 - [Email provider table empty despite valid key](email-provider-empty-table.md) — Resend auto-seed can silently never fire; check email_providers directly and seed manually if empty; resending old queued emails is useless since OTP codes expire in 10min, use resend-otps.ts for fresh codes.
 - [PawaPay payout eligibility](pawapay-payout-eligibility.md) — show the full country/operator catalogue with live status, but submit only providers enabled for PAYOUT.
 - [BanffPay collection contract](banffpay-collection-contract.md) — status lookup returns only final status and merchant ID; reconcile against the stored unique reference, and never infer API coverage from pricing.
-- [FeexPay direct Payins](feexpay-direct-payins.md) — Coris and B-MO require customer OTP confirmation; keep them unavailable until the wallet supports that interaction.
+- [FeexPay direct Payins](feexpay-direct-payins.md) — separate mobile, bank, card, and PI SPI flows; gate card and PI SPI on merchant approvals.
 - [AI token balance visibility](ai-token-balance-visibility.md) — OpenAI/Anthropic inference APIs may not expose cash balance; show verified health, exhaustion and rate-limit data instead.
 - [Transactional email visual style](transactional-email-style.md) — auth emails use one inline-styled, Gmail/mobile-safe template with clean sans-serif typography and blue verification accents.
 - [Email fallback idempotency](email-fallback-idempotency.md) — ambiguous provider outcomes must stay affined to that provider; never cross-fallback until non-delivery is certain.

@@ -11,6 +11,12 @@ import { sendDepositCreditAlert } from "./telegram";
 
 export const FEEXPAY_DEPOSIT_PREFIX = "feexpay:";
 
+export interface FeexpayOtpChallenge {
+  kind: "coris" | "bmo";
+  state: "initiating" | "awaiting_otp" | "confirming" | "confirmed" | "uncertain";
+  expiresAt?: string;
+}
+
 export interface FeexpayDepositMeta {
   gatewayConfigId: string;
   network: string;
@@ -20,6 +26,17 @@ export interface FeexpayDepositMeta {
   phoneNumber: string;
   idempotencyKey: string;
   providerReference?: string;
+  otpChallenge?: FeexpayOtpChallenge;
+  paymentUrl?: string;
+  bankTransfer?: {
+    amountExpected: number;
+    accountName: string;
+    accountNumber: string;
+    bankName: string;
+    bankCode?: string;
+    expiresAt: string;
+  };
+  message?: string;
 }
 
 export function makeFeexpayDepositId(trackingId: string): string {
@@ -37,7 +54,13 @@ export function extractFeexpayTrackingId(externalDepositId: string): string | nu
 }
 
 export function serializeFeexpayMeta(meta: FeexpayDepositMeta): string {
-  return JSON.stringify(meta);
+  const safeMeta = { ...meta } as FeexpayDepositMeta & {
+    otp?: unknown;
+    operatorOtp?: unknown;
+  };
+  delete safeMeta.otp;
+  delete safeMeta.operatorOtp;
+  return JSON.stringify(safeMeta);
 }
 
 export function parseFeexpayMeta(raw: string | null): FeexpayDepositMeta | null {
@@ -53,7 +76,30 @@ export function parseFeexpayMeta(raw: string | null): FeexpayDepositMeta | null 
       !Number.isSafeInteger(value.amountLocal) ||
       typeof value.phoneNumber !== "string" ||
       typeof value.idempotencyKey !== "string" ||
-      (value.providerReference !== undefined && typeof value.providerReference !== "string")
+      (value.providerReference !== undefined && typeof value.providerReference !== "string") ||
+      (value.paymentUrl !== undefined && (typeof value.paymentUrl !== "string" || value.paymentUrl.length > 2048)) ||
+      (value.message !== undefined && (typeof value.message !== "string" || value.message.length > 500)) ||
+      (value.bankTransfer !== undefined && (
+        !value.bankTransfer ||
+        !Number.isSafeInteger(value.bankTransfer.amountExpected) ||
+        typeof value.bankTransfer.accountName !== "string" ||
+        value.bankTransfer.accountName.length > 120 ||
+        typeof value.bankTransfer.accountNumber !== "string" ||
+        value.bankTransfer.accountNumber.length > 40 ||
+        typeof value.bankTransfer.bankName !== "string" ||
+        value.bankTransfer.bankName.length > 80 ||
+        (value.bankTransfer.bankCode !== undefined && (
+          typeof value.bankTransfer.bankCode !== "string" || value.bankTransfer.bankCode.length > 32
+        )) ||
+        typeof value.bankTransfer.expiresAt !== "string" ||
+        value.bankTransfer.expiresAt.length > 50
+      )) ||
+      (value.otpChallenge !== undefined && (
+        !value.otpChallenge ||
+        !["coris", "bmo"].includes(value.otpChallenge.kind) ||
+        !["initiating", "awaiting_otp", "confirming", "confirmed", "uncertain"].includes(value.otpChallenge.state) ||
+        (value.otpChallenge.expiresAt !== undefined && typeof value.otpChallenge.expiresAt !== "string")
+      ))
     ) return null;
     return value as FeexpayDepositMeta;
   } catch {
@@ -78,7 +124,7 @@ export function feexpayStatusMatches(
   if (responseCurrency && responseCurrency !== meta.currencyCode.toUpperCase()) return false;
 
   const responsePhone = String(response.phoneNumber ?? "").replace(/\D/g, "");
-  if (responsePhone && responsePhone !== meta.phoneNumber.replace(/\D/g, "")) return false;
+  if (responsePhone && meta.phoneNumber && responsePhone !== meta.phoneNumber.replace(/\D/g, "")) return false;
 
   return true;
 }
@@ -92,12 +138,11 @@ export function normalizeFeexpayOutcome(
   return normalizeFeexpayStatus(response.status);
 }
 
-export async function persistFeexpayReference(
+export async function updateFeexpayDepositMeta(
   externalDepositId: string,
-  providerReference: string,
+  update: (meta: FeexpayDepositMeta) => FeexpayDepositMeta | null,
   database: typeof db | any = db,
 ): Promise<FeexpayDepositMeta | null> {
-  if (!providerReference.trim()) return null;
   for (let attempt = 0; attempt < 4; attempt++) {
     const [deposit] = await database.select().from(transactionsTable)
       .where(and(
@@ -107,14 +152,13 @@ export async function persistFeexpayReference(
       .limit(1);
     if (!deposit || deposit.status !== "pending") return null;
 
-    const meta = parseFeexpayMeta(deposit.gatewayMeta);
-    if (!meta || !isFeexpayDeposit(deposit.externalDepositId ?? "")) return null;
-    if (meta.providerReference && meta.providerReference !== providerReference) return null;
-    if (meta.providerReference === providerReference) return meta;
+    const current = parseFeexpayMeta(deposit.gatewayMeta);
+    if (!current || !isFeexpayDeposit(deposit.externalDepositId ?? "")) return null;
+    const next = update(current);
+    if (!next) return null;
 
-    const updatedMeta = { ...meta, providerReference };
     const [updated] = await database.update(transactionsTable)
-      .set({ gatewayMeta: serializeFeexpayMeta(updatedMeta) })
+      .set({ gatewayMeta: serializeFeexpayMeta(next) })
       .where(and(
         eq(transactionsTable.id, deposit.id),
         eq(transactionsTable.externalDepositId, externalDepositId),
@@ -124,9 +168,21 @@ export async function persistFeexpayReference(
           : eq(transactionsTable.gatewayMeta, deposit.gatewayMeta),
       ))
       .returning({ id: transactionsTable.id });
-    if (updated) return updatedMeta;
+    if (updated) return next;
   }
   return null;
+}
+
+export async function persistFeexpayReference(
+  externalDepositId: string,
+  providerReference: string,
+  database: typeof db | any = db,
+): Promise<FeexpayDepositMeta | null> {
+  if (!providerReference.trim()) return null;
+  return updateFeexpayDepositMeta(externalDepositId, meta => {
+    if (meta.providerReference && meta.providerReference !== providerReference) return null;
+    return { ...meta, providerReference };
+  }, database);
 }
 
 export async function getFeexpayClientForDeposit(meta: FeexpayDepositMeta): Promise<FeexpayClient | null> {

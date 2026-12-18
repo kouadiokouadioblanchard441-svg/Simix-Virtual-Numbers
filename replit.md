@@ -18,8 +18,8 @@ Monorepo (pnpm workspaces) with the following workspace pieces:
 
 - `users` — fullName, phone (unique), countryCode, passwordHash, balance (in FCFA, integer), verified, status.
 - `services` — WhatsApp, Telegram, Facebook, Google, Instagram, Twitter/X, TikTok, Snapchat, Discord, Signal, Apple, Microsoft.
-- `countries` — 20 countries (US, UK, FR, CA, CI, DE, NL, SE, BE, ES, IT, SN, ML, BF, MA, IN, BR, MX, AU, JP) with dial codes, flags, prices and availability.
-- `payment_methods` — Mobile Money (recommended), Carte bancaire, Transfert bancaire, Orange Money, MTN Money.
+- `countries` — supported virtual-number and deposit countries, including FeexPay's documented direct-pay-in markets (BJ, BF, CI, CG, SN, TG and NG), with dial codes, flags, prices and availability.
+- `payment_methods` — Mobile Money (recommended), Carte bancaire, Transfert bancaire, Orange Money, MTN Money and PI SPI when merchant activation is confirmed.
 - `virtual_numbers` — Owned by a user, scoped to a service+country, with status (waiting/received/cancelled/expired), price, expiresAt.
 - `sms_messages` — SMS messages received on a virtual number.
 - `transactions` — recharge / purchase / refund history.
@@ -88,7 +88,10 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - FeexPay uses the API v2 network-specific `requesttopay` endpoints for direct Mobile Money deposits; do not use hosted checkout for wallet recharges.
 - Configure `FEEXPAY_API_KEY`, `FEEXPAY_SHOP_ID`, and `FEEXPAY_WEBHOOK_SECRET` as protected server environment variables. Use a sandbox key in Replit; keep the production key in Plesk.
 - Enable only country/operator routes documented by FeexPay. The signed webhook is an identity hint; query FeexPay's status endpoint before crediting a wallet.
-- The webhook URL path is `/api/wallet/feexpay/webhook`. Coris and B-MO remain disabled until the customer OTP confirmation flow is implemented.
+- The Mobile Money catalogue covers 19 documented channels across BJ, BF, CI, CG, SN, and TG. Nigeria adds Bank Transfer and Pay with Bank. Card checkout uses XOF and is restricted to five existing XOF wallet markets; the public docs do not provide a complete card-country matrix. Set `FEEXPAY_CARD_ENABLED=true` in Plesk only after FeexPay approves the shop's card KYB. PI SPI uses FeexPay's separate `/requesttopay/pi_spi` endpoint for the UEMOA zone; set `FEEXPAY_PI_SPI_ENABLED=true` only after FeexPay confirms activation on the shop.
+- Orange Burkina needs the customer-generated OTP before initiation; Coris requires an OTP follow-up; B-MO requires SMS initiation, confirmation and cancellation within its one-minute OTP window. B-MO requests must keep the Benin local phone's leading zero and omit the country prefix.
+- Keep customer OTPs in request/component memory only. `transactions.gateway_meta` may retain provider references, temporary bank-account instructions and challenge state, never an OTP. Existing payment, route, method and transaction tables already support these flows; do not create duplicate tables. Ghana operator labels in the docs are not enough to enable collection: only add networks with a current documented Payin endpoint.
+- XOF and XAF use the app's 1:1 FCFA conversion. The webhook URL path is `/api/wallet/feexpay/webhook`.
 - FeexPay tests must use mocked requests unless the user explicitly requests a sandbox transaction. Never test against production or credit shared Supabase customer balances.
 
 ## Replit setup

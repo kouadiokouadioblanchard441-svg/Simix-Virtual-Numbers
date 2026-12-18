@@ -86047,13 +86047,40 @@ var init_pawapay = __esm({
 var feexpay_exports = {};
 __export(feexpay_exports, {
   FEEXPAY_API_BASE_URL: () => FEEXPAY_API_BASE_URL,
+  FEEXPAY_CARD_CHANNELS: () => FEEXPAY_CARD_CHANNELS,
+  FEEXPAY_CARD_COUNTRIES: () => FEEXPAY_CARD_COUNTRIES,
+  FEEXPAY_ENABLED_MARKET_CHANNELS: () => FEEXPAY_ENABLED_MARKET_CHANNELS,
+  FEEXPAY_MARKET_CATALOG: () => FEEXPAY_MARKET_CATALOG,
+  FEEXPAY_MOBILE_NETWORK_CODES: () => FEEXPAY_MOBILE_NETWORK_CODES,
   FEEXPAY_NETWORK_CODES: () => FEEXPAY_NETWORK_CODES,
+  FEEXPAY_NIGERIA_BANK_CHANNELS: () => FEEXPAY_NIGERIA_BANK_CHANNELS,
+  FEEXPAY_PI_SPI_CHANNELS: () => FEEXPAY_PI_SPI_CHANNELS,
+  FEEXPAY_PI_SPI_COUNTRIES: () => FEEXPAY_PI_SPI_COUNTRIES,
+  FEEXPAY_ROUTE_CATALOG: () => FEEXPAY_ROUTE_CATALOG,
   FeexpayApiError: () => FeexpayApiError,
   FeexpayClient: () => FeexpayClient,
+  feexpayRequiresOtpAfterInitiation: () => feexpayRequiresOtpAfterInitiation,
+  feexpayRequiresOtpBeforeInitiation: () => feexpayRequiresOtpBeforeInitiation,
   getFeexpayNetworkCode: () => getFeexpayNetworkCode,
+  getFeexpayOtpChallengeKind: () => getFeexpayOtpChallengeKind,
+  isSupportedFeexpayCurrency: () => isSupportedFeexpayCurrency,
   normalizeFeexpayStatus: () => normalizeFeexpayStatus,
   verifyFeexpayWebhookSignature: () => verifyFeexpayWebhookSignature
 });
+function getFeexpayOtpChallengeKind(network) {
+  if (network === "coris") return "coris";
+  if (network === "bmo") return "bmo";
+  return null;
+}
+function feexpayRequiresOtpBeforeInitiation(network) {
+  return network === "orange_bf";
+}
+function feexpayRequiresOtpAfterInitiation(network) {
+  return getFeexpayOtpChallengeKind(network) !== null;
+}
+function isSupportedFeexpayCurrency(currencyCode3) {
+  return ["XOF", "XAF", "NGN"].includes(currencyCode3.trim().toUpperCase());
+}
 function getFeexpayNetworkCode(countryCode, operatorSlug) {
   const country = countryCode.trim().toUpperCase();
   const operator = operatorSlug.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -86084,7 +86111,7 @@ function verifyFeexpayWebhookSignature(input2) {
     return supplied.length === expected.length && (0, import_node_crypto12.timingSafeEqual)(supplied, expected);
   });
 }
-var import_node_crypto12, FEEXPAY_API_BASE_URL, FeexpayApiError, FeexpayClient, FEEXPAY_NETWORK_CODES, COUNTRY_NETWORKS;
+var import_node_crypto12, FEEXPAY_API_BASE_URL, FeexpayApiError, FeexpayClient, FEEXPAY_MARKET_CATALOG, FEEXPAY_ENABLED_MARKET_CHANNELS, FEEXPAY_NIGERIA_BANK_CHANNELS, FEEXPAY_CARD_COUNTRIES, FEEXPAY_CARD_COUNTRY_NAMES, FEEXPAY_CARD_CHANNELS, FEEXPAY_PI_SPI_COUNTRIES, FEEXPAY_PI_SPI_COUNTRY_NAMES, FEEXPAY_PI_SPI_CHANNELS, FEEXPAY_ROUTE_CATALOG, FEEXPAY_MOBILE_NETWORK_CODES, FEEXPAY_NETWORK_CODES, COUNTRY_NETWORKS;
 var init_feexpay = __esm({
   "artifacts/api-server/src/lib/feexpay.ts"() {
     "use strict";
@@ -86108,7 +86135,7 @@ var init_feexpay = __esm({
       shopId;
       baseUrl;
       async initiatePayin(input2) {
-        if (!FEEXPAY_NETWORK_CODES.has(input2.network)) {
+        if (!FEEXPAY_MOBILE_NETWORK_CODES.has(input2.network)) {
           throw new FeexpayApiError("Unsupported FeexPay network");
         }
         if (!Number.isSafeInteger(input2.amount) || input2.amount <= 0) {
@@ -86121,6 +86148,8 @@ var init_feexpay = __esm({
           ...input2.firstName ? { first_name: input2.firstName } : {},
           ...input2.lastName ? { last_name: input2.lastName } : {},
           ...input2.email ? { email: input2.email } : {},
+          ...input2.otp ? { otp: input2.otp } : {},
+          ...input2.motif ? { motif: input2.motif.replace(/[^A-Za-z0-9]/g, "").slice(0, 40) } : {},
           description: input2.description,
           callback_info: input2.callbackInfo
         };
@@ -86128,17 +86157,148 @@ var init_feexpay = __esm({
           `/api/transactions/public/requesttopay/${input2.network}`,
           {
             method: "POST",
-            headers: { "Idempotency-Key": input2.idempotencyKey },
+            ...input2.idempotencyKey ? { headers: { "Idempotency-Key": input2.idempotencyKey } } : {},
             body: JSON.stringify(body)
           }
         );
       }
-      async getPaymentStatus(reference) {
+      async listNigeriaPayWithBanks() {
+        const response = await this.request(
+          "/api/transactions/public/requesttopay/pay_with_bank_ng/banks",
+          { method: "GET" }
+        );
+        if (!response || !Array.isArray(response.banks)) {
+          throw new FeexpayApiError("FeexPay returned an invalid bank list");
+        }
+        return response.banks.filter(
+          (bank) => !!bank && typeof bank.code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(bank.code) && typeof bank.name === "string" && !!bank.name.trim()
+        );
+      }
+      async initiateNigeriaBankTransfer(input2) {
+        return this.initiateNigeriaBankPayin("bank_transfer_ng", {
+          shop: this.shopId,
+          amount: input2.amount,
+          description: input2.description,
+          ...input2.email ? { email: input2.email } : {},
+          callback_info: input2.callbackInfo
+        }, input2.idempotencyKey);
+      }
+      async initiateNigeriaPayWithBank(input2) {
+        if (!/^[A-Za-z0-9_-]{1,32}$/.test(input2.bankCode)) {
+          throw new FeexpayApiError("Invalid FeexPay bank code");
+        }
+        return this.initiateNigeriaBankPayin("pay_with_bank_ng", {
+          shop: this.shopId,
+          amount: input2.amount,
+          bank_code: input2.bankCode,
+          ...input2.redirectUrl ? { redirect_url: input2.redirectUrl } : {},
+          description: input2.description,
+          ...input2.email ? { email: input2.email } : {},
+          callback_info: input2.callbackInfo
+        }, input2.idempotencyKey);
+      }
+      async initiateCardPayin(input2) {
+        if (!Number.isSafeInteger(input2.amount) || input2.amount <= 0) {
+          throw new FeexpayApiError("FeexPay amount must be a positive integer");
+        }
+        if (input2.currency.toUpperCase() !== "XOF") {
+          throw new FeexpayApiError("Unsupported FeexPay card currency");
+        }
+        const country = input2.countryCode.trim().toUpperCase();
+        if (!FEEXPAY_CARD_COUNTRIES.has(country)) {
+          throw new FeexpayApiError("Unsupported FeexPay card country");
+        }
+        return this.request(
+          "/api/transactions/public/requesttopay/init",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              shop: this.shopId,
+              amount: String(input2.amount),
+              currency: input2.currency.toUpperCase(),
+              first_name: input2.firstName.trim(),
+              last_name: input2.lastName.trim(),
+              email: input2.email.trim(),
+              phoneNumber: input2.phoneNumber.replace(/\D/g, ""),
+              city: input2.city.trim(),
+              zip: input2.zip.trim(),
+              country,
+              description: input2.description,
+              callback_info: input2.callbackInfo
+            })
+          }
+        );
+      }
+      async initiatePiSpiPayin(input2) {
+        if (!Number.isSafeInteger(input2.amount) || input2.amount < 100) {
+          throw new FeexpayApiError("FeexPay PI SPI amount must be at least 100 XOF");
+        }
+        if (!Number.isSafeInteger(input2.phoneNumber) || input2.phoneNumber <= 0) {
+          throw new FeexpayApiError("FeexPay PI SPI phone number is invalid");
+        }
+        const callbackUrl = new URL(input2.callbackUrl);
+        if (callbackUrl.protocol !== "https:" || callbackUrl.username || callbackUrl.password) {
+          throw new FeexpayApiError("FeexPay PI SPI callback URL must use HTTPS");
+        }
+        const response = await this.request(
+          "/api/transactions/public/requesttopay/pi_spi",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              amount: input2.amount,
+              shop: this.shopId,
+              phoneNumber: input2.phoneNumber,
+              description: "Simix wallet recharge",
+              first_name: input2.firstName.trim(),
+              last_name: input2.lastName.trim(),
+              callback_url: callbackUrl.toString(),
+              callback_info: input2.callbackInfo
+            })
+          }
+        );
+        if (response.success === false) {
+          throw new FeexpayApiError("FeexPay rejected the PI SPI payment request");
+        }
+        return response.data ?? response;
+      }
+      async initiateNigeriaBankPayin(network, body, idempotencyKey) {
+        if (!Number.isSafeInteger(body.amount) || Number(body.amount) <= 0) {
+          throw new FeexpayApiError("FeexPay amount must be a positive integer");
+        }
+        return this.request(
+          `/api/transactions/public/requesttopay/${network}`,
+          {
+            method: "POST",
+            ...idempotencyKey ? { headers: { "Idempotency-Key": idempotencyKey } } : {},
+            body: JSON.stringify(body)
+          }
+        );
+      }
+      async confirmBmo(reference, otp) {
+        if (!reference.trim()) throw new FeexpayApiError("FeexPay reference is required");
+        if (!/^\d{4,10}$/.test(otp)) throw new FeexpayApiError("B-MO OTP is invalid");
+        return this.request(
+          "/api/transactions/public/requesttopay/bmo/confirm",
+          { method: "POST", body: JSON.stringify({ reference, otp }) }
+        );
+      }
+      async cancelBmo(reference) {
         if (!reference.trim()) throw new FeexpayApiError("FeexPay reference is required");
         return this.request(
+          "/api/transactions/public/requesttopay/bmo/cancel",
+          { method: "POST", body: JSON.stringify({ reference }) }
+        );
+      }
+      async getPaymentStatus(reference) {
+        if (!reference.trim()) throw new FeexpayApiError("FeexPay reference is required");
+        const response = await this.request(
           `/api/transactions/public/single/status/${encodeURIComponent(reference)}`,
           { method: "GET" }
         );
+        if (response.success === false) {
+          throw new FeexpayApiError("FeexPay could not verify the payment status");
+        }
+        return typeof response.reference === "string" ? response : response.data ?? response;
       }
       async checkCredentials() {
         await this.request(
@@ -86178,34 +86338,86 @@ var init_feexpay = __esm({
         return payload;
       }
     };
-    FEEXPAY_NETWORK_CODES = /* @__PURE__ */ new Set([
-      "mtn",
-      "moov",
-      "celtiis_bj",
-      "togocom_tg",
-      "moov_tg",
-      "mtn_ci",
-      "moov_ci",
-      "wave_ci",
-      "orange_ci",
-      "djamo_ci",
-      "mtn_cg",
-      "orange_sn",
-      "wave_sn",
-      "free_sn",
-      "moov_bf",
-      "orange_bf",
-      "wave_bf"
-    ]);
-    COUNTRY_NETWORKS = {
-      // Coris and B-MO require customer OTP confirmation steps not implemented here.
-      BJ: { mtn: "mtn", moov: "moov", celtiis: "celtiis_bj" },
-      TG: { togocom: "togocom_tg", tmoney: "togocom_tg", moov: "moov_tg" },
-      CI: { mtn: "mtn_ci", moov: "moov_ci", wave: "wave_ci", orange: "orange_ci", djamo: "djamo_ci" },
-      CG: { mtn: "mtn_cg" },
-      SN: { orange: "orange_sn", wave: "wave_sn", free: "free_sn" },
-      BF: { moov: "moov_bf", orange: "orange_bf", wave: "wave_bf" }
+    FEEXPAY_MARKET_CATALOG = [
+      { countryCode: "BJ", countryName: "B\xE9nin", operatorSlug: "mtn", operatorName: "MTN", networkCode: "mtn", requiresCustomerOtp: false },
+      { countryCode: "BJ", countryName: "B\xE9nin", operatorSlug: "moov", operatorName: "Moov", networkCode: "moov", requiresCustomerOtp: false },
+      { countryCode: "BJ", countryName: "B\xE9nin", operatorSlug: "celtiis", operatorName: "Celtiis", networkCode: "celtiis_bj", requiresCustomerOtp: false },
+      { countryCode: "BJ", countryName: "B\xE9nin", operatorSlug: "coris", operatorName: "Coris", networkCode: "coris", requiresCustomerOtp: true },
+      { countryCode: "BJ", countryName: "B\xE9nin", operatorSlug: "bmo", operatorName: "B-MO", networkCode: "bmo", requiresCustomerOtp: true },
+      { countryCode: "BF", countryName: "Burkina Faso", operatorSlug: "moov", operatorName: "Moov", networkCode: "moov_bf", requiresCustomerOtp: false },
+      { countryCode: "BF", countryName: "Burkina Faso", operatorSlug: "orange", operatorName: "Orange", networkCode: "orange_bf", requiresCustomerOtp: true },
+      { countryCode: "BF", countryName: "Burkina Faso", operatorSlug: "wave", operatorName: "Wave", networkCode: "wave_bf", requiresCustomerOtp: false },
+      { countryCode: "CI", countryName: "C\xF4te d\u2019Ivoire", operatorSlug: "mtn", operatorName: "MTN", networkCode: "mtn_ci", requiresCustomerOtp: false },
+      { countryCode: "CI", countryName: "C\xF4te d\u2019Ivoire", operatorSlug: "moov", operatorName: "Moov", networkCode: "moov_ci", requiresCustomerOtp: false },
+      { countryCode: "CI", countryName: "C\xF4te d\u2019Ivoire", operatorSlug: "wave", operatorName: "Wave", networkCode: "wave_ci", requiresCustomerOtp: false },
+      { countryCode: "CI", countryName: "C\xF4te d\u2019Ivoire", operatorSlug: "orange", operatorName: "Orange", networkCode: "orange_ci", requiresCustomerOtp: false },
+      { countryCode: "CI", countryName: "C\xF4te d\u2019Ivoire", operatorSlug: "djamo", operatorName: "Djamo", networkCode: "djamo_ci", requiresCustomerOtp: false },
+      { countryCode: "CG", countryName: "Congo-Brazzaville", operatorSlug: "mtn", operatorName: "MTN", networkCode: "mtn_cg", requiresCustomerOtp: false },
+      { countryCode: "SN", countryName: "S\xE9n\xE9gal", operatorSlug: "orange", operatorName: "Orange", networkCode: "orange_sn", requiresCustomerOtp: false },
+      { countryCode: "SN", countryName: "S\xE9n\xE9gal", operatorSlug: "wave", operatorName: "Wave", networkCode: "wave_sn", requiresCustomerOtp: false },
+      { countryCode: "SN", countryName: "S\xE9n\xE9gal", operatorSlug: "free", operatorName: "Free", networkCode: "free_sn", requiresCustomerOtp: false },
+      { countryCode: "TG", countryName: "Togo", operatorSlug: "tmoney", operatorName: "Togocom / T-Money", networkCode: "togocom_tg", requiresCustomerOtp: false },
+      { countryCode: "TG", countryName: "Togo", operatorSlug: "moov", operatorName: "Moov", networkCode: "moov_tg", requiresCustomerOtp: false }
+    ];
+    FEEXPAY_ENABLED_MARKET_CHANNELS = FEEXPAY_MARKET_CATALOG;
+    FEEXPAY_NIGERIA_BANK_CHANNELS = [
+      { countryCode: "NG", countryName: "Nigeria", operatorSlug: "bank_transfer_ng", operatorName: "Bank Transfer", networkCode: "bank_transfer_ng", requiresCustomerOtp: false },
+      { countryCode: "NG", countryName: "Nigeria", operatorSlug: "pay_with_bank_ng", operatorName: "Pay with Bank", networkCode: "pay_with_bank_ng", requiresCustomerOtp: false }
+    ];
+    FEEXPAY_CARD_COUNTRIES = /* @__PURE__ */ new Set(["BJ", "BF", "CI", "SN", "TG"]);
+    FEEXPAY_CARD_COUNTRY_NAMES = {
+      BJ: "B\xE9nin",
+      BF: "Burkina Faso",
+      CI: "C\xF4te d\u2019Ivoire",
+      SN: "S\xE9n\xE9gal",
+      TG: "Togo"
     };
+    FEEXPAY_CARD_CHANNELS = [...FEEXPAY_CARD_COUNTRIES].map((countryCode) => ({
+      countryCode,
+      countryName: FEEXPAY_CARD_COUNTRY_NAMES[countryCode] ?? countryCode,
+      operatorSlug: "feexpay_card",
+      operatorName: "Carte bancaire",
+      networkCode: "card",
+      requiresCustomerOtp: false
+    }));
+    FEEXPAY_PI_SPI_COUNTRIES = ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"];
+    FEEXPAY_PI_SPI_COUNTRY_NAMES = {
+      BJ: "B\xE9nin",
+      BF: "Burkina Faso",
+      CI: "C\xF4te d\u2019Ivoire",
+      GW: "Guin\xE9e-Bissau",
+      ML: "Mali",
+      NE: "Niger",
+      SN: "S\xE9n\xE9gal",
+      TG: "Togo"
+    };
+    FEEXPAY_PI_SPI_CHANNELS = FEEXPAY_PI_SPI_COUNTRIES.map((countryCode) => ({
+      countryCode,
+      countryName: FEEXPAY_PI_SPI_COUNTRY_NAMES[countryCode] ?? countryCode,
+      operatorSlug: "feexpay_pi_spi",
+      operatorName: "FeexPay PI SPI",
+      networkCode: "pi_spi",
+      requiresCustomerOtp: false
+    }));
+    FEEXPAY_ROUTE_CATALOG = [
+      ...FEEXPAY_MARKET_CATALOG,
+      ...FEEXPAY_NIGERIA_BANK_CHANNELS,
+      ...FEEXPAY_CARD_CHANNELS,
+      ...FEEXPAY_PI_SPI_CHANNELS
+    ];
+    FEEXPAY_MOBILE_NETWORK_CODES = new Set(
+      FEEXPAY_ENABLED_MARKET_CHANNELS.map((channel) => channel.networkCode)
+    );
+    FEEXPAY_NETWORK_CODES = new Set(FEEXPAY_ROUTE_CATALOG.map((channel) => channel.networkCode));
+    COUNTRY_NETWORKS = {};
+    for (const channel of FEEXPAY_ROUTE_CATALOG) {
+      COUNTRY_NETWORKS[channel.countryCode] ??= {};
+      const operatorSlug = channel.operatorSlug.toLowerCase().replace(/[^a-z0-9]/g, "");
+      COUNTRY_NETWORKS[channel.countryCode][operatorSlug] = channel.networkCode;
+      if (channel.operatorSlug === "tmoney") {
+        COUNTRY_NETWORKS[channel.countryCode].togocom = channel.networkCode;
+      }
+    }
   }
 });
 
@@ -108704,7 +108916,13 @@ var RechargeWalletBody = object({
   currencyCode: string2().optional(),
   operatorOtp: string2().optional().describe(
     "Operator-provided one-time code, required only when the selected gateway/operator requires it"
-  )
+  ),
+  bankCode: string2().optional().describe("FeexPay bank code for Nigerian Pay with Bank deposits"),
+  firstName: string2().optional(),
+  lastName: string2().optional(),
+  email: string2().email().optional(),
+  city: string2().optional(),
+  zip: string2().optional()
 });
 var RechargeWalletResponse = object({
   id: string2(),
@@ -108732,7 +108950,18 @@ var RechargeWalletResponse = object({
     payment_url: string2().nullish(),
     operatorPaymentUrl: string2().nullish(),
     paymentOtp: string2().nullish(),
-    message: string2().nullish()
+    message: string2().nullish(),
+    requiresCustomerOtp: boolean2().optional(),
+    customerOtpType: _enum2(["coris", "bmo"]).nullish(),
+    customerOtpState: _enum2([
+      "initiating",
+      "awaiting_otp",
+      "confirming",
+      "confirmed",
+      "uncertain"
+    ]).nullish(),
+    customerOtpExpiresAt: coerce_exports.date().nullish(),
+    customerOtpExpired: boolean2().optional()
   })
 );
 var GetWalletPaymentOptionsQueryParams = object({
@@ -108742,8 +108971,17 @@ var GetWalletPaymentOptionsQueryParams = object({
 var GetWalletPaymentOptionsResponse = object({
   gateway: string2(),
   requiresOtp: boolean2(),
+  otpAfterInitiation: boolean2().optional().describe(
+    "Whether the selected operator sends an OTP after the deposit request starts"
+  ),
   instruction: string2().nullable(),
-  operatorCode: string2().nullable()
+  operatorCode: string2().nullable(),
+  banks: array(
+    object({
+      code: string2(),
+      name: string2()
+    })
+  ).optional()
 });
 var GetWalletDepositStatusParams = object({
   depositId: coerce_exports.string()
@@ -108774,7 +109012,18 @@ var GetWalletDepositStatusResponse = object({
     payment_url: string2().nullish(),
     operatorPaymentUrl: string2().nullish(),
     paymentOtp: string2().nullish(),
-    message: string2().nullish()
+    message: string2().nullish(),
+    requiresCustomerOtp: boolean2().optional(),
+    customerOtpType: _enum2(["coris", "bmo"]).nullish(),
+    customerOtpState: _enum2([
+      "initiating",
+      "awaiting_otp",
+      "confirming",
+      "confirmed",
+      "uncertain"
+    ]).nullish(),
+    customerOtpExpiresAt: coerce_exports.date().nullish(),
+    customerOtpExpired: boolean2().optional()
   })
 );
 var CancelWalletDepositParams = object({
@@ -108806,7 +109055,69 @@ var CancelWalletDepositResponse = object({
     payment_url: string2().nullish(),
     operatorPaymentUrl: string2().nullish(),
     paymentOtp: string2().nullish(),
-    message: string2().nullish()
+    message: string2().nullish(),
+    requiresCustomerOtp: boolean2().optional(),
+    customerOtpType: _enum2(["coris", "bmo"]).nullish(),
+    customerOtpState: _enum2([
+      "initiating",
+      "awaiting_otp",
+      "confirming",
+      "confirmed",
+      "uncertain"
+    ]).nullish(),
+    customerOtpExpiresAt: coerce_exports.date().nullish(),
+    customerOtpExpired: boolean2().optional()
+  })
+);
+var ConfirmFeexpayWalletDepositParams = object({
+  depositId: coerce_exports.string()
+});
+var confirmFeexpayWalletDepositBodyOtpMin = 4;
+var confirmFeexpayWalletDepositBodyOtpMax = 10;
+var confirmFeexpayWalletDepositBodyOtpRegExp = new RegExp(
+  "^[0-9]{4,10}$"
+);
+var ConfirmFeexpayWalletDepositBody = object({
+  otp: string2().min(confirmFeexpayWalletDepositBodyOtpMin).max(confirmFeexpayWalletDepositBodyOtpMax).regex(confirmFeexpayWalletDepositBodyOtpRegExp)
+});
+var ConfirmFeexpayWalletDepositResponse = object({
+  id: string2(),
+  type: _enum2(["recharge", "purchase", "refund"]),
+  amount: number2().int(),
+  status: _enum2(["pending", "completed", "failed"]),
+  method: string2().optional(),
+  description: string2().optional(),
+  createdAt: coerce_exports.date(),
+  externalDepositId: string2().optional(),
+  pending: boolean2().optional(),
+  depositId: string2().optional(),
+  gateway: string2().optional(),
+  paymentMode: _enum2(["API"]).optional(),
+  payment_url: string2().nullish(),
+  operatorPaymentUrl: string2().nullish(),
+  paymentOtp: string2().nullish(),
+  message: string2().nullish()
+}).and(
+  object({
+    pending: boolean2().optional(),
+    depositId: string2().optional(),
+    gateway: string2().optional(),
+    paymentMode: _enum2(["API"]).optional(),
+    payment_url: string2().nullish(),
+    operatorPaymentUrl: string2().nullish(),
+    paymentOtp: string2().nullish(),
+    message: string2().nullish(),
+    requiresCustomerOtp: boolean2().optional(),
+    customerOtpType: _enum2(["coris", "bmo"]).nullish(),
+    customerOtpState: _enum2([
+      "initiating",
+      "awaiting_otp",
+      "confirming",
+      "confirmed",
+      "uncertain"
+    ]).nullish(),
+    customerOtpExpiresAt: coerce_exports.date().nullish(),
+    customerOtpExpired: boolean2().optional()
   })
 );
 var ListTransactionsResponseItem = object({
@@ -134334,13 +134645,16 @@ function extractFeexpayTrackingId(externalDepositId) {
   return trackingId || null;
 }
 function serializeFeexpayMeta(meta3) {
-  return JSON.stringify(meta3);
+  const safeMeta = { ...meta3 };
+  delete safeMeta.otp;
+  delete safeMeta.operatorOtp;
+  return JSON.stringify(safeMeta);
 }
 function parseFeexpayMeta(raw) {
   if (!raw) return null;
   try {
     const value = JSON.parse(raw);
-    if (typeof value.gatewayConfigId !== "string" || typeof value.network !== "string" || typeof value.countryCode !== "string" || typeof value.currencyCode !== "string" || typeof value.amountLocal !== "number" || !Number.isSafeInteger(value.amountLocal) || typeof value.phoneNumber !== "string" || typeof value.idempotencyKey !== "string" || value.providerReference !== void 0 && typeof value.providerReference !== "string") return null;
+    if (typeof value.gatewayConfigId !== "string" || typeof value.network !== "string" || typeof value.countryCode !== "string" || typeof value.currencyCode !== "string" || typeof value.amountLocal !== "number" || !Number.isSafeInteger(value.amountLocal) || typeof value.phoneNumber !== "string" || typeof value.idempotencyKey !== "string" || value.providerReference !== void 0 && typeof value.providerReference !== "string" || value.paymentUrl !== void 0 && (typeof value.paymentUrl !== "string" || value.paymentUrl.length > 2048) || value.message !== void 0 && (typeof value.message !== "string" || value.message.length > 500) || value.bankTransfer !== void 0 && (!value.bankTransfer || !Number.isSafeInteger(value.bankTransfer.amountExpected) || typeof value.bankTransfer.accountName !== "string" || value.bankTransfer.accountName.length > 120 || typeof value.bankTransfer.accountNumber !== "string" || value.bankTransfer.accountNumber.length > 40 || typeof value.bankTransfer.bankName !== "string" || value.bankTransfer.bankName.length > 80 || value.bankTransfer.bankCode !== void 0 && (typeof value.bankTransfer.bankCode !== "string" || value.bankTransfer.bankCode.length > 32) || typeof value.bankTransfer.expiresAt !== "string" || value.bankTransfer.expiresAt.length > 50) || value.otpChallenge !== void 0 && (!value.otpChallenge || !["coris", "bmo"].includes(value.otpChallenge.kind) || !["initiating", "awaiting_otp", "confirming", "confirmed", "uncertain"].includes(value.otpChallenge.state) || value.otpChallenge.expiresAt !== void 0 && typeof value.otpChallenge.expiresAt !== "string")) return null;
     return value;
   } catch {
     return null;
@@ -134356,35 +134670,40 @@ function feexpayStatusMatches(externalDepositId, meta3, response) {
   const responseCurrency = String(response.currency ?? "").trim().toUpperCase();
   if (responseCurrency && responseCurrency !== meta3.currencyCode.toUpperCase()) return false;
   const responsePhone = String(response.phoneNumber ?? "").replace(/\D/g, "");
-  if (responsePhone && responsePhone !== meta3.phoneNumber.replace(/\D/g, "")) return false;
+  if (responsePhone && meta3.phoneNumber && responsePhone !== meta3.phoneNumber.replace(/\D/g, "")) return false;
   return true;
 }
 function normalizeFeexpayOutcome(externalDepositId, meta3, response) {
   if (!feexpayStatusMatches(externalDepositId, meta3, response)) return null;
   return normalizeFeexpayStatus(response.status);
 }
-async function persistFeexpayReference(externalDepositId, providerReference, database = db) {
-  if (!providerReference.trim()) return null;
+async function updateFeexpayDepositMeta(externalDepositId, update, database = db) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const [deposit] = await database.select().from(transactionsTable).where(and(
       eq(transactionsTable.externalDepositId, externalDepositId),
       eq(transactionsTable.type, "recharge")
     )).limit(1);
     if (!deposit || deposit.status !== "pending") return null;
-    const meta3 = parseFeexpayMeta(deposit.gatewayMeta);
-    if (!meta3 || !isFeexpayDeposit(deposit.externalDepositId ?? "")) return null;
-    if (meta3.providerReference && meta3.providerReference !== providerReference) return null;
-    if (meta3.providerReference === providerReference) return meta3;
-    const updatedMeta = { ...meta3, providerReference };
-    const [updated] = await database.update(transactionsTable).set({ gatewayMeta: serializeFeexpayMeta(updatedMeta) }).where(and(
+    const current = parseFeexpayMeta(deposit.gatewayMeta);
+    if (!current || !isFeexpayDeposit(deposit.externalDepositId ?? "")) return null;
+    const next = update(current);
+    if (!next) return null;
+    const [updated] = await database.update(transactionsTable).set({ gatewayMeta: serializeFeexpayMeta(next) }).where(and(
       eq(transactionsTable.id, deposit.id),
       eq(transactionsTable.externalDepositId, externalDepositId),
       eq(transactionsTable.status, "pending"),
       deposit.gatewayMeta === null ? sql`${transactionsTable.gatewayMeta} IS NULL` : eq(transactionsTable.gatewayMeta, deposit.gatewayMeta)
     )).returning({ id: transactionsTable.id });
-    if (updated) return updatedMeta;
+    if (updated) return next;
   }
   return null;
+}
+async function persistFeexpayReference(externalDepositId, providerReference, database = db) {
+  if (!providerReference.trim()) return null;
+  return updateFeexpayDepositMeta(externalDepositId, (meta3) => {
+    if (meta3.providerReference && meta3.providerReference !== providerReference) return null;
+    return { ...meta3, providerReference };
+  }, database);
 }
 async function getFeexpayClientForDeposit(meta3) {
   return resolveFeexpayGatewayClient(meta3.gatewayConfigId);
@@ -135441,13 +135760,22 @@ var KNOWN_OPERATOR_SLUGS = [
   "free",
   "expresso",
   "tmoney",
+  "togocom",
   "flooz",
+  "celtiis",
+  "djamo",
+  "coris",
+  "bmo",
   "mvola",
   "zamtel",
   "vodacom",
   "tigo",
   "africell",
-  "glo"
+  "glo",
+  "bank_transfer_ng",
+  "pay_with_bank_ng",
+  "feexpay_card",
+  "feexpay_pi_spi"
 ];
 function extractOperatorSlug(methodSlug) {
   const s2 = methodSlug.toLowerCase().trim();
@@ -135714,14 +136042,54 @@ async function creditReferralDepositCommission(params) {
 
 // artifacts/api-server/src/routes/wallet.ts
 var router11 = (0, import_express12.Router)();
+var FEEXPAY_ONLY_METHODS = /* @__PURE__ */ new Set([
+  "bank_transfer_ng",
+  "pay_with_bank_ng",
+  "feexpay_card",
+  "feexpay_pi_spi"
+]);
+function safeFeexpayCheckoutUrl(raw) {
+  if (typeof raw !== "string" || !raw.trim() || raw.length > 2048) return null;
+  try {
+    const url3 = new URL(raw.trim());
+    return url3.protocol === "https:" && !url3.username && !url3.password ? url3.href : null;
+  } catch {
+    return null;
+  }
+}
+function makeFeexpayNigeriaTransferMessage(input2) {
+  const expiry = Number.isFinite(Date.parse(input2.expiresAt)) ? new Date(input2.expiresAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Lagos" }) : "non pr\xE9cis\xE9e";
+  return [
+    "Virement bancaire \xE0 effectuer au Nigeria :",
+    `Banque : ${input2.bankName}`,
+    `Titulaire : ${input2.accountName}`,
+    `Compte : ${input2.accountNumber}`,
+    `Montant exact : ${input2.amount.toLocaleString("en-NG")} NGN`,
+    `Expiration : ${expiry}`,
+    "Le solde sera cr\xE9dit\xE9 uniquement apr\xE8s confirmation du virement par FeexPay."
+  ].join("\n");
+}
 function serializeWalletTransaction(tx) {
   const base = toTransaction(tx);
   if (isBanffPayDeposit(tx.externalDepositId ?? "")) return { ...base, gateway: "banffpay" };
   if (isFeexpayDeposit(tx.externalDepositId ?? "")) {
     const meta4 = parseFeexpayMeta(tx.gatewayMeta);
+    const otpChallenge = tx.status === "pending" ? meta4?.otpChallenge : void 0;
+    const otpChallengeWaiting = otpChallenge?.state === "awaiting_otp";
+    const otpChallengeExpired = otpChallengeWaiting && !!otpChallenge?.expiresAt && Date.parse(otpChallenge.expiresAt) <= Date.now();
     return {
       ...base,
       gateway: "feexpay",
+      paymentMode: "API",
+      ...tx.status === "pending" && meta4?.paymentUrl ? { payment_url: meta4.paymentUrl } : {},
+      ...tx.status === "pending" && meta4?.message ? { message: meta4.message } : {},
+      ...otpChallenge ? {
+        requiresCustomerOtp: otpChallengeWaiting && !otpChallengeExpired,
+        customerOtpType: otpChallenge.kind,
+        customerOtpState: otpChallenge.state,
+        customerOtpExpiresAt: otpChallenge.expiresAt ?? null,
+        customerOtpExpired: otpChallengeWaiting && otpChallengeExpired
+      } : { requiresCustomerOtp: false },
       ...tx.status === "pending" && !meta4?.providerReference ? {
         uncertainPaymentInstruction: "La demande FeexPay est en cours de v\xE9rification. Ne relancez pas le paiement; attendez la confirmation ou contactez le support avec cette r\xE9f\xE9rence."
       } : {}
@@ -135843,8 +136211,75 @@ router11.get("/wallet/payment-options", requireAuth, async (req, res) => {
       });
       return;
     }
+    if (methodSlug === "feexpay_pi_spi" && process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() !== "true") {
+      res.status(503).json({ error: "PI SPI doit \xEAtre activ\xE9 par FeexPay et autoris\xE9 dans la configuration Plesk avant utilisation." });
+      return;
+    }
+    if (FEEXPAY_ONLY_METHODS.has(methodSlug) && selected.gateway !== "feexpay") {
+      res.status(503).json({ error: "Ce mode de paiement doit passer par FeexPay et n\u2019a pas de passerelle compatible active." });
+      return;
+    }
+    if (selected.gateway === "feexpay" && selected.feexpayCtx) {
+      const network = getFeexpayNetworkCode(countryCode, operator.slug);
+      if (network === "pay_with_bank_ng") {
+        const banks = await selected.feexpayCtx.client.listNigeriaPayWithBanks();
+        res.json({
+          gateway: "feexpay",
+          requiresOtp: false,
+          otpAfterInitiation: false,
+          instruction: "Choisissez votre banque nig\xE9riane. FeexPay ouvrira ensuite une page s\xE9curis\xE9e pour finaliser le paiement.",
+          operatorCode: network,
+          banks
+        });
+        return;
+      }
+      if (network === "bank_transfer_ng") {
+        res.json({
+          gateway: "feexpay",
+          requiresOtp: false,
+          otpAfterInitiation: false,
+          instruction: "Un compte bancaire temporaire sera cr\xE9\xE9 pour ce d\xE9p\xF4t. Faites le virement exact avant son expiration; le solde sera cr\xE9dit\xE9 apr\xE8s confirmation.",
+          operatorCode: network,
+          banks: []
+        });
+        return;
+      }
+      if (network === "card") {
+        res.json({
+          gateway: "feexpay",
+          requiresOtp: false,
+          otpAfterInitiation: false,
+          instruction: "Le paiement par carte ouvre une page s\xE9curis\xE9e FeexPay. Cette option d\xE9pend de l\u2019activation du service carte et de la validation KYC de la boutique.",
+          operatorCode: network,
+          banks: []
+        });
+        return;
+      }
+      if (network === "pi_spi") {
+        res.json({
+          gateway: "feexpay",
+          requiresOtp: false,
+          otpAfterInitiation: false,
+          instruction: "Une demande de paiement sera envoy\xE9e \xE0 l\u2019application mobile money du client. Confirmez-la dans l\u2019application pour valider le d\xE9p\xF4t.",
+          operatorCode: network,
+          banks: []
+        });
+        return;
+      }
+      const requiresOtp = !!network && feexpayRequiresOtpBeforeInitiation(network);
+      const otpAfterInitiation = !!network && feexpayRequiresOtpAfterInitiation(network);
+      const instruction2 = network === "orange_bf" ? "Avant le d\xE9p\xF4t, composez #144*4*6*montant# sur votre t\xE9l\xE9phone Orange Burkina, en rempla\xE7ant \xAB montant \xBB par le montant exact du d\xE9p\xF4t en FCFA, puis saisissez le code re\xE7u." : otpAfterInitiation ? network === "bmo" ? "FeexPay enverra un code par SMS. Il doit \xEAtre confirm\xE9 dans la minute; gardez le num\xE9ro b\xE9ninois avec son 0 initial." : "FeexPay enverra un code par SMS apr\xE8s le lancement du d\xE9p\xF4t. Vous pourrez le confirmer dans la fen\xEAtre suivante." : null;
+      res.json({
+        gateway: "feexpay",
+        requiresOtp,
+        otpAfterInitiation,
+        instruction: instruction2,
+        operatorCode: network
+      });
+      return;
+    }
     if (selected.gateway !== "clapay") {
-      res.json({ gateway: selected.gateway, requiresOtp: false, instruction: null, operatorCode: null });
+      res.json({ gateway: selected.gateway, requiresOtp: false, otpAfterInitiation: false, instruction: null, operatorCode: null });
       return;
     }
     const clapayOperator = await selected.clapayCtx.client.resolveOperator(countryCode, methodSlug);
@@ -135858,6 +136293,7 @@ router11.get("/wallet/payment-options", requireAuth, async (req, res) => {
     res.json({
       gateway: "clapay",
       requiresOtp: clapayOperatorRequiresOtp(clapayOperator),
+      otpAfterInitiation: false,
       instruction,
       operatorCode: clapayOperator.codeoperator
     });
@@ -135946,7 +136382,8 @@ router11.post(
     const phoneDisplay = phoneNumber ? ` \u2014 ${dialCode ?? ""}${phoneNumber}` : "";
     const description = `Recharge via ${method.name}${phoneDisplay}`;
     if (mobileOperator) {
-      if (!phoneNumber || !countryCode) {
+      const networkIsPhoneFree = methodSlug === "bank_transfer_ng" || methodSlug === "pay_with_bank_ng";
+      if (!phoneNumber && !networkIsPhoneFree || !countryCode) {
         res.status(400).json({ error: "Num\xE9ro de t\xE9l\xE9phone et code pays requis pour le Mobile Money." });
         return;
       }
@@ -135972,10 +136409,23 @@ router11.post(
         });
         return;
       }
+      if (methodSlug === "feexpay_pi_spi" && process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() !== "true") {
+        res.status(503).json({ error: "PI SPI doit \xEAtre activ\xE9 par FeexPay et autoris\xE9 dans la configuration Plesk avant utilisation." });
+        return;
+      }
+      if (FEEXPAY_ONLY_METHODS.has(methodSlug) && activeGateway !== "feexpay") {
+        res.status(503).json({ error: "Ce mode de paiement doit passer par FeexPay et n\u2019a pas de passerelle compatible active." });
+        return;
+      }
+      const phoneForGateway = phoneNumber ?? "";
+      if (activeGateway !== "feexpay" && !phoneForGateway) {
+        res.status(400).json({ error: "Ce moyen de paiement exige un num\xE9ro de t\xE9l\xE9phone." });
+        return;
+      }
       if (activeGateway === "pawapay") {
         const { client } = pawaPayCtx;
         const currency = COUNTRY_CURRENCY[countryCode.toUpperCase()] ?? "XOF";
-        const msisdn = buildMSISDN(phoneNumber, dialCode);
+        const msisdn = buildMSISDN(phoneForGateway, dialCode);
         let provider = null;
         try {
           const predicted = await client.predictProvider(msisdn);
@@ -136160,7 +136610,7 @@ router11.post(
           clapayRes = await client.initiatePayment({
             transaction_id: trackingId,
             additional_infos: {
-              customer_phone: formatClapayPhone(phoneNumber, dialCode, countryCode),
+              customer_phone: formatClapayPhone(phoneForGateway, dialCode, countryCode),
               customer_firstname: user.fullName?.split(" ")[0] ?? void 0,
               customer_lastname: user.fullName?.split(" ").slice(1).join(" ") ?? void 0,
               customer_email: user.email ?? void 0
@@ -136314,7 +136764,7 @@ router11.post(
               `BanffPay attend ${collection.currencyCode} pour ${countryCode}, mais le d\xE9p\xF4t utilise ${currencyCode3.toUpperCase()}.`
             );
           }
-          msisdn = formatBanffPayMsisdn(phoneNumber, dialCode ?? "");
+          msisdn = formatBanffPayMsisdn(phoneForGateway, dialCode ?? "");
         } catch (error62) {
           const message = error62 instanceof BanffPayCollectionConfigError ? error62.message : "La configuration BanffPay de ce pays/op\xE9rateur est invalide.";
           res.status(422).json({ error: message });
@@ -136474,27 +136924,92 @@ router11.post(
           return;
         }
         const localCurrency = currencyCode3.toUpperCase();
-        if (localCurrency !== "XOF" || !Number.isSafeInteger(localAmount) || localAmount < 100) {
+        const isNigeriaBankNetwork = network === "bank_transfer_ng" || network === "pay_with_bank_ng";
+        const isCardNetwork = network === "card";
+        const isPiSpiNetwork = network === "pi_spi";
+        if (!isSupportedFeexpayCurrency(localCurrency) || isNigeriaBankNetwork && localCurrency !== "NGN" || (isCardNetwork || isPiSpiNetwork) && localCurrency !== "XOF" || !Number.isSafeInteger(localAmount) || localAmount < 100) {
           res.status(422).json({
-            error: "FeexPay accepte uniquement des montants entiers d'au moins 100 FCFA pour les d\xE9p\xF4ts Mobile Money."
+            error: isNigeriaBankNetwork ? "Les d\xE9p\xF4ts bancaires nig\xE9rians FeexPay exigent un montant entier en NGN." : isPiSpiNetwork ? "PI SPI FeexPay exige un montant entier d\u2019au moins 100 XOF." : "FeexPay accepte uniquement des montants entiers valides dans la devise du pays."
           });
           return;
         }
-        const msisdn = buildMSISDN(phoneNumber, dialCode).replace(/\D/g, "");
-        if (msisdn.length < 8 || msisdn.length > 15) {
+        if (isPiSpiNetwork && !FEEXPAY_PI_SPI_COUNTRIES.includes(countryCode.toUpperCase())) {
+          res.status(422).json({ error: "PI SPI FeexPay est disponible uniquement dans la zone UEMOA." });
+          return;
+        }
+        const msisdn = phoneNumber ? buildMSISDN(phoneNumber, dialCode).replace(/\D/g, "") : "";
+        if (!isNigeriaBankNetwork && (msisdn.length < 8 || msisdn.length > 15)) {
           res.status(422).json({ error: "Le num\xE9ro de t\xE9l\xE9phone n'est pas valide pour FeexPay." });
+          return;
+        }
+        const localPhone = phoneNumber?.replace(/\D/g, "") ?? "";
+        const providerPhone = isNigeriaBankNetwork ? "" : network === "bmo" ? localPhone : msisdn;
+        if (network === "bmo" && !/^0\d{9}$/.test(localPhone)) {
+          res.status(422).json({
+            error: "Pour B-MO, saisissez le num\xE9ro local b\xE9ninois \xE0 10 chiffres en conservant le 0 initial."
+          });
+          return;
+        }
+        const rawRechargeBody = req.body;
+        const bankCode = typeof rawRechargeBody.bankCode === "string" ? rawRechargeBody.bankCode.trim() : "";
+        let selectedBank = null;
+        if (network === "pay_with_bank_ng") {
+          try {
+            selectedBank = (await client.listNigeriaPayWithBanks()).find((bank) => bank.code === bankCode) ?? null;
+          } catch (error62) {
+            logger.warn({ error: error62.message }, "[FeexPay] Could not load Nigerian banks");
+            res.status(502).json({ error: "Impossible de charger les banques disponibles. R\xE9essayez." });
+            return;
+          }
+          if (!selectedBank) {
+            res.status(422).json({ error: "Choisissez une banque propos\xE9e par FeexPay." });
+            return;
+          }
+        }
+        const cardFields = {
+          firstName: typeof rawRechargeBody.firstName === "string" ? rawRechargeBody.firstName.trim() : "",
+          lastName: typeof rawRechargeBody.lastName === "string" ? rawRechargeBody.lastName.trim() : "",
+          email: typeof rawRechargeBody.email === "string" ? rawRechargeBody.email.trim() : "",
+          city: typeof rawRechargeBody.city === "string" ? rawRechargeBody.city.trim() : "",
+          zip: typeof rawRechargeBody.zip === "string" ? rawRechargeBody.zip.trim() : ""
+        };
+        if (isCardNetwork) {
+          if (cardFields.firstName.length < 1 || cardFields.firstName.length > 80 || cardFields.lastName.length < 1 || cardFields.lastName.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cardFields.email) || cardFields.city.length < 1 || cardFields.city.length > 100 || cardFields.zip.length < 1 || cardFields.zip.length > 20) {
+            res.status(422).json({ error: "Renseignez le pr\xE9nom, le nom, un e-mail valide, la ville et le code postal pour le paiement par carte." });
+            return;
+          }
+        }
+        if (isPiSpiNetwork && (cardFields.firstName.length < 1 || cardFields.firstName.length > 80 || cardFields.lastName.length < 1 || cardFields.lastName.length > 80)) {
+          res.status(422).json({ error: "Renseignez le pr\xE9nom et le nom du payeur pour PI SPI." });
+          return;
+        }
+        const operatorOtp = typeof req.body.operatorOtp === "string" ? String(req.body.operatorOtp).trim() : "";
+        const otpBeforeInitiation = feexpayRequiresOtpBeforeInitiation(network);
+        if (otpBeforeInitiation && !/^\d{4,10}$/.test(operatorOtp)) {
+          res.status(400).json({
+            error: "Le code OTP Orange Burkina est requis. G\xE9n\xE9rez-le depuis votre t\xE9l\xE9phone avant de continuer.",
+            requiresOtp: true
+          });
           return;
         }
         const trackingId = generateDepositId();
         const externalDepositId = makeFeexpayDepositId(trackingId);
+        const otpChallengeKind = getFeexpayOtpChallengeKind(network);
         const initialMeta = serializeFeexpayMeta({
           gatewayConfigId,
           network,
           countryCode: countryCode.toUpperCase(),
           currencyCode: localCurrency,
           amountLocal: localAmount,
-          phoneNumber: msisdn,
-          idempotencyKey: trackingId
+          phoneNumber: providerPhone,
+          idempotencyKey: trackingId,
+          ...otpChallengeKind ? {
+            otpChallenge: {
+              kind: otpChallengeKind,
+              state: "initiating",
+              ...otpChallengeKind === "bmo" ? { expiresAt: new Date(Date.now() + 6e4).toISOString() } : {}
+            }
+          } : {}
         });
         const pendingTx = await createPendingDepositWithFx({
           userId: user.id,
@@ -136527,21 +137042,75 @@ router11.post(
         });
         const requestStartedAt = Date.now();
         try {
-          const initiated = await client.initiatePayin({
-            network,
-            amount: localAmount,
-            phoneNumber: msisdn,
-            firstName: user.fullName?.trim().split(/\s+/)[0],
-            lastName: user.fullName?.trim().split(/\s+/).slice(1).join(" "),
-            email: user.email ?? void 0,
-            description: `Recharge Simix ${method?.name ?? methodSlug}`,
-            callbackInfo: {
-              simix_deposit_id: externalDepositId,
-              simix_transaction_id: pendingTx.id
-            },
-            idempotencyKey: trackingId
-          });
+          const callbackInfo = {
+            simix_deposit_id: externalDepositId,
+            simix_transaction_id: pendingTx.id
+          };
+          let initiated;
+          if (network === "bank_transfer_ng") {
+            initiated = await client.initiateNigeriaBankTransfer({
+              amount: localAmount,
+              email: user.email ?? void 0,
+              description: `Recharge Simix ${method?.name ?? methodSlug}`,
+              callbackInfo,
+              idempotencyKey: trackingId
+            });
+          } else if (network === "pay_with_bank_ng") {
+            initiated = await client.initiateNigeriaPayWithBank({
+              amount: localAmount,
+              bankCode: selectedBank.code,
+              email: user.email ?? void 0,
+              description: `Recharge Simix ${method?.name ?? methodSlug}`,
+              callbackInfo,
+              idempotencyKey: trackingId
+            });
+          } else if (isCardNetwork) {
+            const cardInput = {
+              amount: localAmount,
+              currency: localCurrency,
+              firstName: cardFields.firstName,
+              lastName: cardFields.lastName,
+              email: cardFields.email,
+              phoneNumber: providerPhone,
+              city: cardFields.city,
+              zip: cardFields.zip,
+              countryCode: countryCode.toUpperCase(),
+              description: `Recharge Simix ${method?.name ?? methodSlug}`,
+              callbackInfo: trackingId
+            };
+            initiated = await client.initiateCardPayin(cardInput);
+          } else if (isPiSpiNetwork) {
+            const appUrl = (process.env.APP_URL?.trim() || "https://simix.site").replace(/\/+$/, "");
+            const callbackUrl = new URL("/api/wallet/feexpay/webhook", appUrl).toString();
+            initiated = await client.initiatePiSpiPayin({
+              amount: localAmount,
+              phoneNumber: Number(providerPhone),
+              firstName: cardFields.firstName,
+              lastName: cardFields.lastName,
+              callbackUrl,
+              callbackInfo: trackingId
+            });
+          } else {
+            initiated = await client.initiatePayin({
+              network,
+              amount: localAmount,
+              phoneNumber: providerPhone,
+              firstName: user.fullName?.trim().split(/\s+/)[0],
+              lastName: user.fullName?.trim().split(/\s+/).slice(1).join(" "),
+              email: user.email ?? void 0,
+              ...otpBeforeInitiation ? { otp: operatorOtp, motif: "Simix" } : {},
+              description: `Recharge Simix ${method?.name ?? methodSlug}`,
+              callbackInfo,
+              idempotencyKey: trackingId
+            });
+          }
           if (!initiated.reference || !/^[A-Za-z0-9_-]{1,160}$/.test(initiated.reference)) {
+            if (otpChallengeKind) {
+              await updateFeexpayDepositMeta(externalDepositId, (current) => ({
+                ...current,
+                otpChallenge: current.otpChallenge ? { ...current.otpChallenge, state: "uncertain" } : void 0
+              }));
+            }
             await db.insert(paymentRouteLogsTable).values({
               eventType: "payment",
               status: "timeout",
@@ -136558,7 +137127,45 @@ router11.post(
             });
             return;
           }
-          const persistedMeta = await persistFeexpayReference(externalDepositId, initiated.reference);
+          const paymentUrl = safeFeexpayCheckoutUrl(initiated.payment_url ?? initiated.url);
+          const expectedTransferAmount = Number(initiated.amount_expected ?? localAmount);
+          const providerAccount = initiated.bank_account;
+          const accountName = typeof providerAccount?.account_name === "string" ? providerAccount.account_name.replace(/[\r\n]/g, " ").trim().slice(0, 120) : "";
+          const accountNumber = typeof providerAccount?.account_number === "string" ? providerAccount.account_number.replace(/[\r\n]/g, "").trim().slice(0, 40) : "";
+          const bankName = typeof providerAccount?.bank_name === "string" ? providerAccount.bank_name.replace(/[\r\n]/g, " ").trim().slice(0, 80) : "";
+          const transferExpiry = typeof providerAccount?.expires_at === "string" ? providerAccount.expires_at.trim().slice(0, 50) : "";
+          const bankTransfer = network === "bank_transfer_ng" && providerAccount && Number.isSafeInteger(expectedTransferAmount) && expectedTransferAmount > 0 && expectedTransferAmount === localAmount && !!accountName && /^[A-Za-z0-9-]{1,40}$/.test(accountNumber) && !!bankName ? {
+            amountExpected: expectedTransferAmount,
+            accountName,
+            accountNumber,
+            bankName,
+            ...typeof providerAccount.bank_code === "string" ? { bankCode: providerAccount.bank_code } : {},
+            expiresAt: transferExpiry
+          } : void 0;
+          const paymentMessage = bankTransfer ? makeFeexpayNigeriaTransferMessage({
+            amount: bankTransfer.amountExpected,
+            accountName: bankTransfer.accountName,
+            accountNumber: bankTransfer.accountNumber,
+            bankName: bankTransfer.bankName,
+            expiresAt: bankTransfer.expiresAt
+          }) : network === "bank_transfer_ng" ? Number.isSafeInteger(expectedTransferAmount) && expectedTransferAmount !== localAmount ? "FeexPay a indiqu\xE9 un montant de virement diff\xE9rent de celui demand\xE9. Aucun compte n\u2019est affich\xE9; ne faites pas de virement et contactez le support." : "FeexPay a accept\xE9 le d\xE9p\xF4t mais n\u2019a pas renvoy\xE9 les coordonn\xE9es bancaires. Le paiement reste en v\xE9rification; ne recommencez pas le d\xE9p\xF4t." : paymentUrl ? `Ouvrez le lien s\xE9curis\xE9 FeexPay pour terminer le paiement${selectedBank ? ` avec ${selectedBank.name}` : ""}. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation.` : isCardNetwork || network === "pay_with_bank_ng" ? "FeexPay a accept\xE9 le d\xE9p\xF4t mais n\u2019a pas renvoy\xE9 de lien de paiement. Le d\xE9p\xF4t reste en v\xE9rification; ne recommencez pas." : void 0;
+          const persistedMeta = await updateFeexpayDepositMeta(externalDepositId, (current) => {
+            if (current.providerReference && current.providerReference !== initiated.reference) return null;
+            return {
+              ...current,
+              providerReference: initiated.reference,
+              ...paymentUrl ? { paymentUrl } : {},
+              ...bankTransfer ? { bankTransfer } : {},
+              ...paymentMessage ? { message: paymentMessage } : {},
+              ...otpChallengeKind ? {
+                otpChallenge: {
+                  kind: otpChallengeKind,
+                  state: "awaiting_otp",
+                  ...otpChallengeKind === "bmo" ? { expiresAt: new Date(Date.now() + 6e4).toISOString() } : {}
+                }
+              } : {}
+            };
+          });
           if (!persistedMeta) {
             const [latest] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, pendingTx.id)).limit(1);
             if (latest && latest.status !== "pending") {
@@ -136581,6 +137188,25 @@ router11.post(
             metadata: { gateway: "feexpay", country: countryCode, network, methodSlug, amountLocal: localAmount, amountXof, routingSource }
           }).catch(() => {
           });
+          if (otpChallengeKind && normalizeFeexpayStatus(initiated.status) === "pending") {
+            const otpMessage = otpChallengeKind === "bmo" ? "Un code de confirmation a \xE9t\xE9 envoy\xE9 par SMS. Saisissez-le dans la minute; en cas d'expiration, annulez puis recommencez." : "Un code de confirmation a \xE9t\xE9 envoy\xE9 par SMS. Saisissez-le pour valider votre d\xE9p\xF4t.";
+            res.json({
+              ...toTransaction(pendingTx),
+              pending: true,
+              depositId: externalDepositId,
+              gateway: "feexpay",
+              paymentMode: "API",
+              payment_url: null,
+              operatorPaymentUrl: null,
+              paymentOtp: null,
+              requiresCustomerOtp: true,
+              customerOtpType: otpChallengeKind,
+              customerOtpState: "awaiting_otp",
+              customerOtpExpiresAt: persistedMeta.otpChallenge?.expiresAt ?? null,
+              message: otpMessage
+            });
+            return;
+          }
           let outcome = null;
           try {
             const verifiedStatus = await client.getPaymentStatus(initiated.reference);
@@ -136608,10 +137234,10 @@ router11.post(
             depositId: externalDepositId,
             gateway: "feexpay",
             paymentMode: "API",
-            payment_url: null,
+            payment_url: persistedMeta.paymentUrl ?? null,
             operatorPaymentUrl: null,
             paymentOtp: null,
-            message: "Confirmez la demande sur votre t\xE9l\xE9phone. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation FeexPay."
+            message: persistedMeta.message ?? "Confirmez la demande sur votre t\xE9l\xE9phone. Votre solde sera cr\xE9dit\xE9 apr\xE8s confirmation FeexPay."
           });
           return;
         } catch (error62) {
@@ -136963,6 +137589,215 @@ router11.post("/wallet/feexpay/webhook", async (req, res) => {
     logger.warn({ deliveryId, error: error62.message }, "[FeexPay Webhook] Reconciliation failed; deposit remains pending");
   }
 });
+router11.post("/wallet/deposit/:depositId/feexpay/confirm", requireAuth, async (req, res) => {
+  const depositId = String(req.params.depositId);
+  const otp = typeof req.body?.otp === "string" ? req.body.otp.trim() : "";
+  if (!isFeexpayDeposit(depositId)) {
+    res.status(404).json({ error: "D\xE9p\xF4t FeexPay introuvable" });
+    return;
+  }
+  if (!/^\d{4,10}$/.test(otp)) {
+    res.status(400).json({ error: "Saisissez le code SMS re\xE7u (4 \xE0 10 chiffres)." });
+    return;
+  }
+  const [deposit] = await db.select().from(transactionsTable).where(and(
+    eq(transactionsTable.externalDepositId, depositId),
+    eq(transactionsTable.userId, req.user.id),
+    eq(transactionsTable.type, "recharge")
+  )).limit(1);
+  if (!deposit) {
+    res.status(404).json({ error: "D\xE9p\xF4t introuvable" });
+    return;
+  }
+  if (deposit.status !== "pending") {
+    res.json(serializeWalletTransaction(deposit));
+    return;
+  }
+  const meta3 = parseFeexpayMeta(deposit.gatewayMeta);
+  const challenge = meta3?.otpChallenge;
+  if (!meta3 || !challenge || challenge.state !== "awaiting_otp") {
+    res.status(409).json({ error: "Aucune confirmation OTP FeexPay n'est en attente pour ce d\xE9p\xF4t.", pending: true });
+    return;
+  }
+  if (challenge.expiresAt && Date.parse(challenge.expiresAt) <= Date.now()) {
+    res.status(410).json({
+      error: "Le code B-MO a expir\xE9. Annulez cette demande puis recommencez pour recevoir un nouveau code.",
+      pending: true,
+      depositId,
+      customerOtpExpired: true
+    });
+    return;
+  }
+  if (challenge.kind === "bmo" && !meta3.providerReference) {
+    res.status(409).json({ error: "La r\xE9f\xE9rence B-MO est absente; la demande reste en attente de v\xE9rification.", pending: true, depositId });
+    return;
+  }
+  const client = await getFeexpayClientForDeposit(meta3);
+  if (!client) {
+    res.status(503).json({ error: "Les identifiants FeexPay n\xE9cessaires \xE0 cette confirmation sont indisponibles.", pending: true, depositId });
+    return;
+  }
+  const claimed = await updateFeexpayDepositMeta(depositId, (current) => {
+    if (current.otpChallenge?.state !== "awaiting_otp" || current.otpChallenge.kind !== challenge.kind) return null;
+    if (current.otpChallenge.expiresAt && Date.parse(current.otpChallenge.expiresAt) <= Date.now()) return null;
+    return { ...current, otpChallenge: { ...current.otpChallenge, state: "confirming" } };
+  });
+  if (!claimed) {
+    res.status(409).json({ error: "Cette confirmation est d\xE9j\xE0 en cours ou le code a expir\xE9.", pending: true, depositId });
+    return;
+  }
+  try {
+    const response = challenge.kind === "bmo" ? await client.confirmBmo(meta3.providerReference, otp) : await client.initiatePayin({
+      network: meta3.network,
+      amount: meta3.amountLocal,
+      phoneNumber: meta3.phoneNumber,
+      firstName: req.user.fullName?.trim().split(/\s+/)[0],
+      lastName: req.user.fullName?.trim().split(/\s+/).slice(1).join(" "),
+      email: req.user.email ?? void 0,
+      otp,
+      description: `Recharge Simix ${deposit.method ?? "Coris Money"}`,
+      callbackInfo: { simix_deposit_id: depositId, simix_transaction_id: deposit.id },
+      idempotencyKey: `${meta3.idempotencyKey}-otp`
+    });
+    const responseReference = typeof response.reference === "string" ? response.reference.trim() : "";
+    if (challenge.kind === "bmo" && responseReference && responseReference !== meta3.providerReference) {
+      await updateFeexpayDepositMeta(depositId, (current) => ({
+        ...current,
+        otpChallenge: current.otpChallenge ? { ...current.otpChallenge, state: "uncertain" } : void 0
+      }));
+      res.status(502).json({
+        error: "La r\xE9f\xE9rence de confirmation B-MO ne correspond pas \xE0 la demande. Le d\xE9p\xF4t reste en attente de v\xE9rification.",
+        pending: true,
+        depositId
+      });
+      return;
+    }
+    const finalReference = responseReference || meta3.providerReference;
+    if (!finalReference) {
+      await updateFeexpayDepositMeta(depositId, (current) => ({
+        ...current,
+        otpChallenge: current.otpChallenge ? { ...current.otpChallenge, state: "uncertain" } : void 0
+      }));
+      res.status(502).json({
+        error: "FeexPay n'a pas fourni de r\xE9f\xE9rence apr\xE8s le code OTP. Le d\xE9p\xF4t reste en attente de v\xE9rification.",
+        pending: true,
+        depositId
+      });
+      return;
+    }
+    const persisted = await updateFeexpayDepositMeta(depositId, (current) => {
+      if (current.otpChallenge?.state !== "confirming") return null;
+      return {
+        ...current,
+        providerReference: finalReference,
+        otpChallenge: current.otpChallenge ? { ...current.otpChallenge, state: "confirmed" } : void 0
+      };
+    });
+    if (!persisted) {
+      res.status(502).json({
+        error: "La confirmation est re\xE7ue mais son \xE9tat n'a pas pu \xEAtre enregistr\xE9. Le d\xE9p\xF4t reste en attente de v\xE9rification.",
+        pending: true,
+        depositId
+      });
+      return;
+    }
+    const responseWithReference = { ...response, reference: responseReference || finalReference };
+    let outcome = await settleVerifiedFeexpayDeposit(depositId, responseWithReference);
+    if (!outcome.settled && !outcome.failed) {
+      try {
+        const status = await client.getPaymentStatus(finalReference);
+        outcome = await settleVerifiedFeexpayDeposit(depositId, {
+          ...status,
+          reference: status.reference || finalReference
+        });
+      } catch (error62) {
+        logger.warn({ depositId, error: error62.message }, "[FeexPay OTP] Status check failed after confirmation");
+      }
+    }
+    if (outcome.settled) {
+      await notifyFeexpayDepositCredit(outcome, deposit, depositId);
+      const [updated] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, deposit.id)).limit(1);
+      res.json(serializeWalletTransaction(updated ?? deposit));
+      return;
+    }
+    if (outcome.failed) {
+      const [updated] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, deposit.id)).limit(1);
+      res.status(422).json({
+        ...serializeWalletTransaction(updated ?? deposit),
+        error: "FeexPay a refus\xE9 le code ou le paiement. Recommencez une nouvelle demande.",
+        pending: false
+      });
+      return;
+    }
+    res.json({
+      ...serializeWalletTransaction(deposit),
+      pending: true,
+      depositId,
+      requiresCustomerOtp: false,
+      message: "Code re\xE7u par FeexPay. Le statut final est en cours de v\xE9rification."
+    });
+  } catch (error62) {
+    const statusCode = error62 instanceof FeexpayApiError ? Number(error62.statusCode) : 0;
+    if (challenge.kind === "coris" && statusCode >= 400 && statusCode < 500 && ![408, 409, 425, 429].includes(statusCode)) {
+      await updateFeexpayDepositMeta(depositId, (current) => ({
+        ...current,
+        otpChallenge: current.otpChallenge ? { ...current.otpChallenge, state: "awaiting_otp" } : void 0
+      }));
+      res.status(422).json({
+        error: "FeexPay n'a pas accept\xE9 ce code. V\xE9rifiez le SMS puis saisissez le code correct.",
+        requiresOtp: true
+      });
+      return;
+    }
+    if (challenge.kind === "bmo" && statusCode >= 400 && statusCode < 500 && ![408, 409, 425, 429].includes(statusCode)) {
+      let cancellationOutcome = null;
+      try {
+        if (meta3.providerReference) await client.cancelBmo(meta3.providerReference);
+        if (meta3.providerReference) {
+          const providerStatus = await client.getPaymentStatus(meta3.providerReference);
+          const finalStatus = normalizeFeexpayStatus(providerStatus.status);
+          if (finalStatus === "failed" || finalStatus === "completed") {
+            cancellationOutcome = await settleVerifiedFeexpayDeposit(depositId, {
+              ...providerStatus,
+              reference: providerStatus.reference || meta3.providerReference
+            });
+            if (cancellationOutcome.settled) {
+              await notifyFeexpayDepositCredit(cancellationOutcome, deposit, depositId);
+            }
+          }
+        }
+      } catch (cancelError) {
+        logger.warn({ depositId, error: cancelError.message }, "[FeexPay OTP] B-MO cancellation after rejection failed");
+      }
+      if (cancellationOutcome?.settled || cancellationOutcome?.failed) {
+        const [updated] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, deposit.id)).limit(1);
+        if (cancellationOutcome.settled) {
+          res.json(serializeWalletTransaction(updated ?? deposit));
+        } else {
+          res.status(422).json({
+            ...serializeWalletTransaction(updated ?? deposit),
+            error: "FeexPay a refus\xE9 le code ou le paiement. Recommencez une nouvelle demande.",
+            pending: false
+          });
+        }
+        return;
+      }
+    }
+    await updateFeexpayDepositMeta(depositId, (current) => ({
+      ...current,
+      otpChallenge: current.otpChallenge ? { ...current.otpChallenge, state: "uncertain" } : void 0
+    }));
+    logger.warn(
+      { depositId, statusCode: statusCode || void 0 },
+      "[FeexPay OTP] Confirmation outcome is uncertain; deposit remains pending"
+    );
+    res.status(502).json({
+      error: "La confirmation FeexPay est incertaine. Le d\xE9p\xF4t reste en attente; ne relancez pas le paiement.",
+      pending: true,
+      depositId
+    });
+  }
+});
 router11.post("/wallet/deposit/:depositId/cancel", requireAuth, async (req, res) => {
   const depositId = String(req.params.depositId);
   const [tx] = await db.select().from(transactionsTable).where(and(
@@ -136974,8 +137809,57 @@ router11.post("/wallet/deposit/:depositId/cancel", requireAuth, async (req, res)
     res.status(404).json({ error: "D\xE9p\xF4t introuvable" });
     return;
   }
+  if (isFeexpayDeposit(depositId)) {
+    const meta4 = parseFeexpayMeta(tx.gatewayMeta);
+    const challenge = meta4?.otpChallenge;
+    if (tx.status !== "pending") {
+      res.json(serializeWalletTransaction(tx));
+      return;
+    }
+    const cancellationAllowed = challenge && (challenge.kind === "bmo" ? ["awaiting_otp", "confirmed", "uncertain"].includes(challenge.state) : challenge.state === "awaiting_otp");
+    if (!meta4 || !challenge || !cancellationAllowed) {
+      res.status(409).json({ error: "Ce d\xE9p\xF4t FeexPay ne peut pas \xEAtre annul\xE9 dans son \xE9tat actuel.", pending: true });
+      return;
+    }
+    const client = await getFeexpayClientForDeposit(meta4);
+    if (!client) {
+      res.status(503).json({ error: "FeexPay n'est pas configur\xE9.", pending: true });
+      return;
+    }
+    try {
+      if (challenge.kind === "bmo") {
+        if (!meta4.providerReference) {
+          res.status(409).json({ error: "La r\xE9f\xE9rence B-MO est absente; le d\xE9p\xF4t reste en attente.", pending: true });
+          return;
+        }
+        await client.cancelBmo(meta4.providerReference);
+        const providerStatus = await client.getPaymentStatus(meta4.providerReference);
+        const normalized = {
+          ...providerStatus,
+          reference: providerStatus.reference || meta4.providerReference
+        };
+        const outcome = await settleVerifiedFeexpayDeposit(depositId, normalized);
+        if (outcome.settled) await notifyFeexpayDepositCredit(outcome, tx, depositId);
+        if (!outcome.settled && !outcome.failed && normalizeFeexpayStatus(providerStatus.status) === "pending") {
+          res.status(502).json({ error: "B-MO n'a pas encore confirm\xE9 l'annulation. Le d\xE9p\xF4t reste en attente.", pending: true });
+          return;
+        }
+      } else if (challenge.state === "awaiting_otp") {
+        await failRejectedFeexpayDeposit(depositId);
+      } else {
+        res.status(409).json({ error: "La demande Coris est d\xE9j\xE0 confirm\xE9e; son statut doit \xEAtre v\xE9rifi\xE9.", pending: true });
+        return;
+      }
+      const [updated] = await db.select().from(transactionsTable).where(eq(transactionsTable.id, tx.id)).limit(1);
+      res.json(serializeWalletTransaction(updated ?? tx));
+    } catch (error62) {
+      logger.warn({ depositId, error: error62.message }, "[FeexPay Cancel] Provider cancellation failed");
+      res.status(502).json({ error: "Impossible de confirmer l'annulation FeexPay. Le d\xE9p\xF4t reste en attente.", pending: true });
+    }
+    return;
+  }
   if (!isClapayDeposit(depositId)) {
-    res.status(400).json({ error: "L'annulation est disponible uniquement pour les paiements Clapay." });
+    res.status(400).json({ error: "L'annulation n'est pas disponible pour cette passerelle." });
     return;
   }
   if (tx.status !== "pending") {
@@ -137080,8 +137964,21 @@ router11.get("/wallet/deposit/:depositId/status", requireAuth, async (req, res) 
       const client = meta3 ? await getFeexpayClientForDeposit(meta3) : null;
       if (client && meta3?.providerReference) {
         try {
+          const bmoOtpExpired = meta3.otpChallenge?.kind === "bmo" && meta3.otpChallenge.state === "awaiting_otp" && !!meta3.otpChallenge.expiresAt && Date.parse(meta3.otpChallenge.expiresAt) <= Date.now();
+          if (bmoOtpExpired) {
+            await client.cancelBmo(meta3.providerReference).catch((error62) => {
+              logger.warn({ depositId, error: error62.message }, "[FeexPay Poll] B-MO OTP expired; cancellation request failed");
+            });
+            await updateFeexpayDepositMeta(depositId, (current) => {
+              if (current.otpChallenge?.kind !== "bmo" || current.otpChallenge.state !== "awaiting_otp") return null;
+              return { ...current, otpChallenge: { ...current.otpChallenge, state: "uncertain" } };
+            });
+          }
           const providerStatus = await client.getPaymentStatus(meta3.providerReference);
-          const outcome = await settleVerifiedFeexpayDeposit(depositId, providerStatus);
+          const outcome = await settleVerifiedFeexpayDeposit(depositId, {
+            ...providerStatus,
+            reference: providerStatus.reference || meta3.providerReference
+          });
           if (outcome.settled) {
             await notifyFeexpayDepositCredit(outcome, tx, depositId);
           }
@@ -148654,7 +149551,15 @@ var PAYMENT_METHODS = [
   { name: "T-Money", slug: "tmoney", description: "TG", color: "#00AEEF", recommended: false, sortOrder: 110 },
   { name: "MVola", slug: "mvola", description: "MG (Madagascar)", color: "#E30613", recommended: false, sortOrder: 120 },
   /* ── Southern Africa ── */
-  { name: "EcoCash (Econet)", slug: "econet", description: "ZW (Zimbabwe)", color: "#009900", recommended: false, sortOrder: 130 }
+  { name: "EcoCash (Econet)", slug: "econet", description: "ZW (Zimbabwe)", color: "#009900", recommended: false, sortOrder: 130 },
+  { name: "Celtiis Money", slug: "celtiis_money", description: "Celtiis Benin", color: "#6B7280", recommended: false, sortOrder: 140 },
+  { name: "Djamo", slug: "djamo_money", description: "Djamo C\xF4te d\u2019Ivoire", color: "#292929", recommended: false, sortOrder: 150 },
+  { name: "Coris Money", slug: "coris_money", description: "Coris B\xE9nin", color: "#1D4ED8", recommended: false, sortOrder: 160 },
+  { name: "B-MO", slug: "bmo_money", description: "B-MO B\xE9nin", color: "#16A34A", recommended: false, sortOrder: 170 },
+  { name: "Virement bancaire", slug: "bank_transfer_ng", description: "Nigeria \xB7 compte bancaire virtuel FeexPay", color: "#166534", recommended: false, sortOrder: 180 },
+  { name: "Pay with Bank", slug: "pay_with_bank_ng", description: "Nigeria \xB7 paiement via votre banque", color: "#15803D", recommended: false, sortOrder: 190 },
+  { name: "Carte bancaire", slug: "feexpay_card", description: "Paiement s\xE9curis\xE9 par carte via FeexPay", color: "#1D4ED8", recommended: false, sortOrder: 200 },
+  { name: "PI SPI", slug: "feexpay_pi_spi", description: "Paiement instantan\xE9 BCEAO \xB7 zone UEMOA", color: "#0F766E", recommended: false, sortOrder: 210 }
 ];
 async function seedPaymentMethods() {
   try {
@@ -148671,10 +149576,28 @@ async function seedPaymentMethods() {
 init_src();
 init_drizzle_orm();
 init_logger2();
+init_feexpay();
+init_gateway_credentials();
 async function upsertGateway(params) {
-  const existing = await db.select({ id: paymentGatewaysTable.id }).from(paymentGatewaysTable).where(eq(paymentGatewaysTable.slug, params.slug)).limit(1);
+  const existing = await db.select({
+    id: paymentGatewaysTable.id,
+    supportedCountries: paymentGatewaysTable.supportedCountries,
+    supportedOperators: paymentGatewaysTable.supportedOperators
+  }).from(paymentGatewaysTable).where(eq(paymentGatewaysTable.slug, params.slug)).limit(1);
   if (existing.length > 0) {
-    return { id: existing[0].id, slug: params.slug };
+    const current = existing[0];
+    const countries = Array.isArray(current.supportedCountries) ? current.supportedCountries : [];
+    const operators = Array.isArray(current.supportedOperators) ? current.supportedOperators : [];
+    const mergedCountries = [.../* @__PURE__ */ new Set([...countries, ...params.supportedCountries ?? []])];
+    const mergedOperators = [.../* @__PURE__ */ new Set([...operators, ...params.supportedOperators ?? []])];
+    if (mergedCountries.length !== countries.length || mergedOperators.length !== operators.length) {
+      await db.update(paymentGatewaysTable).set({
+        supportedCountries: mergedCountries,
+        supportedOperators: mergedOperators,
+        updatedAt: /* @__PURE__ */ new Date()
+      }).where(eq(paymentGatewaysTable.id, current.id));
+    }
+    return { id: current.id, slug: params.slug };
   }
   const [inserted] = await db.insert(paymentGatewaysTable).values({
     name: params.name,
@@ -148867,6 +149790,90 @@ async function seedPaymentRoutes(pawaPayId, clapayId, hasPawaPay, hasClapay) {
   }
   logger.info({ seeded }, "[seed-routing] Payment routes seeded");
 }
+async function seedFeexpayRoutes(feexpayId, configured) {
+  if (!configured) {
+    logger.info("[seed-routing] FeexPay credentials unavailable \u2014 skipping new FeexPay routes");
+    return;
+  }
+  const activationSettingKey = "feexpay_direct_routes_v1";
+  const [activationSetting] = await db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, activationSettingKey)).limit(1);
+  const activateExistingRoutes = activationSetting?.value !== "complete";
+  let seeded = 0;
+  let updated = 0;
+  let hadFailure = false;
+  const piSpiEnabled = process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true";
+  const configuredChannels = FEEXPAY_ROUTE_CATALOG.filter(
+    (channel) => channel.networkCode !== "pi_spi" || piSpiEnabled
+  );
+  for (const channel of configuredChannels) {
+    try {
+      const [existing] = await db.select().from(paymentRoutesTable).where(and(
+        eq(paymentRoutesTable.countryCode, channel.countryCode),
+        eq(paymentRoutesTable.operatorSlug, channel.operatorSlug),
+        eq(paymentRoutesTable.transactionType, "deposit")
+      )).limit(1);
+      if (existing) {
+        if (activateExistingRoutes) {
+          const fallbacks = [...new Set([
+            existing.primaryGatewayId,
+            existing.secondaryGatewayId,
+            existing.tertiaryGatewayId
+          ].filter((id) => !!id && id !== feexpayId))];
+          await db.update(paymentRoutesTable).set({
+            primaryGatewayId: feexpayId,
+            secondaryGatewayId: fallbacks[0] ?? null,
+            tertiaryGatewayId: fallbacks[1] ?? null,
+            active: true,
+            maintenanceMode: false,
+            maintenanceMessage: null,
+            notes: "FeexPay direct Payin v2; Mobile Money, Nigeria bank rails, XOF card and optional PI SPI.",
+            updatedAt: /* @__PURE__ */ new Date()
+          }).where(eq(paymentRoutesTable.id, existing.id));
+          await db.insert(paymentRouteLogsTable).values({
+            routeId: existing.id,
+            gatewayId: feexpayId,
+            eventType: "route_update",
+            status: "success",
+            metadata: {
+              source: "feexpay_direct_routes_v1",
+              countryCode: channel.countryCode,
+              operatorSlug: channel.operatorSlug,
+              previousPrimaryGatewayId: existing.primaryGatewayId
+            }
+          });
+          updated++;
+        }
+        continue;
+      }
+      await db.insert(paymentRoutesTable).values({
+        countryCode: channel.countryCode,
+        operatorSlug: channel.operatorSlug,
+        transactionType: "deposit",
+        primaryGatewayId: feexpayId,
+        secondaryGatewayId: null,
+        tertiaryGatewayId: null,
+        active: true,
+        maintenanceMode: false,
+        notes: "FeexPay direct Payin v2; Mobile Money, Nigeria bank rails, XOF card and optional PI SPI."
+      }).onConflictDoNothing();
+      seeded++;
+    } catch (error62) {
+      hadFailure = true;
+      logger.warn(
+        { countryCode: channel.countryCode, operatorSlug: channel.operatorSlug, error: error62.message },
+        "[seed-routing] FeexPay route seed failed"
+      );
+    }
+  }
+  if (activateExistingRoutes && !hadFailure) {
+    await db.insert(systemSettingsTable).values({
+      key: activationSettingKey,
+      value: "complete",
+      description: "FeexPay direct routes activated as primary once; later admin routing edits are preserved."
+    }).onConflictDoNothing();
+  }
+  logger.info({ seeded, updated, activateExistingRoutes, hadFailure }, "[seed-routing] FeexPay market routes seeded");
+}
 async function seedRoutingData() {
   try {
     const pawaPayGw = await upsertGateway({
@@ -148916,6 +149923,15 @@ async function seedRoutingData() {
       supportedCountries: ["CI", "SN", "CM", "BF", "BJ", "ML", "GN", "NE", "TG"],
       supportedOperators: ["orange", "mtn", "wave", "moov", "free"],
       notes: "Clapay \u2014 Mobile Money aggregator for West & Central Africa"
+    });
+    const feexpayGw = await upsertGateway({
+      slug: "feexpay",
+      name: "FeexPay",
+      apiUrl: "https://api-v2.feexpay.me",
+      type: "deposit",
+      supportedCountries: ["BJ", "BF", "CI", "CG", "SN", "TG", "NG", "GW", "ML", "NE"],
+      supportedOperators: ["mtn", "moov", "celtiis", "coris", "bmo", "orange", "wave", "djamo", "free", "tmoney", "bank_transfer_ng", "pay_with_bank_ng", "feexpay_card", "feexpay_pi_spi"],
+      notes: "FeexPay API v2 \u2014 Mobile Money, Nigeria bank rails, XOF card and optional PI SPI (merchant activation required)."
     });
     const operators = [
       {
@@ -149024,6 +150040,62 @@ async function seedRoutingData() {
         countryCodes: ["TG", "BJ"]
       },
       {
+        slug: "celtiis",
+        name: "Celtiis Money",
+        color: "#6B7280",
+        sortOrder: 20,
+        countryCodes: ["BJ"]
+      },
+      {
+        slug: "djamo",
+        name: "Djamo",
+        color: "#292929",
+        sortOrder: 21,
+        countryCodes: ["CI"]
+      },
+      {
+        slug: "coris",
+        name: "Coris Money",
+        color: "#1D4ED8",
+        sortOrder: 22,
+        countryCodes: ["BJ"]
+      },
+      {
+        slug: "bmo",
+        name: "B-MO",
+        color: "#16A34A",
+        sortOrder: 23,
+        countryCodes: ["BJ"]
+      },
+      {
+        slug: "bank_transfer_ng",
+        name: "Nigeria Bank Transfer",
+        color: "#166534",
+        sortOrder: 24,
+        countryCodes: ["NG"]
+      },
+      {
+        slug: "pay_with_bank_ng",
+        name: "Nigeria Pay with Bank",
+        color: "#15803D",
+        sortOrder: 25,
+        countryCodes: ["NG"]
+      },
+      {
+        slug: "feexpay_card",
+        name: "FeexPay Card",
+        color: "#1D4ED8",
+        sortOrder: 26,
+        countryCodes: ["BJ", "BF", "CI", "SN", "TG"]
+      },
+      ...process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true" ? [{
+        slug: "feexpay_pi_spi",
+        name: "FeexPay PI SPI",
+        color: "#0F766E",
+        sortOrder: 27,
+        countryCodes: ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"]
+      }] : [],
+      {
         slug: "mvola",
         name: "MVola",
         color: "#E30613",
@@ -149059,10 +150131,12 @@ async function seedRoutingData() {
     const clapayKey = process.env.CLAPAY_API_TOKEN?.trim() || null;
     const hasPawaPay = !!pawaPayKey;
     const hasClapay = !!clapayKey;
+    const hasFeexpay = !!resolveFeexpayCredentials() && !!resolveFeexpayWebhookSecret();
     logger.info(
-      { hasPawaPay, hasClapay },
+      { hasPawaPay, hasClapay, hasFeexpay },
       "[seed-routing] Gateway availability for route seeding"
     );
+    await seedFeexpayRoutes(feexpayGw.id, hasFeexpay);
     await seedPaymentRoutes(
       pawaPayGw.id,
       clapayGw.id,
@@ -149084,6 +150158,7 @@ var CONFIGS = [
   { cc: "CI", slug: "mtn_money", min: 500 },
   { cc: "CI", slug: "wave", min: 500 },
   { cc: "CI", slug: "moov_money", min: 500 },
+  { cc: "CI", slug: "djamo_money", min: 500 },
   /* ── Senegal (SN) — XOF ── */
   { cc: "SN", slug: "orange_money", min: 500 },
   { cc: "SN", slug: "wave", min: 500 },
@@ -149099,6 +150174,9 @@ var CONFIGS = [
   { cc: "BJ", slug: "mtn_money", min: 500 },
   { cc: "BJ", slug: "moov_money", min: 500 },
   { cc: "BJ", slug: "flooz", min: 500 },
+  { cc: "BJ", slug: "celtiis_money", min: 500 },
+  { cc: "BJ", slug: "coris_money", min: 500 },
+  { cc: "BJ", slug: "bmo_money", min: 500 },
   /* ── Mali (ML) — XOF ── */
   { cc: "ML", slug: "orange_money", min: 500 },
   { cc: "ML", slug: "wave", min: 500 },
@@ -149156,6 +150234,12 @@ var CONFIGS = [
   /* ── Nigeria (NG) — NGN ── */
   { cc: "NG", slug: "mtn_money", min: 500 },
   { cc: "NG", slug: "airtel_money", min: 500 },
+  { cc: "NG", slug: "bank_transfer_ng", min: 500 },
+  { cc: "NG", slug: "pay_with_bank_ng", min: 500 },
+  /* ── FeexPay card checkout — documented direct-Payin markets ── */
+  ...["BJ", "BF", "CI", "SN", "TG"].map((cc) => ({ cc, slug: "feexpay_card", min: 500 })),
+  /* ── FeexPay PI SPI — register only after FeexPay activates the merchant shop ── */
+  ...process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true" ? ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"].map((cc) => ({ cc, slug: "feexpay_pi_spi", min: 100 })) : [],
   /* ── South Africa (ZA) — ZAR ── */
   { cc: "ZA", slug: "mpesa", min: 10 }
 ];

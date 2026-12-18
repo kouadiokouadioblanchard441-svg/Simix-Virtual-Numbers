@@ -28,6 +28,7 @@ const CONFIGS: Config[] = [
   { cc: "CI", slug: "mtn_money",    min: 500 },
   { cc: "CI", slug: "wave",         min: 500 },
   { cc: "CI", slug: "moov_money",   min: 500 },
+  { cc: "CI", slug: "djamo_money",  min: 500 },
 
   /* ── Senegal (SN) — XOF ── */
   { cc: "SN", slug: "orange_money", min: 500 },
@@ -47,6 +48,9 @@ const CONFIGS: Config[] = [
   { cc: "BJ", slug: "mtn_money",    min: 500 },
   { cc: "BJ", slug: "moov_money",   min: 500 },
   { cc: "BJ", slug: "flooz",        min: 500 },
+  { cc: "BJ", slug: "celtiis_money",min: 500 },
+  { cc: "BJ", slug: "coris_money",  min: 500 },
+  { cc: "BJ", slug: "bmo_money",    min: 500 },
 
   /* ── Mali (ML) — XOF ── */
   { cc: "ML", slug: "orange_money", min: 500 },
@@ -122,6 +126,17 @@ const CONFIGS: Config[] = [
   /* ── Nigeria (NG) — NGN ── */
   { cc: "NG", slug: "mtn_money",    min: 500 },
   { cc: "NG", slug: "airtel_money", min: 500 },
+  { cc: "NG", slug: "bank_transfer_ng", min: 500 },
+  { cc: "NG", slug: "pay_with_bank_ng", min: 500 },
+
+  /* ── FeexPay card checkout — expose only after merchant KYB approval ── */
+  ...(process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() === "true"
+    ? ["BJ", "BF", "CI", "SN", "TG"].map(cc => ({ cc, slug: "feexpay_card", min: 500 }))
+    : []),
+  /* ── FeexPay PI SPI — register only after FeexPay activates the merchant shop ── */
+  ...(process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true"
+    ? ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"].map(cc => ({ cc, slug: "feexpay_pi_spi", min: 500 }))
+    : []),
 
   /* ── South Africa (ZA) — ZAR ── */
   { cc: "ZA", slug: "mpesa",        min: 10 },

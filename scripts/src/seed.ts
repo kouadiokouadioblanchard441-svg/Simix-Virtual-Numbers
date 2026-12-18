@@ -133,6 +133,7 @@ const COUNTRIES: CountrySeed[] = [
   { name: "Ukraine", code: "UA", dialCode: "+380", flag: "🇺🇦", available: 12000, price: 100, popular: false, sortOrder: 240 },
   { name: "Togo", code: "TG", dialCode: "+228", flag: "🇹🇬", available: 1200, price: 130, popular: false, sortOrder: 250 },
   { name: "Bénin", code: "BJ", dialCode: "+229", flag: "🇧🇯", available: 980, price: 130, popular: false, sortOrder: 260 },
+  { name: "Congo-Brazzaville", code: "CG", dialCode: "+242", flag: "🇨🇬", available: 0, price: 130, popular: false, sortOrder: 270 },
 ];
 
 const PAYMENT_METHODS: PaymentSeed[] = [
@@ -142,6 +143,14 @@ const PAYMENT_METHODS: PaymentSeed[] = [
   { name: "Moov Money", slug: "moov_money", description: "Moov CI, BJ, TG, BF", color: "#0066CC", recommended: false, sortOrder: 40 },
   { name: "Airtel Money", slug: "airtel_money", description: "Airtel NG, KE, TZ, UG", color: "#FF0000", recommended: false, sortOrder: 50 },
   { name: "M-Pesa", slug: "mpesa", description: "M-Pesa KE, TZ, MZ", color: "#4CAF50", recommended: false, sortOrder: 60 },
+  { name: "Celtiis Money", slug: "celtiis_money", description: "Celtiis BJ", color: "#6B7280", recommended: false, sortOrder: 70 },
+  { name: "Djamo", slug: "djamo_money", description: "Djamo CI", color: "#292929", recommended: false, sortOrder: 80 },
+  { name: "Coris Money", slug: "coris_money", description: "Coris BJ", color: "#1D4ED8", recommended: false, sortOrder: 90 },
+  { name: "B-MO", slug: "bmo_money", description: "B-MO BJ", color: "#16A34A", recommended: false, sortOrder: 100 },
+  { name: "Virement bancaire", slug: "bank_transfer_ng", description: "Nigeria · compte bancaire virtuel FeexPay", color: "#166534", recommended: false, sortOrder: 180 },
+  { name: "Pay with Bank", slug: "pay_with_bank_ng", description: "Nigeria · paiement via votre banque", color: "#15803D", recommended: false, sortOrder: 190 },
+  { name: "Carte bancaire", slug: "feexpay_card", description: "Paiement sécurisé par carte via FeexPay", color: "#1D4ED8", recommended: false, sortOrder: 200 },
+  { name: "PI SPI", slug: "feexpay_pi_spi", description: "Paiement instantané BCEAO · zone UEMOA", color: "#0F766E", recommended: false, sortOrder: 210 },
 ];
 
 const API_PROVIDERS: ApiProviderSeed[] = [
@@ -163,6 +172,7 @@ const COUNTRY_PAYMENT_CONFIGS: Array<{ countryCode: string; methodSlug: string; 
   { countryCode: "CI", methodSlug: "mtn_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "CI", methodSlug: "wave", minDeposit: 500, feePercent: 0 },
   { countryCode: "CI", methodSlug: "moov_money", minDeposit: 500, feePercent: 0 },
+  { countryCode: "CI", methodSlug: "djamo_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "SN", methodSlug: "orange_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "SN", methodSlug: "wave", minDeposit: 500, feePercent: 0 },
   { countryCode: "ML", methodSlug: "orange_money", minDeposit: 500, feePercent: 0 },
@@ -171,10 +181,25 @@ const COUNTRY_PAYMENT_CONFIGS: Array<{ countryCode: string; methodSlug: string; 
   { countryCode: "TG", methodSlug: "moov_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "BJ", methodSlug: "mtn_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "BJ", methodSlug: "moov_money", minDeposit: 500, feePercent: 0 },
+  { countryCode: "BJ", methodSlug: "celtiis_money", minDeposit: 500, feePercent: 0 },
+  { countryCode: "BJ", methodSlug: "coris_money", minDeposit: 500, feePercent: 0 },
+  { countryCode: "BJ", methodSlug: "bmo_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "GH", methodSlug: "mtn_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "CM", methodSlug: "mtn_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "NG", methodSlug: "mtn_money", minDeposit: 500, feePercent: 0 },
   { countryCode: "NG", methodSlug: "airtel_money", minDeposit: 500, feePercent: 0 },
+  { countryCode: "NG", methodSlug: "bank_transfer_ng", minDeposit: 500, feePercent: 0 },
+  { countryCode: "NG", methodSlug: "pay_with_bank_ng", minDeposit: 500, feePercent: 0 },
+  ...(process.env.FEEXPAY_CARD_ENABLED?.trim().toLowerCase() === "true"
+    ? ["BJ", "BF", "CI", "SN", "TG"].map(countryCode => ({
+        countryCode, methodSlug: "feexpay_card", minDeposit: 500, feePercent: 0,
+      }))
+    : []),
+  ...(process.env.FEEXPAY_PI_SPI_ENABLED?.trim().toLowerCase() === "true"
+    ? ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"].map(countryCode => ({
+        countryCode, methodSlug: "feexpay_pi_spi", minDeposit: 500, feePercent: 0,
+      }))
+    : []),
 ];
 
 async function upsertServices() {
@@ -206,10 +231,7 @@ async function upsertCountries() {
 async function upsertPaymentMethods() {
   console.log("→ Seeding payment methods...");
   for (const pm of PAYMENT_METHODS) {
-    await db.insert(paymentMethodsTable).values(pm).onConflictDoUpdate({
-      target: paymentMethodsTable.slug,
-      set: { name: pm.name, description: pm.description, color: pm.color, recommended: pm.recommended, sortOrder: pm.sortOrder },
-    });
+    await db.insert(paymentMethodsTable).values(pm).onConflictDoNothing();
   }
   console.log(`  ✓ ${PAYMENT_METHODS.length} payment methods`);
 }
@@ -236,10 +258,7 @@ async function upsertApiProviders() {
 async function upsertCountryPaymentConfigs() {
   console.log("→ Seeding country payment configs...");
   for (const cfg of COUNTRY_PAYMENT_CONFIGS) {
-    await db.insert(countryPaymentConfigsTable).values({ ...cfg, enabled: true }).onConflictDoUpdate({
-      target: [countryPaymentConfigsTable.countryCode, countryPaymentConfigsTable.methodSlug],
-      set: { enabled: true, minDeposit: cfg.minDeposit, feePercent: cfg.feePercent },
-    });
+    await db.insert(countryPaymentConfigsTable).values({ ...cfg, enabled: true }).onConflictDoNothing();
   }
   console.log(`  ✓ ${COUNTRY_PAYMENT_CONFIGS.length} payment configs`);
 }

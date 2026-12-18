@@ -16,4 +16,11 @@ export interface RechargeInput {
   currencyCode?: string;
   /** Operator-provided one-time code, required only when the selected gateway/operator requires it */
   operatorOtp?: string;
+  /** FeexPay bank code for Nigerian Pay with Bank deposits */
+  bankCode?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  city?: string;
+  zip?: string;
 }

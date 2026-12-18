@@ -5,8 +5,10 @@ export const PENDING_KEY = "simix_pending_deposit";
 export interface PaymentOptions {
   gateway: string;
   requiresOtp: boolean;
+  otpAfterInitiation: boolean;
   instruction: string | null;
   operatorCode: string | null;
+  banks: Array<{ code: string; name: string }>;
 }
 
 export interface DirectAction {
@@ -99,9 +101,38 @@ export async function fetchPaymentOptions(countryCode: string, methodSlug: strin
   return {
     gateway: String(j.gateway ?? ""),
     requiresOtp: j.requiresOtp === true,
+    otpAfterInitiation: j.otpAfterInitiation === true,
     instruction: asText(j.instruction),
     operatorCode: asText(j.operatorCode),
+    banks: Array.isArray(j.banks)
+      ? j.banks.filter((bank): bank is { code: string; name: string } =>
+          !!bank &&
+          typeof bank === "object" &&
+          typeof (bank as Record<string, unknown>).code === "string" &&
+          typeof (bank as Record<string, unknown>).name === "string",
+        )
+      : [],
   };
+}
+
+export async function confirmFeexpayOtp(depositId: string, otp: string): Promise<Record<string, unknown>> {
+  const res = await fetch(`${apiBase()}/api/wallet/deposit/${encodeURIComponent(depositId)}/feexpay/confirm`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ otp }),
+  });
+  if (!res.ok) {
+    let message = "Impossible de confirmer ce code FeexPay.";
+    try {
+      const body = await res.json() as { error?: string; message?: string };
+      message = body.error || body.message || message;
+    } catch { /* retain safe fallback */ }
+    const error = new Error(message) as Error & { status?: number };
+    error.status = res.status;
+    throw error;
+  }
+  return res.json() as Promise<Record<string, unknown>>;
 }
 
 export async function fetchDepositStatus(depositId: string): Promise<Record<string, unknown> & { status: string }> {

@@ -20,6 +20,7 @@ import type {
   AuthResponse,
   Country,
   DashboardSummary,
+  FeexpayOtpConfirmationInput,
   GetNumberQuoteParams,
   GetWalletPaymentOptionsParams,
   HealthStatus,
@@ -1720,7 +1721,7 @@ export const getCancelWalletDepositUrl = (depositId: string) => {
 };
 
 /**
- * @summary Cancel an owned pending Clapay payment
+ * @summary Cancel an owned pending payment when its gateway supports cancellation
  */
 export const cancelWalletDeposit = async (
   depositId: string,
@@ -1781,7 +1782,7 @@ export type CancelWalletDepositMutationError = ErrorType<unknown>;
 export type CancelWalletDepositMutationVariables = { depositId: string };
 
 /**
- * @summary Cancel an owned pending Clapay payment
+ * @summary Cancel an owned pending payment when its gateway supports cancellation
  */
 export const useCancelWalletDeposit = <
   TError = ErrorType<unknown>,
@@ -1801,6 +1802,115 @@ export const useCancelWalletDeposit = <
   TContext
 > => {
   return useMutation(getCancelWalletDepositMutationOptions(options));
+};
+
+export const getConfirmFeexpayWalletDepositUrl = (depositId: string) => {
+  return `/api/wallet/deposit/${depositId}/feexpay/confirm`;
+};
+
+/**
+ * @summary Confirm an owned FeexPay customer OTP challenge
+ */
+export const confirmFeexpayWalletDeposit = async (
+  depositId: string,
+  feexpayOtpConfirmationInput: FeexpayOtpConfirmationInput,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<RechargeResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+  return customFetch<RechargeResponse>(
+    getConfirmFeexpayWalletDepositUrl(depositId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(feexpayOtpConfirmationInput),
+    },
+  );
+};
+
+export const getConfirmFeexpayWalletDepositMutationKey = () =>
+  ["confirmFeexpayWalletDeposit"] as const;
+
+export const getConfirmFeexpayWalletDepositMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmFeexpayWalletDeposit>>,
+    TError,
+    ConfirmFeexpayWalletDepositMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof confirmFeexpayWalletDeposit>>,
+  TError,
+  ConfirmFeexpayWalletDepositMutationVariables,
+  TContext
+> => {
+  const mutationKey = getConfirmFeexpayWalletDepositMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof confirmFeexpayWalletDeposit>>,
+    ConfirmFeexpayWalletDepositMutationVariables
+  > = (props) => {
+    const { depositId, data } = props ?? {};
+
+    return confirmFeexpayWalletDeposit(depositId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ConfirmFeexpayWalletDepositMutationResult = NonNullable<
+  Awaited<ReturnType<typeof confirmFeexpayWalletDeposit>>
+>;
+export type ConfirmFeexpayWalletDepositMutationBody =
+  BodyType<FeexpayOtpConfirmationInput>;
+export type ConfirmFeexpayWalletDepositMutationError = ErrorType<unknown>;
+export type ConfirmFeexpayWalletDepositMutationVariables = {
+  depositId: string;
+  data: BodyType<FeexpayOtpConfirmationInput>;
+};
+
+/**
+ * @summary Confirm an owned FeexPay customer OTP challenge
+ */
+export const useConfirmFeexpayWalletDeposit = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof confirmFeexpayWalletDeposit>>,
+    TError,
+    ConfirmFeexpayWalletDepositMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof confirmFeexpayWalletDeposit>>,
+  TError,
+  ConfirmFeexpayWalletDepositMutationVariables,
+  TContext
+> => {
+  return useMutation(getConfirmFeexpayWalletDepositMutationOptions(options));
 };
 
 export const getListTransactionsUrl = () => {

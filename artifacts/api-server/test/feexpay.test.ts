@@ -6,7 +6,17 @@ import { fxProfitsTable, transactionsTable, usersTable } from "@workspace/db";
 import {
   FeexpayApiError,
   FeexpayClient,
+  feexpayRequiresOtpAfterInitiation,
+  feexpayRequiresOtpBeforeInitiation,
+  FEEXPAY_ENABLED_MARKET_CHANNELS,
+  FEEXPAY_MARKET_CATALOG,
+  FEEXPAY_NIGERIA_BANK_CHANNELS,
+  FEEXPAY_CARD_CHANNELS,
+  FEEXPAY_PI_SPI_COUNTRIES,
+  FEEXPAY_PI_SPI_CHANNELS,
+  getFeexpayOtpChallengeKind,
   getFeexpayNetworkCode,
+  isSupportedFeexpayCurrency,
   normalizeFeexpayStatus,
   verifyFeexpayWebhookSignature,
 } from "../src/lib/feexpay";
@@ -14,19 +24,155 @@ import {
   feexpayStatusMatches,
   normalizeFeexpayOutcome,
   makeFeexpayDepositId,
+  parseFeexpayMeta,
   serializeFeexpayMeta,
   settleVerifiedFeexpayDeposit,
   type FeexpayDepositMeta,
 } from "../src/lib/feexpay-settlement";
 
-test("FeexPay direct network mapping only exposes documented single-step channels", () => {
+test("FeexPay direct network mapping exposes all documented Mobile Money channels", () => {
   assert.equal(getFeexpayNetworkCode("CI", "orange"), "orange_ci");
   assert.equal(getFeexpayNetworkCode("BJ", "mtn"), "mtn");
   assert.equal(getFeexpayNetworkCode("TG", "moov"), "moov_tg");
   assert.equal(getFeexpayNetworkCode("TG", "tmoney"), "togocom_tg");
+  assert.equal(getFeexpayNetworkCode("BJ", "coris"), "coris");
+  assert.equal(getFeexpayNetworkCode("BJ", "bmo"), "bmo");
+  assert.equal(getFeexpayNetworkCode("BF", "orange"), "orange_bf");
+  assert.equal(getFeexpayNetworkCode("NG", "bank_transfer_ng"), "bank_transfer_ng");
+  assert.equal(getFeexpayNetworkCode("NG", "pay_with_bank_ng"), "pay_with_bank_ng");
+  assert.equal(getFeexpayNetworkCode("CI", "feexpay_card"), "card");
+  assert.equal(getFeexpayNetworkCode("BJ", "feexpay_pi_spi"), "pi_spi");
   assert.equal(getFeexpayNetworkCode("GH", "mtn"), null);
-  assert.equal(getFeexpayNetworkCode("BJ", "coris"), null);
-  assert.equal(getFeexpayNetworkCode("BJ", "bmo"), null);
+});
+
+test("FeexPay catalog enables all documented Mobile Money channels and identifies each OTP flow", () => {
+  assert.deepEqual(
+    [...new Set(FEEXPAY_MARKET_CATALOG.map(channel => channel.countryCode))].sort(),
+    ["BF", "BJ", "CG", "CI", "SN", "TG"],
+  );
+  assert.equal(FEEXPAY_MARKET_CATALOG.length, 19);
+  assert.equal(FEEXPAY_ENABLED_MARKET_CHANNELS.length, 19);
+  assert.deepEqual(
+    FEEXPAY_MARKET_CATALOG.filter(channel => channel.requiresCustomerOtp).map(channel => `${channel.countryCode}:${channel.operatorSlug}`).sort(),
+    ["BF:orange", "BJ:bmo", "BJ:coris"],
+  );
+  assert.deepEqual(
+    FEEXPAY_ENABLED_MARKET_CHANNELS.map(channel => `${channel.countryCode}:${channel.operatorSlug}`).sort(),
+    FEEXPAY_MARKET_CATALOG.map(channel => `${channel.countryCode}:${channel.operatorSlug}`).sort(),
+  );
+  assert.equal(getFeexpayOtpChallengeKind("coris"), "coris");
+  assert.equal(getFeexpayOtpChallengeKind("bmo"), "bmo");
+  assert.equal(getFeexpayOtpChallengeKind("orange_bf"), null);
+  assert.equal(feexpayRequiresOtpBeforeInitiation("orange_bf"), true);
+  assert.equal(feexpayRequiresOtpAfterInitiation("orange_bf"), false);
+  assert.equal(feexpayRequiresOtpAfterInitiation("coris"), true);
+  assert.equal(feexpayRequiresOtpAfterInitiation("bmo"), true);
+});
+
+test("FeexPay catalog adds Nigeria bank rails and card checkout without inventing Ghana Payin routes", () => {
+  assert.deepEqual(FEEXPAY_NIGERIA_BANK_CHANNELS.map(channel => channel.networkCode), [
+    "bank_transfer_ng",
+    "pay_with_bank_ng",
+  ]);
+  assert.equal(FEEXPAY_CARD_CHANNELS.length, 5);
+  assert.deepEqual(FEEXPAY_PI_SPI_COUNTRIES, ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"]);
+  assert.equal(FEEXPAY_PI_SPI_CHANNELS.length, 8);
+  assert.equal(FEEXPAY_ENABLED_MARKET_CHANNELS.length, 19);
+  assert.equal(getFeexpayNetworkCode("GH", "mtn"), null);
+});
+
+test("FeexPay accepts documented XOF, XAF and NGN currencies", () => {
+  assert.equal(isSupportedFeexpayCurrency("XOF"), true);
+  assert.equal(isSupportedFeexpayCurrency("xaf"), true);
+  assert.equal(isSupportedFeexpayCurrency("NGN"), true);
+});
+
+test("Nigeria bank Payins and card checkout use their documented direct endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method: string; headers: Headers; body: Record<string, unknown> | null }> = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
+    calls.push({
+      url,
+      method: String(init?.method),
+      headers: new Headers(init?.headers),
+      body,
+    });
+    const response = url.endsWith("/pay_with_bank_ng/banks")
+      ? { banks: [{ code: "100004", name: "Opay" }, { code: "", name: "" }] }
+      : url.endsWith("/requesttopay/pi_spi")
+        ? { success: true, data: { reference: `ref-${calls.length}`, status: "PENDING", amount: 500, currency: "XOF" } }
+      : { reference: `ref-${calls.length}`, status: "PENDING", amount: 5000, payment_url: "https://checkout.korapay.com/pay" };
+    return new Response(JSON.stringify(response), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    const client = new FeexpayClient("test_key_example", "shop-123");
+    assert.deepEqual(await client.listNigeriaPayWithBanks(), [{ code: "100004", name: "Opay" }]);
+    await client.initiateNigeriaBankTransfer({
+      amount: 5000,
+      email: "ada@example.com",
+      description: "Recharge Simix",
+      callbackInfo: { simix_deposit_id: "feexpay:bank-1" },
+      idempotencyKey: "bank-1",
+    });
+    await client.initiateNigeriaPayWithBank({
+      amount: 5000,
+      bankCode: "100004",
+      description: "Recharge Simix",
+      callbackInfo: { simix_deposit_id: "feexpay:bank-2" },
+      idempotencyKey: "bank-2",
+    });
+    await client.initiateCardPayin({
+      amount: 1000,
+      currency: "XOF",
+      firstName: "Awa",
+      lastName: "Kone",
+      email: "awa@example.com",
+      phoneNumber: "+229 97 00 00 00",
+      city: "Cotonou",
+      zip: "00229",
+      countryCode: "BJ",
+      description: "Recharge Simix",
+      callbackInfo: "card-deposit-1",
+    });
+    const piSpi = await client.initiatePiSpiPayin({
+      amount: 500,
+      phoneNumber: 2250707000000,
+      firstName: "Awa",
+      lastName: "Kone",
+      callbackUrl: "https://simix.site/api/wallet/feexpay/webhook",
+      callbackInfo: "pi-spi-deposit-1",
+    });
+    assert.equal(piSpi.reference, "ref-5");
+
+    assert.equal(calls[0].method, "GET");
+    assert.equal(calls[0].url, "https://api-v2.feexpay.me/api/transactions/public/requesttopay/pay_with_bank_ng/banks");
+    assert.equal(calls[1].url, "https://api-v2.feexpay.me/api/transactions/public/requesttopay/bank_transfer_ng");
+    assert.equal(calls[1].body?.shop, "shop-123");
+    assert.equal(calls[1].body?.amount, 5000);
+    assert.equal(calls[1].body?.phoneNumber, undefined);
+    assert.equal(calls[2].url, "https://api-v2.feexpay.me/api/transactions/public/requesttopay/pay_with_bank_ng");
+    assert.equal(calls[2].body?.bank_code, "100004");
+    assert.equal(calls[3].url, "https://api-v2.feexpay.me/api/transactions/public/requesttopay/init");
+    assert.equal(calls[3].body?.amount, "1000");
+    assert.equal(calls[3].body?.country, "BJ");
+    assert.equal(calls[3].body?.phoneNumber, "22997000000");
+    assert.equal(calls[4].url, "https://api-v2.feexpay.me/api/transactions/public/requesttopay/pi_spi");
+    assert.equal(calls[4].body?.phoneNumber, 2250707000000);
+    assert.equal(calls[4].body?.callback_info, "pi-spi-deposit-1");
+    assert.equal(calls[4].body?.callback_url, "https://simix.site/api/wallet/feexpay/webhook");
+    await assert.rejects(client.initiatePiSpiPayin({
+      amount: 500,
+      phoneNumber: 2250707000000,
+      firstName: "Awa",
+      lastName: "Kone",
+      callbackUrl: "http://simix.site/api/wallet/feexpay/webhook",
+      callbackInfo: "pi-spi-deposit-2",
+    }), FeexpayApiError);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("direct Payin sends the v2 network route, XOF amount and idempotency key", async () => {
@@ -71,6 +217,75 @@ test("direct Payin sends the v2 network route, XOF amount and idempotency key", 
   }
 });
 
+test("Orange Burkina sends the customer OTP and required motif", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  let capturedInit: RequestInit | undefined;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(input);
+    capturedInit = init;
+    return new Response(JSON.stringify({ reference: "orange-bf-ref", status: "PENDING" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    await new FeexpayClient("test_key_example", "shop-123").initiatePayin({
+      network: "orange_bf",
+      amount: 1500,
+      phoneNumber: "22670000000",
+      otp: "123456",
+      motif: "Simix recharge",
+      description: "Recharge Simix",
+      callbackInfo: {},
+      idempotencyKey: "orange-bf-test",
+    });
+    assert.equal(capturedUrl, "https://api-v2.feexpay.me/api/transactions/public/requesttopay/orange_bf");
+    const body = JSON.parse(String(capturedInit?.body));
+    assert.equal(body.otp, "123456");
+    assert.equal(body.motif, "Simixrecharge");
+    assert.equal(body.phoneNumber, "22670000000");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("B-MO confirmation and cancellation use FeexPay's dedicated endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({
+      url: String(input),
+      method: String(init?.method),
+      body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null,
+    });
+    return new Response(JSON.stringify({ reference: "bmo-ref", status: "SUCCESSFUL" }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }) as typeof fetch;
+  try {
+    const client = new FeexpayClient("test_key_example", "shop-123");
+    await client.confirmBmo("bmo-ref", "123456");
+    await client.cancelBmo("bmo-ref");
+    assert.deepEqual(calls, [
+      {
+        url: "https://api-v2.feexpay.me/api/transactions/public/requesttopay/bmo/confirm",
+        method: "POST",
+        body: { reference: "bmo-ref", otp: "123456" },
+      },
+      {
+        url: "https://api-v2.feexpay.me/api/transactions/public/requesttopay/bmo/cancel",
+        method: "POST",
+        body: { reference: "bmo-ref" },
+      },
+    ]);
+    await assert.rejects(client.confirmBmo("bmo-ref", "secret"), FeexpayApiError);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("status lookup uses FeexPay's authoritative Payin status endpoint", async () => {
   const originalFetch = globalThis.fetch;
   let capturedUrl = "";
@@ -78,7 +293,7 @@ test("status lookup uses FeexPay's authoritative Payin status endpoint", async (
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     capturedUrl = String(input);
     capturedMethod = String(init?.method);
-    return new Response(JSON.stringify({ reference: "ref-abc", status: "SUCCESSFUL", amount: 1000 }), {
+    return new Response(JSON.stringify({ success: true, data: { reference: "ref-abc", status: "SUCCESSFUL", amount: 1000 } }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -163,6 +378,52 @@ test("deposit settlement requires the stored provider reference and matching amo
   assert.equal(feexpayStatusMatches(externalDepositId, meta, { ...verified, reference: "other-ref" }), false);
   assert.equal(normalizeFeexpayStatus("PENDING"), "pending");
   assert.equal(normalizeFeexpayStatus("FAILED"), "failed");
+});
+
+test("bank-transfer settlement validates reference and amount when no phone number exists", () => {
+  const meta: FeexpayDepositMeta = {
+    gatewayConfigId: "gateway-1",
+    network: "bank_transfer_ng",
+    countryCode: "NG",
+    currencyCode: "NGN",
+    amountLocal: 5000,
+    phoneNumber: "",
+    idempotencyKey: "bank-deposit-1",
+    providerReference: "bank-ref-1",
+  };
+  assert.equal(normalizeFeexpayOutcome("feexpay:bank-deposit-1", meta, {
+    reference: "bank-ref-1",
+    status: "SUCCESSFUL",
+    amount: 5000,
+    currency: "NGN",
+  }), "completed");
+});
+
+test("FeexPay OTP challenge metadata stores only the reference and expiry", () => {
+  const meta: FeexpayDepositMeta = {
+    gatewayConfigId: "gateway-1",
+    network: "bmo",
+    countryCode: "BJ",
+    currencyCode: "XOF",
+    amountLocal: 1000,
+    phoneNumber: "2290160000000",
+    idempotencyKey: "tracking-otp",
+    providerReference: "bmo-ref",
+    otpChallenge: {
+      kind: "bmo",
+      state: "awaiting_otp",
+      expiresAt: "2026-12-18T15:00:00.000Z",
+    },
+  };
+  const serialized = serializeFeexpayMeta({
+    ...meta,
+    otp: "123456",
+    operatorOtp: "654321",
+  } as FeexpayDepositMeta);
+  assert.deepEqual(JSON.parse(serialized), meta);
+  assert.deepEqual(parseFeexpayMeta(serialized), meta);
+  assert.equal(serialized.includes("123456"), false);
+  assert.equal(serialized.includes("654321"), false);
 });
 
 function fakeSettlementDatabase(deposit: Record<string, unknown>, fx: Record<string, unknown>) {
@@ -289,5 +550,9 @@ test("wallet route captures signed webhook bodies and reconciles FeexPay status 
   assert.match(wallet, /client\.getPaymentStatus\(reference\)/);
   assert.match(wallet, /settleVerifiedFeexpayDeposit\(depositId, verifiedStatus\)/);
   assert.match(wallet, /activeGateway === "feexpay"/);
+  assert.match(wallet, /router\.post\("\/wallet\/deposit\/:depositId\/feexpay\/confirm"/);
+  assert.match(wallet, /client\.confirmBmo/);
+  assert.match(wallet, /network === "bmo" \? localPhone : msisdn/);
+  assert.match(wallet, /otpBeforeInitiation/);
   assert.match(wallet, /payment_url: null/);
 });

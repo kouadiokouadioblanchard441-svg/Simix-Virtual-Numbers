@@ -5,10 +5,14 @@
  * Simix API - virtual phone numbers and mobile money wallet
  * OpenAPI spec version: 0.1.0
  */
+import type { WalletPaymentOptionsBanksItem } from "./walletPaymentOptionsBanksItem";
 
 export interface WalletPaymentOptions {
   gateway: string;
   requiresOtp: boolean;
+  /** Whether the selected operator sends an OTP after the deposit request starts */
+  otpAfterInitiation?: boolean;
   instruction: string | null;
   operatorCode: string | null;
+  banks?: WalletPaymentOptionsBanksItem[];
 }

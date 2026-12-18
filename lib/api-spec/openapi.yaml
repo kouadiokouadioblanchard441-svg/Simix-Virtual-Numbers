@@ -375,7 +375,7 @@ paths:
     post:
       operationId: cancelWalletDeposit
       tags: [wallet]
-      summary: Cancel an owned pending Clapay payment
+      summary: Cancel an owned pending payment when its gateway supports cancellation
       parameters:
         - name: depositId
           in: path
@@ -385,6 +385,31 @@ paths:
       responses:
         "200":
           description: Current deposit status after cancellation request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RechargeResponse"
+
+  /wallet/deposit/{depositId}/feexpay/confirm:
+    post:
+      operationId: confirmFeexpayWalletDeposit
+      tags: [wallet]
+      summary: Confirm an owned FeexPay customer OTP challenge
+      parameters:
+        - name: depositId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeexpayOtpConfirmationInput"
+      responses:
+        "200":
+          description: Current deposit status after confirmation
           content:
             application/json:
               schema:
@@ -701,6 +726,20 @@ components:
         operatorOtp:
           type: string
           description: Operator-provided one-time code, required only when the selected gateway/operator requires it
+        bankCode:
+          type: string
+          description: FeexPay bank code for Nigerian Pay with Bank deposits
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        city:
+          type: string
+        zip:
+          type: string
 
     WalletPaymentOptions:
       type: object
@@ -710,12 +749,25 @@ components:
           type: string
         requiresOtp:
           type: boolean
+        otpAfterInitiation:
+          type: boolean
+          description: Whether the selected operator sends an OTP after the deposit request starts
         instruction:
           type: string
           nullable: true
         operatorCode:
           type: string
           nullable: true
+        banks:
+          type: array
+          items:
+            type: object
+            required: [code, name]
+            properties:
+              code:
+                type: string
+              name:
+                type: string
 
     RechargeResponse:
       allOf:
@@ -743,6 +795,32 @@ components:
             message:
               type: string
               nullable: true
+            requiresCustomerOtp:
+              type: boolean
+            customerOtpType:
+              type: string
+              enum: [coris, bmo]
+              nullable: true
+            customerOtpState:
+              type: string
+              enum: [initiating, awaiting_otp, confirming, confirmed, uncertain]
+              nullable: true
+            customerOtpExpiresAt:
+              type: string
+              format: date-time
+              nullable: true
+            customerOtpExpired:
+              type: boolean
+
+    FeexpayOtpConfirmationInput:
+      type: object
+      required: [otp]
+      properties:
+        otp:
+          type: string
+          minLength: 4
+          maxLength: 10
+          pattern: "^[0-9]{4,10}$"
 
     Transaction:
       type: object

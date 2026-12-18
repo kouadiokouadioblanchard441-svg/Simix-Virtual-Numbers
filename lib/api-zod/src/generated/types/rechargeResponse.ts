@@ -5,6 +5,8 @@
  * Simix API - virtual phone numbers and mobile money wallet
  * OpenAPI spec version: 0.1.0
  */
+import type { RechargeResponseCustomerOtpState } from "./rechargeResponseCustomerOtpState";
+import type { RechargeResponseCustomerOtpType } from "./rechargeResponseCustomerOtpType";
 import type { RechargeResponsePaymentMode } from "./rechargeResponsePaymentMode";
 import type { Transaction } from "./transaction";
 
@@ -17,4 +19,9 @@ export type RechargeResponse = Transaction & {
   operatorPaymentUrl?: string | null;
   paymentOtp?: string | null;
   message?: string | null;
+  requiresCustomerOtp?: boolean;
+  customerOtpType?: RechargeResponseCustomerOtpType;
+  customerOtpState?: RechargeResponseCustomerOtpState;
+  customerOtpExpiresAt?: Date | null;
+  customerOtpExpired?: boolean;
 };

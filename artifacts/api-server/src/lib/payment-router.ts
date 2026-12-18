@@ -24,8 +24,8 @@ import { logger } from "./logger";
  * ───────────────────────────────────────────────────────────────────── */
 const KNOWN_OPERATOR_SLUGS = [
   "mtn", "orange", "wave", "moov", "airtel", "mpesa", "free",
-  "expresso", "tmoney", "flooz", "mvola", "zamtel", "vodacom",
-  "tigo", "africell", "glo",
+  "expresso", "tmoney", "togocom", "flooz", "celtiis", "djamo", "coris", "bmo", "mvola", "zamtel", "vodacom",
+  "tigo", "africell", "glo", "bank_transfer_ng", "pay_with_bank_ng", "feexpay_card", "feexpay_pi_spi",
 ];
 
 export function extractOperatorSlug(methodSlug: string): string {
