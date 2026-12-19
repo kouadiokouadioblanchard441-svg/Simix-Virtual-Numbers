@@ -132249,7 +132249,10 @@ router5.get("/auth/google/debug-redirect", (req, res) => {
     REPLIT_DEV_DOMAIN_set: !!process.env.REPLIT_DEV_DOMAIN
   });
 });
-router5.get("/auth/google", (req, res) => {
+router5.get("/auth/google", (_req, res) => {
+  res.status(405).json({ error: "Use the verified sign-in form to continue with Google." });
+});
+router5.post("/auth/google", requireTurnstile("google_auth"), (req, res) => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
   if (!clientId || !clientSecret) {

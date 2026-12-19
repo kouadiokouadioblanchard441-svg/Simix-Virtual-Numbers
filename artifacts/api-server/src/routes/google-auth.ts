@@ -7,6 +7,7 @@ import { createSession, setSessionCookie } from "../lib/auth";
 import { logger } from "../lib/logger";
 import { lookupIp } from "../lib/geoip";
 import { sendLoginAlert, sendRegisterAlert } from "../lib/telegram";
+import { requireTurnstile } from "../middlewares/turnstile";
 
 const router: IRouter = Router();
 
@@ -143,11 +144,16 @@ router.get("/auth/google/debug-redirect", (req, res): void => {
   });
 });
 
-/* ── GET /api/auth/google ──────────────────────────────────────────────
-   Initiates the OAuth flow. Generates a random state token, stores it
-   in an httpOnly cookie, then redirects to Google's consent screen.
+/* ── POST /api/auth/google ─────────────────────────────────────────────
+   Initiates OAuth only after server-side Turnstile validation. Generates
+   a random state token, stores it in an httpOnly cookie, then redirects
+   to Google's consent screen.
 ──────────────────────────────────────────────────────────────────────── */
-router.get("/auth/google", (req, res): void => {
+router.get("/auth/google", (_req, res): void => {
+  res.status(405).json({ error: "Use the verified sign-in form to continue with Google." });
+});
+
+router.post("/auth/google", requireTurnstile("google_auth"), (req, res): void => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
