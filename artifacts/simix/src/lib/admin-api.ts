@@ -294,8 +294,7 @@ export const adminApi = {
   /* ── Email Campaigns ── */
   sendEmailCampaign: (data: {
     subject: string;
-    body?: string;
-    htmlContent?: string;
+    body: string;
     templateType?: string;
     recipientsType?: "all" | "specific";
     userIds?: string[];
@@ -329,6 +328,7 @@ export const adminApi = {
     req<{
       campaignId: string; status: string; totalRecipients: number;
       sentCount: number; failedCount: number; pendingCount: number; processedCount: number;
+      queuedCount: number; nextRetryAt: string | null;
       percentDone: number; isDone: boolean;
     }>("GET", `/admin/emails/campaigns/${campaignId}/progress`),
   getEmailStats: () =>

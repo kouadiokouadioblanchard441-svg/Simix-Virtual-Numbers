@@ -50,6 +50,12 @@ description: Multi-provider email system with failover, retry queue, health chec
 
 **How to apply:** Preserve HTTP status codes in adapter errors, classify quota/429 failures, atomically claim retry rows, and synchronize campaign recipient/counter status after eventual delivery.
 
+**Campaigns use a durable outbox.** Create each recipient log and its `email_queue` row in the same transaction before starting the initial fan-out.
+
+**Why:** The request-local send loop can be interrupted; recipient logs without queue rows are invisible to the retry worker and can remain pending forever.
+
+**How to apply:** Keep stable campaign-recipient idempotency keys, let the initial route accelerate delivery from the pre-created queue, and let the email manager own final sent/failed state changes.
+
 **Auto-seed:** manager auto-seeds Resend from `system_settings.resend_api_key` if `email_providers` is empty — zero downtime migration from the single-provider system.
 
 ## SQL increment pattern

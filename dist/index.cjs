@@ -142301,6 +142301,108 @@ function resolveSelectedCampaignRecipients(rows, requestedIds) {
   });
 }
 
+// artifacts/api-server/src/lib/email-campaign-queue.ts
+function buildCampaignQueueItems(input2) {
+  return input2.recipients.map((recipient) => ({
+    idempotencyKey: `campaign-${input2.campaignId}-${recipient.id ?? recipient.email}`,
+    toEmail: recipient.email,
+    fromEmail: input2.from,
+    subject: input2.subject,
+    html: input2.html,
+    textContent: input2.text,
+    status: "pending",
+    attempts: 0,
+    maxAttempts: 5,
+    retryable: false,
+    nextRetryAt: input2.scheduledAt,
+    metadata: { type: "admin_campaign", campaignId: input2.campaignId }
+  }));
+}
+
+// artifacts/api-server/src/lib/email-campaign-validation.ts
+var CAMPAIGN_TYPES = /* @__PURE__ */ new Set([
+  "info",
+  "security",
+  "bonus",
+  "promotion",
+  "system",
+  "announcement"
+]);
+var ALLOWED_FIELDS = /* @__PURE__ */ new Set([
+  "subject",
+  "body",
+  "templateType",
+  "recipientsType",
+  "userIds"
+]);
+var UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var MAX_SUBJECT_LENGTH = 200;
+var MAX_BODY_LENGTH = 2e4;
+var MAX_MANUAL_RECIPIENTS = 5e3;
+function escapeCampaignText(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+function parseEmailCampaignRequest(input2) {
+  if (!input2 || typeof input2 !== "object" || Array.isArray(input2)) {
+    return { ok: false, error: "Corps de requ\xEAte invalide." };
+  }
+  const record2 = input2;
+  if (Object.hasOwn(record2, "htmlContent")) {
+    return { ok: false, error: "Le HTML est g\xE9n\xE9r\xE9 c\xF4t\xE9 serveur; envoie uniquement le texte." };
+  }
+  const unknownField = Object.keys(record2).find((field) => !ALLOWED_FIELDS.has(field));
+  if (unknownField) {
+    return { ok: false, error: `Champ non autoris\xE9 : ${unknownField}.` };
+  }
+  if (typeof record2.subject !== "string") {
+    return { ok: false, error: "Sujet requis." };
+  }
+  const subject = record2.subject.trim();
+  if (!subject) return { ok: false, error: "Sujet requis." };
+  if (subject.length > MAX_SUBJECT_LENGTH) {
+    return { ok: false, error: `Le sujet ne peut pas d\xE9passer ${MAX_SUBJECT_LENGTH} caract\xE8res.` };
+  }
+  if (typeof record2.body !== "string") {
+    return { ok: false, error: "Contenu texte requis." };
+  }
+  const body = record2.body.trim();
+  if (!body) return { ok: false, error: "Contenu texte requis." };
+  if (body.length > MAX_BODY_LENGTH) {
+    return { ok: false, error: `Le contenu ne peut pas d\xE9passer ${MAX_BODY_LENGTH} caract\xE8res.` };
+  }
+  const templateType = record2.templateType ?? "info";
+  if (typeof templateType !== "string" || !CAMPAIGN_TYPES.has(templateType)) {
+    return { ok: false, error: "Type de campagne invalide." };
+  }
+  const recipientsType = record2.recipientsType ?? "all";
+  if (recipientsType !== "all" && recipientsType !== "specific") {
+    return { ok: false, error: "Mode de destinataires invalide." };
+  }
+  if (recipientsType === "all") {
+    if (record2.userIds !== void 0) {
+      return { ok: false, error: "Les identifiants sont autoris\xE9s uniquement en s\xE9lection manuelle." };
+    }
+    return {
+      ok: true,
+      value: { subject, body, templateType, recipientsType }
+    };
+  }
+  if (!Array.isArray(record2.userIds) || record2.userIds.length === 0) {
+    return { ok: false, error: "S\xE9lectionne au moins un destinataire." };
+  }
+  if (record2.userIds.length > MAX_MANUAL_RECIPIENTS) {
+    return { ok: false, error: `La s\xE9lection manuelle ne peut pas d\xE9passer ${MAX_MANUAL_RECIPIENTS} destinataires.` };
+  }
+  if (record2.userIds.some((id) => typeof id !== "string" || !UUID_PATTERN.test(id))) {
+    return { ok: false, error: "La s\xE9lection contient un identifiant utilisateur invalide." };
+  }
+  const userIds = [...new Set(record2.userIds)];
+  return {
+    ok: true,
+    value: { subject, body, templateType, recipientsType, userIds }
+  };
+}
+
 // artifacts/api-server/src/routes/admin-emails.ts
 var router18 = (0, import_express19.Router)();
 router18.use(requireAdminJwt);
@@ -142319,13 +142421,10 @@ function requireAdmin5(req, res, next) {
   }
   next();
 }
-function escapeCampaignHtml(value) {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-}
 function buildBrandedCampaignEmailHtml(subject, body, templateType) {
   const appUrl = getAppUrl();
-  const safeSubject = escapeCampaignHtml(subject);
-  const safeBody = escapeCampaignHtml(body).replace(/\r?\n/g, "<br>");
+  const safeSubject = escapeCampaignText(subject);
+  const safeBody = escapeCampaignText(body).replace(/\r?\n/g, "<br>");
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -142377,37 +142476,23 @@ function buildBrandedCampaignEmailHtml(subject, body, templateType) {
 </html>`;
 }
 router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
-  const {
-    subject,
-    body,
-    htmlContent,
-    templateType = "info",
-    recipientsType = "all",
-    userIds
-  } = req.body;
-  if (!subject?.trim()) {
-    res.status(400).json({ error: "Sujet requis" });
+  const parsedRequest = parseEmailCampaignRequest(req.body);
+  if (!parsedRequest.ok) {
+    res.status(400).json({ error: parsedRequest.error });
     return;
   }
-  if (!body?.trim() && !htmlContent?.trim()) {
-    res.status(400).json({ error: "Contenu requis" });
-    return;
-  }
-  const finalHtml = htmlContent?.trim() || buildBrandedCampaignEmailHtml(subject, body, templateType);
+  const { subject, body, templateType, recipientsType, userIds } = parsedRequest.value;
+  const finalHtml = buildBrandedCampaignEmailHtml(subject, body, templateType);
   const from = await getFromEmail();
-  function isRealEmail(email3) {
-    if (!email3 || !email3.includes("@")) return false;
-    const trimmed = email3.trim().toLowerCase();
-    if (trimmed.endsWith("@simix.site")) return false;
-    if (trimmed.endsWith("@example.com") || trimmed.endsWith("@test.com")) return false;
-    return true;
-  }
   let recipients = [];
   if (recipientsType === "all") {
     const rows = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).where(and(ne(usersTable.status, "Bloqu\xE9"), isNotNull(usersTable.email)));
-    recipients = rows.filter((row) => isRealEmail(row.email));
-  } else if (recipientsType === "specific" && Array.isArray(userIds) && userIds.length > 0) {
-    const selectedIds = [...new Set(userIds.filter((id) => typeof id === "string" && id.trim()))];
+    recipients = rows.flatMap((row) => {
+      const email3 = normalizeCampaignRecipientEmail(row.email);
+      return email3 ? [{ id: row.id, email: email3, fullName: row.fullName }] : [];
+    });
+  } else if (recipientsType === "specific" && userIds?.length) {
+    const selectedIds = userIds;
     if (selectedIds.length > 0) {
       const selectedUsers = await db.select({
         id: usersTable.id,
@@ -142426,22 +142511,39 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
     res.status(400).json({ error: "Aucun destinataire avec une adresse email r\xE9elle. Les emails placeholder (@simix.site) sont exclus." });
     return;
   }
-  const [campaign] = await db.insert(emailCampaignsTable).values({
-    subject: subject.trim(),
-    htmlContent: finalHtml,
-    textContent: body?.trim(),
-    templateType,
-    recipientsType,
-    recipientIds: userIds ?? null,
-    status: "sending",
-    totalRecipients: recipients.length
-  }).returning();
-  await db.insert(emailLogsTable).values(recipients.map((recipient) => ({
-    campaignId: campaign.id,
-    userId: recipient.id,
-    email: recipient.email,
-    status: "pending"
-  })));
+  const campaign = await db.transaction(async (tx) => {
+    const [created] = await tx.insert(emailCampaignsTable).values({
+      subject: subject.trim(),
+      htmlContent: finalHtml,
+      textContent: body?.trim(),
+      templateType,
+      recipientsType,
+      recipientIds: recipientsType === "specific" ? recipients.flatMap((recipient) => recipient.id ? [recipient.id] : []) : null,
+      status: "sending",
+      totalRecipients: recipients.length
+    }).returning();
+    const queueItems = buildCampaignQueueItems({
+      campaignId: created.id,
+      recipients,
+      from,
+      subject: subject.trim(),
+      html: finalHtml,
+      text: body?.trim(),
+      scheduledAt: /* @__PURE__ */ new Date()
+    });
+    const batchSize = 200;
+    for (let index2 = 0; index2 < recipients.length; index2 += batchSize) {
+      const recipientBatch = recipients.slice(index2, index2 + batchSize);
+      await tx.insert(emailLogsTable).values(recipientBatch.map((recipient) => ({
+        campaignId: created.id,
+        userId: recipient.id,
+        email: recipient.email,
+        status: "pending"
+      })));
+      await tx.insert(emailQueueTable).values(queueItems.slice(index2, index2 + batchSize));
+    }
+    return created;
+  });
   res.status(202).json({ campaignId: campaign.id, totalRecipients: recipients.length, message: "Envoi en cours..." });
   const BATCH_SIZE4 = 10;
   const BATCH_DELAY = 1200;
@@ -142454,27 +142556,18 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
         const result = await emailService.send({
           from,
           to: recipient.email,
-          subject: subject.trim(),
+          subject,
           html: finalHtml,
-          ...body?.trim() ? { text: body.trim() } : {},
+          text: body,
           idempotencyKey: `campaign-${campaign.id}-${recipient.id ?? recipient.email}`,
           metadata: { type: "admin_campaign", campaignId: campaign.id }
         });
         if (!result.success && !result.queued) {
-          await db.update(emailLogsTable).set({ status: "failed", error: (result.error ?? "\xC9chec d\xE9finitif de l'envoi").slice(0, 500) }).where(and(
-            eq(emailLogsTable.campaignId, campaign.id),
-            eq(emailLogsTable.email, recipient.email),
-            eq(emailLogsTable.status, "pending")
-          ));
+          logger.warn({ campaignId: campaign.id, email: recipient.email, error: result.error }, "[emails] Envoi non remis en file");
         }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         logger.error({ campaignId: campaign.id, email: recipient.email, err: errMsg }, "[emails] Envoi individuel \xE9chou\xE9");
-        await db.update(emailLogsTable).set({ status: "failed", error: errMsg.slice(0, 500) }).where(and(
-          eq(emailLogsTable.campaignId, campaign.id),
-          eq(emailLogsTable.email, recipient.email),
-          eq(emailLogsTable.status, "pending")
-        ));
       }
     }));
     if (i2 + BATCH_SIZE4 < recipients.length) {
@@ -142501,10 +142594,15 @@ router18.get("/admin/emails/campaigns/:id/progress", requireAdmin5, async (req, 
   const [sentRow] = await db.select({ c: count() }).from(emailLogsTable).where(and(eq(emailLogsTable.campaignId, id), eq(emailLogsTable.status, "sent")));
   const [failedRow] = await db.select({ c: count() }).from(emailLogsTable).where(and(eq(emailLogsTable.campaignId, id), eq(emailLogsTable.status, "failed")));
   const [pendingRow] = await db.select({ c: count() }).from(emailLogsTable).where(and(eq(emailLogsTable.campaignId, id), eq(emailLogsTable.status, "pending")));
+  const [queueRow] = await db.select({
+    queuedCount: sql`count(*) filter (where ${emailQueueTable.status} in ('pending', 'processing'))::int`,
+    nextRetryAt: sql`min(${emailQueueTable.nextRetryAt}) filter (where ${emailQueueTable.status} = 'pending')`
+  }).from(emailQueueTable).where(sql`${emailQueueTable.metadata}->>'type' = 'admin_campaign' AND ${emailQueueTable.metadata}->>'campaignId' = ${id}`);
   const sentNow = Number(sentRow?.c ?? 0);
   const failedNow = Number(failedRow?.c ?? 0);
   const pendingNow = Number(pendingRow?.c ?? 0);
   const processedNow = sentNow + failedNow;
+  const queuedNow = Number(queueRow?.queuedCount ?? 0);
   res.json({
     campaignId: id,
     status: campaign[0].status,
@@ -142512,6 +142610,8 @@ router18.get("/admin/emails/campaigns/:id/progress", requireAdmin5, async (req, 
     sentCount: sentNow,
     failedCount: failedNow,
     pendingCount: pendingNow,
+    queuedCount: queuedNow,
+    nextRetryAt: queueRow?.nextRetryAt ?? null,
     processedCount: processedNow,
     percentDone: campaign[0].totalRecipients > 0 ? Math.round(processedNow / campaign[0].totalRecipients * 100) : 0,
     isDone: pendingNow === 0

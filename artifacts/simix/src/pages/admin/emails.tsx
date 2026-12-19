@@ -540,6 +540,7 @@ function ComposeForm() {
 
 /* ── Live progress bar for a campaign currently sending ──── */
 function LiveProgress({ campaignId, onDone }: { campaignId: string; onDone: () => void }) {
+  const doneNotifiedRef = useRef(false);
   const { data } = useQuery({
     queryKey: ["campaign-progress", campaignId],
     queryFn:  () => adminApi.getCampaignProgress(campaignId),
@@ -547,25 +548,44 @@ function LiveProgress({ campaignId, onDone }: { campaignId: string; onDone: () =
   });
 
   useEffect(() => {
-    if (data?.isDone) onDone();
+    if (data?.isDone && !doneNotifiedRef.current) {
+      doneNotifiedRef.current = true;
+      onDone();
+    } else if (!data?.isDone) {
+      doneNotifiedRef.current = false;
+    }
   }, [data?.isDone, onDone]);
 
   const pct       = data?.percentDone ?? 0;
   const sent      = data?.sentCount ?? 0;
   const failed    = data?.failedCount ?? 0;
   const pending   = data?.pendingCount ?? 0;
+  const queued    = data?.queuedCount ?? 0;
   const total     = data?.totalRecipients ?? 0;
   const processed = data?.processedCount ?? 0;
 
-  /* Estimate remaining time: batch of 10 every 1.2s → ~8.3 emails/s */
+  /* Only estimate the initial dispatch; quota retries follow provider reset timing. */
   const remaining = total - processed;
-  const etaSec    = remaining > 0 ? Math.ceil(remaining / 8.3) : 0;
+  const etaSec    = data?.status === "sending" && queued === 0 && remaining > 0
+    ? Math.ceil(remaining / 8.3)
+    : 0;
   const etaLabel  = etaSec > 60
     ? `~${Math.ceil(etaSec / 60)} min`
     : etaSec > 0 ? `~${etaSec}s` : "";
+  const nextRetryLabel = data?.nextRetryAt
+    ? new Date(data.nextRetryAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })
+    : null;
 
   return (
     <div className="mt-2 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+        <span className={data?.status === "pending" ? "text-amber-300 font-semibold" : "text-violet-300 font-semibold"}>
+          {data?.status === "pending" ? "En attente de reprise automatique" : "Envoi initial en cours"}
+        </span>
+        {nextRetryLabel && (
+          <span className="text-zinc-500">Prochaine tentative prévue : {nextRetryLabel}</span>
+        )}
+      </div>
       {/* Animated striped progress bar */}
       <div className="relative h-2 bg-zinc-700 rounded-full overflow-hidden">
         <motion.div
@@ -584,11 +604,50 @@ function LiveProgress({ campaignId, onDone }: { campaignId: string; onDone: () =
           <span className="text-violet-300 font-semibold">{processed}/{total}</span>
           {sent > 0 && <span className="text-green-400">{sent} envoyés</span>}
           {pending > 0 && <span className="text-amber-400">{pending} en attente</span>}
+            {queued > 0 && <span className="text-amber-300">{queued} en file persistante</span>}
           {failed > 0 && <span className="text-red-400">{failed} échecs</span>}
         </span>
         <span className="font-mono font-semibold text-violet-400">{pct}%{etaLabel && ` · ${etaLabel}`}</span>
       </div>
     </div>
+  );
+}
+
+function CampaignProgressSection({
+  campaigns,
+  onDone,
+}: {
+  campaigns: Array<{ id: string; subject: string; status: string; totalRecipients: number }>;
+  onDone: (campaignId: string) => void;
+}) {
+  if (campaigns.length === 0) return null;
+
+  return (
+    <section className="mx-4 mt-4 rounded-xl border border-violet-500/20 bg-violet-500/[0.04] p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h4 className="text-sm font-semibold text-white">Suivi des campagnes</h4>
+          <p className="mt-0.5 text-[11px] text-zinc-500">Progression actualisée automatiquement</p>
+        </div>
+        <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-2.5 py-1 text-[10px] font-semibold text-violet-300">
+          {campaigns.length} active{campaigns.length > 1 ? "s" : ""}
+        </span>
+      </div>
+      <div className="space-y-3">
+        {campaigns.map(campaign => (
+          <div key={campaign.id} className="rounded-lg border border-zinc-700/40 bg-zinc-900/50 px-3 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate text-xs font-semibold text-white">{campaign.subject}</p>
+              <span className="shrink-0 text-[10px] text-zinc-500">{campaign.totalRecipients} destinataires</span>
+            </div>
+            <LiveProgress
+              campaignId={campaign.id}
+              onDone={() => onDone(campaign.id)}
+            />
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -599,7 +658,7 @@ function CampaignsList() {
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ["email-campaigns"],
-    queryFn:  () => adminApi.getEmailCampaigns(),
+    queryFn:  () => adminApi.getEmailCampaigns({ limit: 100 }),
     refetchInterval: 15000,
   });
 
@@ -641,6 +700,9 @@ function CampaignsList() {
 
   /* Continue polling while a campaign is being dispatched or waiting for quota reset */
   const hasActiveCampaign = campaigns.some(c => c.status === "sending" || c.status === "pending");
+  const activeCampaigns = campaigns
+    .filter(c => c.status === "sending" || c.status === "pending")
+    .map(c => ({ id: c.id, subject: c.subject, status: c.status, totalRecipients: c.totalRecipients }));
 
   return (
     <div className="bg-zinc-800/40 border border-zinc-700/40 rounded-2xl overflow-hidden">
@@ -652,6 +714,11 @@ function CampaignsList() {
         </h3>
         <span className="text-xs text-zinc-500">{data?.total ?? 0} campagne(s)</span>
       </div>
+
+      <CampaignProgressSection
+        campaigns={activeCampaigns}
+        onDone={handleProgressDone}
+      />
 
       {!campaigns.length ? (
         <div className="text-center py-10">
@@ -693,14 +760,6 @@ function CampaignsList() {
                       {!isSending && c.failedCount > 0 && <span className="flex items-center gap-1 text-red-400"><XCircle className="w-3 h-3" />{c.failedCount} échecs</span>}
                       <span>{timeAgo(c.createdAt)}</span>
                     </div>
-
-                    {/* Live progress while sending */}
-                    {isSending && (
-                      <LiveProgress
-                        campaignId={c.id}
-                        onDone={() => handleProgressDone(c.id)}
-                      />
-                    )}
 
                     {/* Static success bar once done */}
                     {c.status === "sent" && c.totalRecipients > 0 && (

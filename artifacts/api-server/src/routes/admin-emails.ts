@@ -6,8 +6,15 @@
  * GET  /admin/emails/preview    — preview rendered template
  */
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, count, ne, not, isNotNull, and, ilike, or, inArray } from "drizzle-orm";
-import { db, emailCampaignsTable, emailLogsTable, usersTable, emailProvidersTable } from "@workspace/db";
+import { eq, desc, count, ne, not, isNotNull, and, ilike, or, inArray, sql } from "drizzle-orm";
+import {
+  db,
+  emailCampaignsTable,
+  emailLogsTable,
+  emailQueueTable,
+  usersTable,
+  emailProvidersTable,
+} from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
 import { getAppUrl } from "../lib/app-url";
@@ -18,6 +25,11 @@ import {
   normalizeCampaignRecipientEmail,
   resolveSelectedCampaignRecipients,
 } from "../lib/email-campaign-recipients";
+import { buildCampaignQueueItems } from "../lib/email-campaign-queue";
+import {
+  escapeCampaignText,
+  parseEmailCampaignRequest,
+} from "../lib/email-campaign-validation";
 
 const router: IRouter = Router();
 router.use(requireAdminJwt);
@@ -29,19 +41,10 @@ function requireAdmin(req: Request, res: Response, next: () => void): void {
   next();
 }
 
-function escapeCampaignHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
 export function buildBrandedCampaignEmailHtml(subject: string, body: string, templateType: string): string {
   const appUrl = getAppUrl();
-  const safeSubject = escapeCampaignHtml(subject);
-  const safeBody = escapeCampaignHtml(body).replace(/\r?\n/g, "<br>");
+  const safeSubject = escapeCampaignText(subject);
+  const safeBody = escapeCampaignText(body).replace(/\r?\n/g, "<br>");
 
   return `<!DOCTYPE html>
 <html lang="fr">
@@ -96,6 +99,8 @@ export function buildBrandedCampaignEmailHtml(subject: string, body: string, tem
 
 /* ── Build beautiful HTML template ───────────────────────── */
 function buildEmailHtml(subject: string, body: string, templateType: string): string {
+  const safeSubject = escapeCampaignText(subject);
+  const safeBody = escapeCampaignText(body).replace(/\r?\n/g, "<br>");
   const accentColor = templateType === "security" ? "#ef4444"
     : templateType === "promotion" ? "#f59e0b"
     : templateType === "bonus" ? "#059669"
@@ -112,7 +117,7 @@ function buildEmailHtml(subject: string, body: string, templateType: string): st
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${subject}</title>
+<title>${safeSubject}</title>
 </head>
 <body style="margin:0;padding:0;background:#f4f4f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f7;padding:32px 16px;">
@@ -150,7 +155,7 @@ function buildEmailHtml(subject: string, body: string, templateType: string): st
                 <tr>
                   <td style="padding:28px 32px 0;text-align:center;">
                     <span style="display:inline-block;background:${accentColor}18;border:1px solid ${accentColor}44;color:${accentColor};padding:4px 14px;border-radius:99px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;margin-bottom:14px;">${badgeLabel}</span>
-                    <h1 style="margin:0;color:#1a1a2e;font-size:20px;font-weight:700;line-height:1.3;">${subject}</h1>
+                    <h1 style="margin:0;color:#1a1a2e;font-size:20px;font-weight:700;line-height:1.3;">${safeSubject}</h1>
                   </td>
                 </tr>
               </table>
@@ -159,7 +164,7 @@ function buildEmailHtml(subject: string, body: string, templateType: string): st
               <table width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td style="padding:24px 32px 28px;">
-                    <div style="font-size:15px;line-height:1.75;color:#374151;">${body}</div>
+                    <div style="font-size:15px;line-height:1.75;color:#374151;">${safeBody}</div>
                     <table cellpadding="0" cellspacing="0" style="margin:24px auto 0;">
                       <tr>
                         <td style="background:${accentColor};border-radius:10px;">
@@ -204,35 +209,14 @@ function buildEmailHtml(subject: string, body: string, templateType: string): st
 
 /* ── POST /admin/emails/send ──────────────────────────────── */
 router.post("/admin/emails/send", requireAdmin, async (req: Request, res: Response): Promise<void> => {
-  const {
-    subject,
-    body,
-    htmlContent,
-    templateType = "info",
-    recipientsType = "all",
-    userIds,
-  } = req.body as {
-    subject: string;
-    body?: string;
-    htmlContent?: string;
-    templateType?: string;
-    recipientsType?: "all" | "specific";
-    userIds?: string[];
-  };
-
-  if (!subject?.trim()) { res.status(400).json({ error: "Sujet requis" }); return; }
-  if (!body?.trim() && !htmlContent?.trim()) { res.status(400).json({ error: "Contenu requis" }); return; }
-
-  const finalHtml = htmlContent?.trim() || buildBrandedCampaignEmailHtml(subject, body!, templateType);
-  const from = await getFromEmail();
-
-  function isRealEmail(email: string | null | undefined): email is string {
-    if (!email || !email.includes("@")) return false;
-    const trimmed = email.trim().toLowerCase();
-    if (trimmed.endsWith("@simix.site")) return false;
-    if (trimmed.endsWith("@example.com") || trimmed.endsWith("@test.com")) return false;
-    return true;
+  const parsedRequest = parseEmailCampaignRequest(req.body);
+  if (!parsedRequest.ok) {
+    res.status(400).json({ error: parsedRequest.error });
+    return;
   }
+  const { subject, body, templateType, recipientsType, userIds } = parsedRequest.value;
+  const finalHtml = buildBrandedCampaignEmailHtml(subject, body, templateType);
+  const from = await getFromEmail();
 
   let recipients: { id: string | null; email: string; fullName: string | null }[] = [];
 
@@ -241,9 +225,12 @@ router.post("/admin/emails/send", requireAdmin, async (req: Request, res: Respon
       .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
       .from(usersTable)
       .where(and(ne(usersTable.status, "Bloqué"), isNotNull(usersTable.email)));
-    recipients = rows.filter(row => isRealEmail(row.email));
-  } else if (recipientsType === "specific" && Array.isArray(userIds) && userIds.length > 0) {
-    const selectedIds = [...new Set(userIds.filter(id => typeof id === "string" && id.trim()))];
+    recipients = rows.flatMap(row => {
+      const email = normalizeCampaignRecipientEmail(row.email);
+      return email ? [{ id: row.id, email, fullName: row.fullName }] : [];
+    });
+  } else if (recipientsType === "specific" && userIds?.length) {
+    const selectedIds = userIds;
     if (selectedIds.length > 0) {
       const selectedUsers = await db
         .select({
@@ -267,23 +254,43 @@ router.post("/admin/emails/send", requireAdmin, async (req: Request, res: Respon
     return;
   }
 
-  const [campaign] = await db.insert(emailCampaignsTable).values({
-    subject: subject.trim(),
-    htmlContent: finalHtml,
-    textContent: body?.trim(),
-    templateType,
-    recipientsType,
-    recipientIds: userIds ?? null,
-    status: "sending",
-    totalRecipients: recipients.length,
-  }).returning();
+  const campaign = await db.transaction(async tx => {
+    const [created] = await tx.insert(emailCampaignsTable).values({
+      subject: subject.trim(),
+      htmlContent: finalHtml,
+      textContent: body?.trim(),
+      templateType,
+      recipientsType,
+      recipientIds: recipientsType === "specific"
+        ? recipients.flatMap(recipient => recipient.id ? [recipient.id] : [])
+        : null,
+      status: "sending",
+      totalRecipients: recipients.length,
+    }).returning();
 
-  await db.insert(emailLogsTable).values(recipients.map(recipient => ({
-    campaignId: campaign.id,
-    userId: recipient.id,
-    email: recipient.email,
-    status: "pending",
-  })));
+    const queueItems = buildCampaignQueueItems({
+      campaignId: created.id,
+      recipients,
+      from,
+      subject: subject.trim(),
+      html: finalHtml,
+      text: body?.trim(),
+      scheduledAt: new Date(),
+    });
+    const batchSize = 200;
+    for (let index = 0; index < recipients.length; index += batchSize) {
+      const recipientBatch = recipients.slice(index, index + batchSize);
+      await tx.insert(emailLogsTable).values(recipientBatch.map(recipient => ({
+        campaignId: created.id,
+        userId: recipient.id,
+        email: recipient.email,
+        status: "pending",
+      })));
+      await tx.insert(emailQueueTable).values(queueItems.slice(index, index + batchSize));
+    }
+
+    return created;
+  });
 
   res.status(202).json({ campaignId: campaign.id, totalRecipients: recipients.length, message: "Envoi en cours..." });
 
@@ -305,33 +312,24 @@ router.post("/admin/emails/send", requireAdmin, async (req: Request, res: Respon
       try {
         const result = await emailService.send({
           from,
-          to: recipient.email as string,
-          subject: subject.trim(),
+          to: recipient.email,
+          subject,
           html: finalHtml,
-          ...(body?.trim() ? { text: body.trim() } : {}),
+          text: body,
           idempotencyKey: `campaign-${campaign.id}-${recipient.id ?? recipient.email}`,
           metadata: { type: "admin_campaign", campaignId: campaign.id },
         });
 
+        // The email manager owns final/queued campaign status updates. Do not
+        // duplicate them here: a later worker retry may still deliver a queued item.
         if (!result.success && !result.queued) {
-          await db.update(emailLogsTable)
-            .set({ status: "failed", error: (result.error ?? "Échec définitif de l'envoi").slice(0, 500) })
-            .where(and(
-              eq(emailLogsTable.campaignId, campaign.id),
-              eq(emailLogsTable.email, recipient.email),
-              eq(emailLogsTable.status, "pending"),
-            ));
+          logger.warn({ campaignId: campaign.id, email: recipient.email, error: result.error }, "[emails] Envoi non remis en file");
         }
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         logger.error({ campaignId: campaign.id, email: recipient.email, err: errMsg }, "[emails] Envoi individuel échoué");
-        await db.update(emailLogsTable)
-          .set({ status: "failed", error: errMsg.slice(0, 500) })
-          .where(and(
-            eq(emailLogsTable.campaignId, campaign.id),
-            eq(emailLogsTable.email, recipient.email),
-            eq(emailLogsTable.status, "pending"),
-          ));
+        // Leave the recipient pending. Its durable queue row will be reclaimed
+        // by the background worker if this process was interrupted.
       }
     }));
 
@@ -378,11 +376,19 @@ router.get("/admin/emails/campaigns/:id/progress", requireAdmin, async (req: Req
   const [sentRow]   = await db.select({ c: count() }).from(emailLogsTable).where(and(eq(emailLogsTable.campaignId, id), eq(emailLogsTable.status, "sent")));
   const [failedRow] = await db.select({ c: count() }).from(emailLogsTable).where(and(eq(emailLogsTable.campaignId, id), eq(emailLogsTable.status, "failed")));
   const [pendingRow] = await db.select({ c: count() }).from(emailLogsTable).where(and(eq(emailLogsTable.campaignId, id), eq(emailLogsTable.status, "pending")));
+  const [queueRow] = await db
+    .select({
+      queuedCount: sql<number>`count(*) filter (where ${emailQueueTable.status} in ('pending', 'processing'))::int`,
+      nextRetryAt: sql<Date | null>`min(${emailQueueTable.nextRetryAt}) filter (where ${emailQueueTable.status} = 'pending')`,
+    })
+    .from(emailQueueTable)
+    .where(sql`${emailQueueTable.metadata}->>'type' = 'admin_campaign' AND ${emailQueueTable.metadata}->>'campaignId' = ${id}`);
 
   const sentNow   = Number(sentRow?.c  ?? 0);
   const failedNow = Number(failedRow?.c ?? 0);
   const pendingNow = Number(pendingRow?.c ?? 0);
   const processedNow = sentNow + failedNow;
+  const queuedNow = Number(queueRow?.queuedCount ?? 0);
 
   res.json({
     campaignId:      id,
@@ -391,6 +397,8 @@ router.get("/admin/emails/campaigns/:id/progress", requireAdmin, async (req: Req
     sentCount:       sentNow,
     failedCount:     failedNow,
     pendingCount:    pendingNow,
+    queuedCount:     queuedNow,
+    nextRetryAt:     queueRow?.nextRetryAt ?? null,
     processedCount:  processedNow,
     percentDone:     campaign[0].totalRecipients > 0
       ? Math.round((processedNow / campaign[0].totalRecipients) * 100)
