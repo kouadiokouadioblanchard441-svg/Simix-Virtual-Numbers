@@ -6,7 +6,7 @@
  * GET  /admin/emails/preview    — preview rendered template
  */
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, count, ne, not, isNotNull, and, ilike, or } from "drizzle-orm";
+import { eq, desc, count, ne, not, isNotNull, and, ilike, or, inArray } from "drizzle-orm";
 import { db, emailCampaignsTable, emailLogsTable, usersTable, emailProvidersTable } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
@@ -14,6 +14,10 @@ import { getAppUrl } from "../lib/app-url";
 import { emailService } from "../lib/email-service";
 import { refreshCampaignProgress } from "../lib/email-router/manager";
 import { getFromEmail } from "../lib/email-from";
+import {
+  normalizeCampaignRecipientEmail,
+  resolveSelectedCampaignRecipients,
+} from "../lib/email-campaign-recipients";
 
 const router: IRouter = Router();
 router.use(requireAdminJwt);
@@ -222,8 +226,7 @@ router.post("/admin/emails/send", requireAdmin, async (req: Request, res: Respon
   const finalHtml = htmlContent?.trim() || buildBrandedCampaignEmailHtml(subject, body!, templateType);
   const from = await getFromEmail();
 
-  /* ── Filtre des emails réels (exclure les placeholders @simix.site) ── */
-  function isRealEmail(email: string | null | undefined): boolean {
+  function isRealEmail(email: string | null | undefined): email is string {
     if (!email || !email.includes("@")) return false;
     const trimmed = email.trim().toLowerCase();
     if (trimmed.endsWith("@simix.site")) return false;
@@ -238,13 +241,25 @@ router.post("/admin/emails/send", requireAdmin, async (req: Request, res: Respon
       .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
       .from(usersTable)
       .where(and(ne(usersTable.status, "Bloqué"), isNotNull(usersTable.email)));
-    recipients = rows.filter(r => isRealEmail(r.email));
-  } else if (recipientsType === "specific" && userIds?.length) {
-    const allUsers = await db
-      .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
-      .from(usersTable)
-      .where(isNotNull(usersTable.email));
-    recipients = allUsers.filter(r => r.id && userIds.includes(r.id) && isRealEmail(r.email));
+    recipients = rows.filter(row => isRealEmail(row.email));
+  } else if (recipientsType === "specific" && Array.isArray(userIds) && userIds.length > 0) {
+    const selectedIds = [...new Set(userIds.filter(id => typeof id === "string" && id.trim()))];
+    if (selectedIds.length > 0) {
+      const selectedUsers = await db
+        .select({
+          id: usersTable.id,
+          email: usersTable.email,
+          fullName: usersTable.fullName,
+          status: usersTable.status,
+        })
+        .from(usersTable)
+        .where(and(
+          inArray(usersTable.id, selectedIds),
+          ne(usersTable.status, "Bloqué"),
+          isNotNull(usersTable.email),
+        ));
+      recipients = resolveSelectedCampaignRecipients(selectedUsers, selectedIds);
+    }
   }
 
   if (recipients.length === 0) {
@@ -387,9 +402,19 @@ router.get("/admin/emails/campaigns/:id/progress", requireAdmin, async (req: Req
 /* ── GET /admin/emails/campaigns/:id/logs ─────────────────── */
 router.get("/admin/emails/campaigns/:id/logs", requireAdmin, async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params as Record<string, string>;
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const offset = Number(req.query.offset) || 0;
+  const requestedLimit = Number(req.query.limit);
+  const requestedOffset = Number(req.query.offset);
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+    ? Math.min(Math.floor(requestedLimit), 200)
+    : 50;
+  const offset = Number.isFinite(requestedOffset) && requestedOffset > 0
+    ? Math.floor(requestedOffset)
+    : 0;
 
+  const [totalRow] = await db
+    .select({ total: count() })
+    .from(emailLogsTable)
+    .where(eq(emailLogsTable.campaignId, id));
   const logs = await db
     .select({
       id: emailLogsTable.id,
@@ -406,7 +431,14 @@ router.get("/admin/emails/campaigns/:id/logs", requireAdmin, async (req: Request
     .limit(limit)
     .offset(offset);
 
-  res.json({ logs });
+  const total = Number(totalRow?.total ?? 0);
+  res.json({
+    logs,
+    total,
+    limit,
+    offset,
+    hasMore: offset + logs.length < total,
+  });
 });
 
 /* ── POST /admin/emails/test ──────────────────────────────── */

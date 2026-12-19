@@ -306,8 +306,25 @@ export const adminApi = {
     if (params?.offset) q.set("offset", String(params.offset));
     return req<{ campaigns: unknown[]; total: number }>("GET", `/admin/emails/campaigns?${q}`);
   },
-  getEmailCampaignLogs: (campaignId: string) =>
-    req<{ logs: unknown[] }>("GET", `/admin/emails/campaigns/${campaignId}/logs`),
+  getEmailCampaignLogs: (campaignId: string, params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit) q.set("limit", String(params.limit));
+    if (params?.offset !== undefined) q.set("offset", String(params.offset));
+    return req<{
+      logs: Array<{
+        id: string;
+        email: string;
+        status: string;
+        error?: string | null;
+        sentAt?: string | null;
+        fullName?: string | null;
+      }>;
+      total: number;
+      limit: number;
+      offset: number;
+      hasMore: boolean;
+    }>("GET", `/admin/emails/campaigns/${campaignId}/logs?${q}`);
+  },
   getCampaignProgress: (campaignId: string) =>
     req<{
       campaignId: string; status: string; totalRecipients: number;

@@ -603,11 +603,28 @@ function CampaignsList() {
     refetchInterval: 15000,
   });
 
-  const { data: logsData } = useQuery({
+  const {
+    data: logsData,
+    isLoading: logsLoading,
+    isError: logsError,
+    hasNextPage: hasMoreLogs,
+    isFetchingNextPage: loadingMoreLogs,
+    fetchNextPage: fetchMoreLogs,
+    refetch: refetchLogs,
+  } = useInfiniteQuery({
     queryKey: ["email-logs", expandedId],
-    queryFn:  () => adminApi.getEmailCampaignLogs(expandedId!),
-    enabled:  !!expandedId,
+    queryFn: ({ pageParam }) => adminApi.getEmailCampaignLogs(expandedId!, {
+      limit: 200,
+      offset: pageParam,
+    }),
+    initialPageParam: 0,
+    getNextPageParam: lastPage => lastPage.hasMore
+      ? lastPage.offset + lastPage.logs.length
+      : undefined,
+    enabled: !!expandedId,
   });
+  const campaignLogs = logsData?.pages.flatMap(page => page.logs) ?? [];
+  const totalCampaignLogs = logsData?.pages[0]?.total ?? 0;
 
   const handleProgressDone = (campaignId: string) => {
     void queryClient.invalidateQueries({ queryKey: ["campaign-progress", campaignId] });
@@ -709,13 +726,27 @@ function CampaignsList() {
                       <div className="px-4 pb-4 bg-zinc-900/40">
                         <div className="rounded-xl border border-zinc-700/40 overflow-hidden">
                           <div className="px-3 py-2 bg-zinc-800/60 border-b border-zinc-700/30 text-xs text-zinc-400 font-medium">
-                            Détail des envois
+                            Détail des envois · {campaignLogs.length} / {totalCampaignLogs}
                           </div>
                           <div className="max-h-48 overflow-y-auto">
-                            {!logsData?.logs?.length ? (
+                            {logsLoading ? (
+                              <div className="flex justify-center py-4">
+                                <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
+                              </div>
+                            ) : logsError ? (
+                              <div className="py-4 text-center text-red-400 text-xs">
+                                Impossible de charger les destinataires.
+                                <button
+                                  onClick={() => void refetchLogs()}
+                                  className="ml-2 underline hover:text-red-300"
+                                >
+                                  Réessayer
+                                </button>
+                              </div>
+                            ) : campaignLogs.length === 0 ? (
                               <div className="py-4 text-center text-zinc-500 text-xs">Aucun log disponible</div>
                             ) : (
-                              (logsData.logs as Array<{ id: string; email: string; status: string; fullName?: string; error?: string; sentAt?: string }>).map(log => (
+                              campaignLogs.map(log => (
                                 <div key={log.id} className="flex items-center gap-3 px-3 py-2 border-b border-zinc-800/60 last:border-0">
                                   {log.status === "sent"
                                     ? <CheckCircle2 className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />
@@ -729,6 +760,24 @@ function CampaignsList() {
                               ))
                             )}
                           </div>
+                          {!logsLoading && !logsError && totalCampaignLogs > 0 && (
+                            <div className="flex items-center justify-between gap-3 px-3 py-2 bg-zinc-800/40 border-t border-zinc-700/30">
+                              <span className="text-[10px] text-zinc-500">
+                                {hasMoreLogs
+                                  ? `${campaignLogs.length} sur ${totalCampaignLogs} destinataires affichés`
+                                  : `Tous les ${totalCampaignLogs} destinataires sont affichés`}
+                              </span>
+                              {hasMoreLogs && (
+                                <button
+                                  onClick={() => void fetchMoreLogs()}
+                                  disabled={loadingMoreLogs}
+                                  className="text-xs text-violet-300 hover:text-violet-200 disabled:opacity-50"
+                                >
+                                  {loadingMoreLogs ? "Chargement…" : "Charger les suivants"}
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </motion.div>

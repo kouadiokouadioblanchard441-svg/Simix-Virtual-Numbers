@@ -142255,6 +142255,27 @@ var import_express19 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
+
+// artifacts/api-server/src/lib/email-campaign-recipients.ts
+function normalizeCampaignRecipientEmail(email3) {
+  const trimmed = email3?.trim();
+  if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return null;
+  const normalized = trimmed.toLowerCase();
+  if (normalized.endsWith("@simix.site") || normalized.endsWith("@example.com") || normalized.endsWith("@test.com")) {
+    return null;
+  }
+  return trimmed;
+}
+function resolveSelectedCampaignRecipients(rows, requestedIds) {
+  const selectedIds = new Set(requestedIds.filter((id) => typeof id === "string" && id.trim()));
+  return rows.flatMap((row) => {
+    if (!row.id || !selectedIds.has(row.id) || row.status === "Bloqu\xE9") return [];
+    const email3 = normalizeCampaignRecipientEmail(row.email);
+    return email3 ? [{ id: row.id, email: email3, fullName: row.fullName }] : [];
+  });
+}
+
+// artifacts/api-server/src/routes/admin-emails.ts
 var router18 = (0, import_express19.Router)();
 router18.use(requireAdminJwt);
 function requireAdmin5(req, res, next) {
@@ -142358,10 +142379,22 @@ router18.post("/admin/emails/send", requireAdmin5, async (req, res) => {
   let recipients = [];
   if (recipientsType === "all") {
     const rows = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).where(and(ne(usersTable.status, "Bloqu\xE9"), isNotNull(usersTable.email)));
-    recipients = rows.filter((r2) => isRealEmail(r2.email));
-  } else if (recipientsType === "specific" && userIds?.length) {
-    const allUsers = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).where(isNotNull(usersTable.email));
-    recipients = allUsers.filter((r2) => r2.id && userIds.includes(r2.id) && isRealEmail(r2.email));
+    recipients = rows.filter((row) => isRealEmail(row.email));
+  } else if (recipientsType === "specific" && Array.isArray(userIds) && userIds.length > 0) {
+    const selectedIds = [...new Set(userIds.filter((id) => typeof id === "string" && id.trim()))];
+    if (selectedIds.length > 0) {
+      const selectedUsers = await db.select({
+        id: usersTable.id,
+        email: usersTable.email,
+        fullName: usersTable.fullName,
+        status: usersTable.status
+      }).from(usersTable).where(and(
+        inArray(usersTable.id, selectedIds),
+        ne(usersTable.status, "Bloqu\xE9"),
+        isNotNull(usersTable.email)
+      ));
+      recipients = resolveSelectedCampaignRecipients(selectedUsers, selectedIds);
+    }
   }
   if (recipients.length === 0) {
     res.status(400).json({ error: "Aucun destinataire avec une adresse email r\xE9elle. Les emails placeholder (@simix.site) sont exclus." });
@@ -142460,8 +142493,11 @@ router18.get("/admin/emails/campaigns/:id/progress", requireAdmin5, async (req, 
 });
 router18.get("/admin/emails/campaigns/:id/logs", requireAdmin5, async (req, res) => {
   const { id } = req.params;
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const offset = Number(req.query.offset) || 0;
+  const requestedLimit = Number(req.query.limit);
+  const requestedOffset = Number(req.query.offset);
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0 ? Math.min(Math.floor(requestedLimit), 200) : 50;
+  const offset = Number.isFinite(requestedOffset) && requestedOffset > 0 ? Math.floor(requestedOffset) : 0;
+  const [totalRow] = await db.select({ total: count() }).from(emailLogsTable).where(eq(emailLogsTable.campaignId, id));
   const logs = await db.select({
     id: emailLogsTable.id,
     email: emailLogsTable.email,
@@ -142470,7 +142506,14 @@ router18.get("/admin/emails/campaigns/:id/logs", requireAdmin5, async (req, res)
     sentAt: emailLogsTable.sentAt,
     fullName: usersTable.fullName
   }).from(emailLogsTable).leftJoin(usersTable, eq(emailLogsTable.userId, usersTable.id)).where(eq(emailLogsTable.campaignId, id)).orderBy(desc(emailLogsTable.createdAt)).limit(limit).offset(offset);
-  res.json({ logs });
+  const total = Number(totalRow?.total ?? 0);
+  res.json({
+    logs,
+    total,
+    limit,
+    offset,
+    hasMore: offset + logs.length < total
+  });
 });
 router18.post("/admin/emails/test", requireAdmin5, async (req, res) => {
   const { email: email3 } = req.body;
