@@ -34,4 +34,4 @@
 - [Telegram credentials on Plesk](telegram-credentials-plesk.md) — keep the bot token and chat target in Plesk env; never load or expose them through admin settings.
 - [Login lockout policy](login-lockout-policy.md) — lock an account for 10 minutes after its sixth failed password attempt; keep the limit server-side and account-scoped.
 - [Server-side account security](server-account-security.md) — PIN checks, email 2FA, and admin sessions stay server-side; browser state is only a display hint.
-- [Runtime database role](runtime-database-role.md) — production uses a restricted `simix_app` role with `BYPASSRLS` until user-scoped RLS policies exist.
+- [Production database connection](runtime-database-connection.md) — use the existing Supabase URL for runtime and migrations; do not require a separate runtime variable.

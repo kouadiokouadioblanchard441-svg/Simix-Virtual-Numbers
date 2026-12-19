@@ -1,6 +1,6 @@
 # Audit de sécurité Simix
 
-**État au 19 décembre 2026 : partiellement remédié.** L’audit n’est pas une certification de sécurité. La validation par schéma doit encore être étendue aux routes restantes et le rôle Supabase runtime doit être provisionné avant sa vérification en production.
+**État au 19 décembre 2026 : partiellement remédié.** L’audit n’est pas une certification de sécurité. La validation par schéma doit encore être étendue aux routes restantes. La connexion de base de données propriétaire est conservée en production, conformément au choix confirmé par l’utilisateur; ce choix augmente l’impact potentiel d’une compromission du serveur.
 
 ## Résultats de l’audit
 
@@ -22,15 +22,15 @@
 
 - La vérification en lecture seule a identifié `postgres` comme rôle utilisé par l’application. Il n’est pas superutilisateur, mais possède les attributs création de bases, création de rôles, réplication et contournement RLS, ainsi que le droit de création dans `public`.
 - 53 tables publiques ont RLS activé et aucune politique. Supprimer `BYPASSRLS` sans politiques ferait échouer les accès légitimes.
-- Le rôle `simix_app` est préparé avec `BYPASSRLS`, sans superutilisateur, création de bases/rôles, réplication ni création de schéma. Le code sépare maintenant la connexion applicative (`APP_DATABASE_URL`) de la connexion propriétaire réservée aux migrations (`DATABASE_URL` ou `SUPABASE_DATABASE_URL`).
-- **Aucune modification de production n’a été exécutée.** Le script `scripts/sql/provision-simix-runtime-role.sql` doit être lancé dans le SQL Editor Supabase par le propriétaire; le mot de passe placeholder doit être remplacé localement et ne jamais être enregistré dans le dépôt.
+- La séparation prévue entre connexion runtime et connexion de migration a été abandonnée. L’application et les migrations utilisent la connexion Supabase existante, dont les privilèges sont plus élevés que ceux d’un rôle applicatif limité.
+- **Aucune modification de production n’a été exécutée.** Aucun rôle ou secret supplémentaire n’a été créé pour cette séparation.
 
 ## Corrections appliquées
 
 - Ajout d’un contrôle structurel global des requêtes API : limite de longueur d’URL et de segments de chemin, chaînes et collections bornées, profondeur/volume maximal, valeurs non finies et clés de prototype interdites. Les apostrophes, accents et caractères spéciaux légitimes restent acceptés.
 - Ajout de schémas Zod stricts pour l’inscription, la connexion, les mots de passe, le profil, les OTP/2FA, les dépôts, les demandes de numéros, les filtres de pays/services, les téléversements, le chat support, les abonnements push, le routage des paiements et plusieurs routes d’administration.
 - Mise à jour du contrat OpenAPI et régénération des contrats Zod/client pour refléter les limites et les champs réellement utilisés.
-- Ajout d’un provisioning SQL reproductible et séparation des connexions migration/runtime.
+- Retour à la connexion Supabase existante pour le runtime et les migrations, à la demande de l’utilisateur.
 
 ## Couverture restante
 

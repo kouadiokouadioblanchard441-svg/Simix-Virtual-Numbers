@@ -28,8 +28,7 @@ if (process.env.FEEXPAY_CARD_ENABLED === undefined) {
 
 /* ── Variables d'environnement requises ────────────────────────── */
 const REQUIRED_ENV = [
-  { key: "APP_DATABASE_URL", label: "URL PostgreSQL du rôle applicatif limité", example: "postgresql://<app-user>:<password>@<host>:5432/<database>" },
-  { key: "DATABASE_URL",     label: "URL PostgreSQL propriétaire pour les migrations", example: "postgresql://<migration-user>:<password>@<host>:5432/<database>" },
+  { key: "SUPABASE_DATABASE_URL or DATABASE_URL", label: "URL PostgreSQL Supabase utilisée par l’application", example: "postgresql://<user>:<password>@<host>:5432/<database>" },
   { key: "SESSION_SECRET",   label: "Clé secrète pour les sessions",          example: "une-longue-chaine-aleatoire-de-32-caracteres" },
   { key: "ADMIN_JWT_SECRET", label: "Clé secrète JWT pour l'admin",           example: "une-autre-longue-chaine-aleatoire" },
   { key: "ENCRYPTION_KEY",    label: "Clé stable de chiffrement des identifiants fournisseurs", example: "une-clé aléatoire stable configurée dans Plesk" },
@@ -39,7 +38,7 @@ const REQUIRED_ENV = [
 function checkEnv() {
   const missing = [];
   for (const { key, label, example } of REQUIRED_ENV) {
-    if (key === "DATABASE_URL") {
+    if (key === "SUPABASE_DATABASE_URL or DATABASE_URL") {
       if (!process.env.DATABASE_URL && !process.env.SUPABASE_DATABASE_URL) {
         missing.push({ key, label, example });
       }
@@ -122,8 +121,8 @@ function startDiagnosticServer(missing, buildError) {
     <table>
       <thead><tr><th>Variable</th><th>Valeur</th></tr></thead>
       <tbody>
-        <tr><td><code>APP_DATABASE_URL</code></td><td>URL Supabase du rôle applicatif limité (connexion du serveur)</td></tr>
-        <tr><td><code>DATABASE_URL</code></td><td>URL Supabase propriétaire réservée aux migrations</td></tr>
+        <tr><td><code>SUPABASE_DATABASE_URL</code></td><td>URL Supabase utilisée par l’application et les migrations</td></tr>
+        <tr><td><code>DATABASE_URL</code></td><td>Alternative si <code>SUPABASE_DATABASE_URL</code> n’est pas défini</td></tr>
         <tr><td><code>SESSION_SECRET</code></td><td>Chaine aléatoire longue (ex: générez avec <code>openssl rand -hex 32</code>)</td></tr>
         <tr><td><code>ADMIN_JWT_SECRET</code></td><td>Autre chaine aléatoire longue pour le panneau admin</td></tr>
         <tr><td><code>APP_URL</code></td><td><code>https://simix.site</code></td></tr>

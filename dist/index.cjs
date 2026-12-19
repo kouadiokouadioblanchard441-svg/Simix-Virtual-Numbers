@@ -45386,7 +45386,7 @@ function parseDbUrl(url3) {
     return { connectionString: url3 };
   }
 }
-var Pool3, isReplitDevEnvironment, isProductionRuntime, migrationDbUrl, appDbUrl, dbUrl, pool, db, migrationPool, migrationDb;
+var Pool3, dbUrl, pool, db, migrationPool, migrationDb;
 var init_src = __esm({
   "lib/db/src/index.ts"() {
     "use strict";
@@ -45395,30 +45395,8 @@ var init_src = __esm({
     init_schema2();
     init_schema2();
     ({ Pool: Pool3 } = esm_default);
-    isReplitDevEnvironment = Boolean(process.env.REPL_ID || process.env.REPLIT_DEV_DOMAIN);
-    isProductionRuntime = process.env.NODE_ENV === "production" && !isReplitDevEnvironment;
-    migrationDbUrl = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
-    appDbUrl = process.env.APP_DATABASE_URL;
-    if (isProductionRuntime && !appDbUrl) {
-      throw new Error("APP_DATABASE_URL must use the limited simix_app role in production.");
-    }
-    if (isProductionRuntime && appDbUrl) {
-      try {
-        const appUsername = decodeURIComponent(new URL(appDbUrl).username).split(".")[0];
-        if (appUsername !== "simix_app") {
-          throw new Error("APP_DATABASE_URL must use the limited simix_app role in production.");
-        }
-      } catch (error62) {
-        if (error62 instanceof Error && error62.message.includes("limited simix_app role")) throw error62;
-        throw new Error("APP_DATABASE_URL is invalid.");
-      }
-    }
-    dbUrl = (isProductionRuntime ? appDbUrl : void 0) ?? process.env.APP_DATABASE_URL ?? process.env.EXTERNAL_DATABASE_URL ?? process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
-    if (!dbUrl || !isReplitDevEnvironment && !migrationDbUrl) {
-      throw new Error(
-        "APP_DATABASE_URL and a privileged DATABASE_URL or SUPABASE_DATABASE_URL are required in production."
-      );
-    }
+    dbUrl = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
+    if (!dbUrl) throw new Error("SUPABASE_DATABASE_URL or DATABASE_URL must be set.");
     pool = new Pool3({
       ...parseDbUrl(dbUrl),
       max: 10,
@@ -45426,13 +45404,8 @@ var init_src = __esm({
       connectionTimeoutMillis: 1e4
     });
     db = drizzle(pool, { schema: schema_exports });
-    migrationPool = isReplitDevEnvironment || migrationDbUrl === dbUrl ? pool : new Pool3({
-      ...parseDbUrl(migrationDbUrl),
-      max: 2,
-      idleTimeoutMillis: 3e4,
-      connectionTimeoutMillis: 1e4
-    });
-    migrationDb = migrationPool === pool ? db : drizzle(migrationPool, { schema: schema_exports });
+    migrationPool = pool;
+    migrationDb = db;
   }
 });
 
@@ -123847,6 +123820,13 @@ function resolveProviderApiKey(slug, encryptedDatabaseKey) {
   return { apiKey: null, source: "none" };
 }
 
+// artifacts/api-server/src/lib/email-campaign-progress.ts
+function emailCampaignProgressStatus(input2) {
+  if (input2.pending > 0) return "pending";
+  if (input2.failed > 0) return "failed";
+  return "sent";
+}
+
 // artifacts/api-server/src/lib/email-router/types.ts
 var ProviderSendError = class extends Error {
   kind;
@@ -130127,7 +130107,8 @@ async function refreshCampaignProgress(campaignId) {
   const failed = Number(stats?.failed ?? 0);
   if (total === 0) return;
   await db.update(emailCampaignsTable).set({
-    status: pending > 0 ? "pending" : sent === 0 && failed > 0 ? "failed" : "sent",
+    status: emailCampaignProgressStatus({ pending, failed }),
+    totalRecipients: total,
     sentCount: sent,
     failedCount: failed,
     sentAt: pending === 0 ? /* @__PURE__ */ new Date() : null
@@ -130136,6 +130117,7 @@ async function refreshCampaignProgress(campaignId) {
 async function updateCampaignRecipient(payload, status, details) {
   const campaignId = payload.metadata?.["campaignId"];
   if (payload.metadata?.["type"] !== "admin_campaign" || typeof campaignId !== "string") return;
+  const recipientCondition = typeof payload.metadata["userId"] === "string" ? eq(emailLogsTable.userId, payload.metadata["userId"]) : eq(emailLogsTable.email, payload.to);
   await db.update(emailLogsTable).set({
     status,
     messageId: details?.messageId ?? null,
@@ -130143,7 +130125,7 @@ async function updateCampaignRecipient(payload, status, details) {
     sentAt: status === "sent" ? /* @__PURE__ */ new Date() : null
   }).where(and(
     eq(emailLogsTable.campaignId, campaignId),
-    eq(emailLogsTable.email, payload.to),
+    recipientCondition,
     eq(emailLogsTable.status, "pending")
   ));
   await refreshCampaignProgress(campaignId);
@@ -143163,6 +143145,19 @@ function remainingCampaignDailyAllowance(dailyLimit, queuedToday) {
   const safeQueued = Number.isInteger(queuedToday) ? Math.max(0, queuedToday) : 0;
   return Math.max(0, safeLimit - safeQueued);
 }
+function missingAmoinRecipientIds(recipients, existingUserIds) {
+  const seen = new Set(existingUserIds);
+  return recipients.filter((recipient) => {
+    if (seen.has(recipient.id)) return false;
+    seen.add(recipient.id);
+    return true;
+  });
+}
+function requiredAmoinDailyCapacity(input2) {
+  const days = Math.max(1, Math.floor(input2.daysRemaining));
+  const workload = Math.max(0, input2.pendingBacklog) + Math.max(0, input2.untrackedCurrentRecipients);
+  return Math.ceil(workload / days);
+}
 function paymentFollowupIdempotencyKey(transactionId) {
   return `amoin-deposit-${transactionId}`;
 }
@@ -143194,10 +143189,12 @@ var AMOIN_SETTING_KEYS = {
   groqApiKeyEncrypted: "amoin_groq_api_key_enc",
   groqApiKeyMasked: "amoin_groq_api_key_masked",
   lastCampaignMonth: "amoin_last_monthly_campaign_month",
-  lastCampaignAttempt: "amoin_last_monthly_campaign_attempt_at"
+  lastCampaignAttempt: "amoin_last_monthly_campaign_attempt_at",
+  lastMonthlyRosterSync: "amoin_last_monthly_roster_sync_at"
 };
 var AMOIN_INTRODUCTION = "Je suis Amoin, responsable des ressources humaines chez Simix.";
 var AMOIN_SIGNATURE = "Amoin\nService des ressources humaines \u2014 Simix";
+var MONTHLY_ROSTER_SYNC_INTERVAL_MS = 60 * 60 * 1e3;
 var workerTimer = null;
 var cycleRunning = false;
 function parseBoolean(value, fallback) {
@@ -143446,7 +143443,7 @@ async function createMonthlyCampaignIfDue(config2, groq) {
     ne(usersTable.status, "Bloqu\xE9"),
     isNotNull(usersTable.email),
     isNull(emailMarketingPreferencesTable.unsubscribedAt)
-  ));
+  )).orderBy(asc(usersTable.createdAt), asc(usersTable.id));
   const recipients = users.flatMap((user) => {
     const email3 = normalizeCampaignRecipientEmail(user.email);
     return email3 ? [{ id: user.id, email: email3, fullName: user.fullName }] : [];
@@ -143491,9 +143488,87 @@ async function createMonthlyCampaignIfDue(config2, groq) {
   });
   logger.info({ monthKey, recipientCount: recipients.length }, "[amoin] Monthly campaign created");
 }
-async function dispatchMonthlyCampaignBatch(config2) {
+async function syncMonthlyCampaignRecipients(campaign) {
+  const nextMonth = new Date(Date.UTC(
+    campaign.createdAt.getUTCFullYear(),
+    campaign.createdAt.getUTCMonth() + 1,
+    1
+  ));
+  const users = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id)).where(and(
+    ne(usersTable.status, "Bloqu\xE9"),
+    isNotNull(usersTable.email),
+    isNull(emailMarketingPreferencesTable.unsubscribedAt),
+    lt(usersTable.createdAt, nextMonth)
+  )).orderBy(asc(usersTable.createdAt), asc(usersTable.id));
+  const recipients = users.flatMap((user) => {
+    const email3 = normalizeCampaignRecipientEmail(user.email);
+    return email3 ? [{ id: user.id, email: email3, fullName: user.fullName }] : [];
+  });
+  const existingLogs = await db.select({
+    id: emailLogsTable.id,
+    userId: emailLogsTable.userId,
+    status: emailLogsTable.status,
+    error: emailLogsTable.error
+  }).from(emailLogsTable).where(eq(emailLogsTable.campaignId, campaign.id));
+  const existingUserIds = new Set(existingLogs.flatMap((row) => row.userId ? [row.userId] : []));
+  const missingRecipients = missingAmoinRecipientIds(recipients, existingUserIds);
+  for (let index2 = 0; index2 < missingRecipients.length; index2 += 200) {
+    const batch = missingRecipients.slice(index2, index2 + 200);
+    await db.insert(emailLogsTable).values(batch.map((recipient) => ({
+      campaignId: campaign.id,
+      userId: recipient.id,
+      email: recipient.email,
+      status: "pending"
+    }))).onConflictDoNothing();
+  }
+  const eligibleIds = new Set(recipients.map((recipient) => recipient.id));
+  const recoverableLogIds = existingLogs.filter((row) => row.status === "failed" && !!row.userId && eligibleIds.has(row.userId) && ["Destinataire d\xE9sinscrit avant l\u2019envoi", "Adresse e-mail indisponible", "Utilisateur bloqu\xE9 avant l\u2019envoi"].includes(row.error ?? "")).map((row) => row.id);
+  if (recoverableLogIds.length > 0) {
+    await db.update(emailLogsTable).set({ status: "pending", error: null, sentAt: null }).where(inArray(emailLogsTable.id, recoverableLogIds));
+  }
+  if (missingRecipients.length > 0 || recoverableLogIds.length > 0) {
+    await refreshCampaignProgress(campaign.id);
+    logger.info({
+      campaignId: campaign.id,
+      month: campaignMonthKey(campaign.createdAt),
+      addedRecipients: missingRecipients.length,
+      restoredRecipients: recoverableLogIds.length
+    }, "[amoin] Monthly recipient roster synchronized");
+  }
+}
+async function syncRecentMonthlyCampaignRecipients() {
   if (!await isAmoinEnabled()) return;
   const now = /* @__PURE__ */ new Date();
+  const [syncRow] = await db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastMonthlyRosterSync)).limit(1);
+  const lastSync = syncRow?.value ? Date.parse(syncRow.value) : 0;
+  const lastSyncMonth = Number.isFinite(lastSync) ? campaignMonthKey(new Date(lastSync)) : "";
+  if (Number.isFinite(lastSync) && lastSyncMonth === campaignMonthKey(now) && now.getTime() - lastSync < MONTHLY_ROSTER_SYNC_INTERVAL_MS) return;
+  const previousMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const campaigns = await db.select().from(emailCampaignsTable).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    gte(emailCampaignsTable.createdAt, previousMonthStart),
+    lt(emailCampaignsTable.createdAt, nextMonth)
+  )).orderBy(asc(emailCampaignsTable.createdAt));
+  for (const campaign of campaigns) {
+    if (!await isAmoinEnabled()) return;
+    await syncMonthlyCampaignRecipients(campaign);
+  }
+  await db.insert(systemSettingsTable).values({
+    key: AMOIN_SETTING_KEYS.lastMonthlyRosterSync,
+    value: now.toISOString(),
+    description: "Derni\xE8re synchronisation des destinataires mensuels Amoin"
+  }).onConflictDoUpdate({
+    target: systemSettingsTable.key,
+    set: { value: now.toISOString(), updatedAt: now }
+  });
+}
+async function dispatchMonthlyCampaignBatch(config2) {
+  if (!await isAmoinEnabled()) return;
+  await syncRecentMonthlyCampaignRecipients();
+  const now = /* @__PURE__ */ new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [campaign] = await db.select().from(emailCampaignsTable).where(and(
     eq(emailCampaignsTable.templateType, "amoin_monthly"),
@@ -143502,14 +143577,14 @@ async function dispatchMonthlyCampaignBatch(config2) {
   if (!campaign) return;
   const [queuedTodayRow] = await db.select({ total: count() }).from(emailQueueTable).where(and(
     gte(emailQueueTable.createdAt, dayStart),
-    sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
-    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`
+    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+    sql`${emailQueueTable.metadata}->>'type' = 'admin_campaign'`
   ));
   const [retriedEarlierRow] = await db.select({ total: sql`count(distinct ${emailSendLogsTable.queueId})::int` }).from(emailSendLogsTable).innerJoin(emailQueueTable, eq(emailSendLogsTable.queueId, emailQueueTable.id)).where(and(
     gte(emailSendLogsTable.attemptedAt, dayStart),
     lt(emailQueueTable.createdAt, dayStart),
-    sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
-    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`
+    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+    sql`${emailQueueTable.metadata}->>'type' = 'admin_campaign'`
   ));
   const sentOrQueuedToday = Number(queuedTodayRow?.total ?? 0) + Number(retriedEarlierRow?.total ?? 0);
   const remaining = remainingCampaignDailyAllowance(config2.monthlyDailyLimit, sentOrQueuedToday);
@@ -143520,17 +143595,29 @@ async function dispatchMonthlyCampaignBatch(config2) {
     email: emailLogsTable.email,
     fullName: usersTable.fullName,
     currentEmail: usersTable.email,
+    userStatus: usersTable.status,
     unsubscribedAt: emailMarketingPreferencesTable.unsubscribedAt
   }).from(emailLogsTable).leftJoin(usersTable, eq(emailLogsTable.userId, usersTable.id)).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, emailLogsTable.userId)).where(and(
     eq(emailLogsTable.campaignId, campaign.id),
-    eq(emailLogsTable.status, "pending")
+    eq(emailLogsTable.status, "pending"),
+    sql`NOT EXISTS (
+        SELECT 1
+        FROM email_logs AS sent_monthly_log
+        INNER JOIN email_campaigns AS sent_monthly_campaign
+          ON sent_monthly_campaign.id = sent_monthly_log.campaign_id
+        WHERE sent_monthly_log.user_id = ${emailLogsTable.userId}
+          AND sent_monthly_log.status = 'sent'
+          AND sent_monthly_log.sent_at >= ${monthStart}
+          AND sent_monthly_campaign.template_type = 'amoin_monthly'
+      )`
   )).orderBy(asc(emailLogsTable.createdAt)).limit(Math.min(remaining * 5, 1e3));
   const candidates = [];
   for (const row of pendingLogs) {
-    if (row.unsubscribedAt || !row.userId || !normalizeCampaignRecipientEmail(row.currentEmail)) {
+    const exclusionReason = row.unsubscribedAt ? "Destinataire d\xE9sinscrit avant l\u2019envoi" : !row.userId ? "Compte utilisateur indisponible" : row.userStatus === "Bloqu\xE9" ? "Utilisateur bloqu\xE9 avant l\u2019envoi" : !normalizeCampaignRecipientEmail(row.currentEmail) ? "Adresse e-mail indisponible" : null;
+    if (exclusionReason) {
       await db.update(emailLogsTable).set({
         status: "failed",
-        error: row.unsubscribedAt ? "Destinataire d\xE9sinscrit avant l\u2019envoi" : "Adresse e-mail indisponible"
+        error: exclusionReason
       }).where(eq(emailLogsTable.id, row.logId));
       continue;
     }
@@ -143600,7 +143687,7 @@ D\xE9sabonnement : ${unsubscribeUrl}
 
 ${AMOIN_SIGNATURE}`,
           idempotencyKey: campaignRecipientIdempotencyKey(campaign.id, userId),
-          metadata: { type: "admin_campaign", campaignId: campaign.id, source: "amoin" }
+          metadata: { type: "admin_campaign", campaignId: campaign.id, source: "amoin", userId }
         });
       } catch (error62) {
         logger.warn({ campaignId: campaign.id, userId, reason: error62 instanceof Error ? error62.message : "unknown" }, "[amoin] Campaign recipient skipped");
@@ -143664,9 +143751,13 @@ async function getAmoinReadiness() {
     emailConfigured: activeProviders.length > 0
   };
 }
-async function getAmoinStats(paymentFollowupHours = AMOIN_DEFAULTS.paymentFollowupHours) {
+async function getAmoinStats(paymentFollowupHours = AMOIN_DEFAULTS.paymentFollowupHours, monthlyDailyLimit = AMOIN_DEFAULTS.monthlyDailyLimit) {
   const cutoff = new Date(Date.now() - paymentFollowupHours * 60 * 60 * 1e3);
   const failedAfter = new Date(Date.now() - 7 * 24 * 60 * 60 * 1e3);
+  const now = /* @__PURE__ */ new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const daysRemaining = Math.max(1, Math.ceil((nextMonth.getTime() - now.getTime()) / (24 * 60 * 60 * 1e3)));
   const [pending] = await db.select({ total: count() }).from(transactionsTable).where(and(
     eq(transactionsTable.type, "recharge"),
     eq(transactionsTable.status, "pending"),
@@ -143682,11 +143773,69 @@ async function getAmoinStats(paymentFollowupHours = AMOIN_DEFAULTS.paymentFollow
     inArray(emailCampaignsTable.status, ["pending", "sending"])
   ));
   const [latest] = await db.select({ at: emailCampaignsTable.createdAt }).from(emailCampaignsTable).where(eq(emailCampaignsTable.templateType, "amoin_monthly")).orderBy(sql`${emailCampaignsTable.createdAt} DESC`).limit(1);
+  const [monthCampaign] = await db.select({
+    id: emailCampaignsTable.id,
+    subject: emailCampaignsTable.subject
+  }).from(emailCampaignsTable).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    gte(emailCampaignsTable.createdAt, monthStart),
+    lt(emailCampaignsTable.createdAt, nextMonth)
+  )).orderBy(sql`${emailCampaignsTable.createdAt} DESC`).limit(1);
+  const [eligible] = await db.select({ total: count() }).from(usersTable).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id)).where(and(
+    ne(usersTable.status, "Bloqu\xE9"),
+    isNotNull(usersTable.email),
+    isNull(emailMarketingPreferencesTable.unsubscribedAt),
+    lt(usersTable.createdAt, nextMonth)
+  ));
+  const [backlog] = await db.select({ total: count() }).from(emailLogsTable).innerJoin(emailCampaignsTable, eq(emailLogsTable.campaignId, emailCampaignsTable.id)).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    eq(emailLogsTable.status, "pending")
+  ));
+  const [sentThisMonth] = await db.select({
+    total: sql`count(distinct ${emailLogsTable.userId})::int`
+  }).from(emailLogsTable).innerJoin(emailCampaignsTable, eq(emailLogsTable.campaignId, emailCampaignsTable.id)).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    eq(emailLogsTable.status, "sent"),
+    isNotNull(emailLogsTable.userId),
+    gte(emailLogsTable.sentAt, monthStart)
+  ));
+  const monthLogStats = monthCampaign ? await db.select({
+    status: emailLogsTable.status,
+    total: count()
+  }).from(emailLogsTable).where(eq(emailLogsTable.campaignId, monthCampaign.id)).groupBy(emailLogsTable.status) : [];
+  const getStatusCount = (status) => Number(monthLogStats.find((row) => row.status === status)?.total ?? 0);
+  const sent = Number(sentThisMonth?.total ?? 0);
+  const monthPending = getStatusCount("pending");
+  const failedCount = getStatusCount("failed");
+  const total = monthCampaign ? monthLogStats.reduce((sum2, row) => sum2 + Number(row.total), 0) : 0;
+  const eligibleAccounts = Number(eligible?.total ?? 0);
+  const pendingBacklog = Number(backlog?.total ?? 0);
+  const untrackedCurrentRecipients = Math.max(0, eligibleAccounts - total);
+  const requiredPerDay = requiredAmoinDailyCapacity({
+    pendingBacklog,
+    untrackedCurrentRecipients,
+    daysRemaining
+  });
   return {
     stalePendingDeposits: Number(pending?.total ?? 0),
     failedRecentDeposits: Number(failed?.total ?? 0),
     activeCampaigns: Number(active?.total ?? 0),
-    latestCampaignAt: latest?.at ?? null
+    latestCampaignAt: latest?.at ?? null,
+    monthlyProgress: {
+      month: campaignMonthKey(now),
+      campaignExists: Boolean(monthCampaign),
+      campaignSubject: monthCampaign?.subject ?? null,
+      sent,
+      pending: monthPending,
+      failed: failedCount,
+      total,
+      eligibleAccounts,
+      pendingBacklog,
+      daysRemaining,
+      requiredPerDay,
+      dailyLimit: monthlyDailyLimit,
+      capacitySufficient: requiredPerDay <= monthlyDailyLimit
+    }
   };
 }
 function getAmoinUnsubscribeToken(userId) {
@@ -143811,7 +143960,7 @@ adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
   const config2 = await getConfigValues();
   const [readiness, stats, lastCampaignMonth] = await Promise.all([
     getAmoinReadiness(),
-    getAmoinStats(config2.paymentFollowupHours),
+    getAmoinStats(config2.paymentFollowupHours, config2.monthlyDailyLimit),
     db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignMonth)).limit(1)
   ]);
   res.json({
@@ -150523,10 +150672,10 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 async function start() {
-  const isReplitDevEnvironment2 = Boolean(process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]);
+  const isReplitDevEnvironment = Boolean(process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]);
   const currentDir = globalThis.__dirname ?? __dirname;
   const migrationsFolder = import_node_path3.default.join(currentDir, "migrations");
-  if (!isReplitDevEnvironment2) try {
+  if (!isReplitDevEnvironment) try {
     logger.info({ migrationsFolder }, "[startup] Running database migrations\u2026");
     await migrate(migrationDb, { migrationsFolder });
     logger.info("[startup] Database migrations applied \u2713");
@@ -150546,7 +150695,7 @@ async function start() {
       logger.info({ url: getAppUrl() }, "[startup] app_url loaded from DB \u2713");
     } else {
       const defaultUrl = process.env["APP_URL"] ?? "https://simix.site";
-      if (!isReplitDevEnvironment2) {
+      if (!isReplitDevEnvironment) {
         await db.insert(systemSettingsTable).values({ key: "app_url", value: defaultUrl, description: "URL publique de l'application (ex: https://simix.site)" }).onConflictDoNothing();
       }
       setAppUrl(defaultUrl);
@@ -150555,12 +150704,12 @@ async function start() {
   } catch (e2) {
     logger.warn({ err: e2.message }, "[startup] app_url DB load failed \u2014 using env/default");
   }
-  if (!isReplitDevEnvironment2) {
+  if (!isReplitDevEnvironment) {
     void seedPaymentMethods();
     void seedCountryPaymentConfigs();
     void seedRoutingData();
   }
-  if (isReplitDevEnvironment2) {
+  if (isReplitDevEnvironment) {
     logger.warn(
       "[startup] Environnement Replit d\xE9tect\xE9 \u2014 migrations, seeds et workers de fond d\xE9sactiv\xE9s pour prot\xE9ger la base partag\xE9e avec Plesk"
     );

@@ -39,7 +39,7 @@ Monorepo (pnpm workspaces) with the following workspace pieces:
 ## Database
 
 The app connects to the user's own Supabase Postgres via the `SUPABASE_DATABASE_URL` secret (checked before the Replit-managed `DATABASE_URL` in `lib/db/src/index.ts`, `lib/db/drizzle.config.ts`, and `scripts/src/seed.ts`). This is the only database used by the project — the Replit-provisioned Postgres remains bound but is not read by the app.
-Production Plesk uses `APP_DATABASE_URL` for the limited `simix_app` runtime role. `DATABASE_URL` or `SUPABASE_DATABASE_URL` remains the migration-owner connection and is used only by startup migrations. Provision the role and grants with `scripts/sql/provision-simix-runtime-role.sql`; Replit preview retains its existing connection and skips migrations.
+Production Plesk uses the existing `SUPABASE_DATABASE_URL` connection for application queries and startup migrations; `DATABASE_URL` is its fallback. No separate runtime database variable or role is required. Replit preview keeps using the same Supabase connection and skips migrations.
 
 ## Development
 
