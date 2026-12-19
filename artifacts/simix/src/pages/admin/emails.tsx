@@ -897,20 +897,23 @@ function AmoinControlPanel() {
   }, [data]);
 
   const saveMutation = useMutation({
-    mutationFn: () => adminApi.updateAmoinConfig({
-      ...form!,
-      ...(groqApiKeyDraft.trim() ? { groqApiKey: groqApiKeyDraft.trim() } : {}),
+    mutationFn: (input: { config: AmoinConfig; groqApiKey?: string }) => adminApi.updateAmoinConfig({
+      ...input.config,
+      ...(input.groqApiKey ? { groqApiKey: input.groqApiKey } : {}),
     }),
-    onSuccess: () => {
-      setGroqApiKeyDraft("");
+    onSuccess: (_result, input) => {
+      if (input.groqApiKey) setGroqApiKeyDraft("");
       toast({ title: "Configuration d’Amoin enregistrée" });
       void qc.invalidateQueries({ queryKey: ["amoin-config"] });
     },
-    onError: (error: Error) => toast({
-      title: "Configuration non enregistrée",
-      description: error.message,
-      variant: "destructive",
-    }),
+    onError: (error: Error) => {
+      toast({
+        title: "Configuration non enregistrée",
+        description: error.message,
+        variant: "destructive",
+      });
+      void qc.invalidateQueries({ queryKey: ["amoin-config"] });
+    },
   });
 
   const update = <K extends keyof AmoinConfig>(key: K, value: AmoinConfig[K]) => {
@@ -919,6 +922,22 @@ function AmoinControlPanel() {
   const ready = !!data?.readiness.encryptionConfigured
     && !!data?.readiness.groqConfigured
     && !!data?.readiness.emailConfigured;
+  const canEnable = !!data?.readiness.encryptionConfigured
+    && (!!data?.readiness.groqKeyConfigured || !!groqApiKeyDraft.trim())
+    && !!form?.groqModel.trim()
+    && !!data?.readiness.emailConfigured;
+  const saveConfig = (config: AmoinConfig, includeDraftKey = true) => {
+    saveMutation.mutate({
+      config,
+      ...(includeDraftKey && groqApiKeyDraft.trim() ? { groqApiKey: groqApiKeyDraft.trim() } : {}),
+    });
+  };
+  const toggleAgent = () => {
+    if (!form) return;
+    const nextConfig = { ...form, enabled: !form.enabled };
+    setForm(nextConfig);
+    saveConfig(nextConfig, nextConfig.enabled);
+  };
 
   return (
     <section className="rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-950/35 to-zinc-900/70 p-5 space-y-5">
@@ -1003,19 +1022,33 @@ function AmoinControlPanel() {
             />
           </div>
 
-          <label className="flex items-center gap-3 rounded-xl border border-zinc-700/40 bg-black/15 px-3 py-3">
-            <input
-              type="checkbox"
-              checked={form.enabled}
-              disabled={!ready}
-              onChange={event => update("enabled", event.target.checked)}
-              className="h-4 w-4 accent-violet-500"
-            />
-            <span>
-              <span className="block text-sm text-white font-medium">Activer Amoin de façon autonome</span>
-              <span className="block text-[11px] text-zinc-500 mt-0.5">Le worker tourne côté serveur en production; l’aperçu Replit n’envoie aucun e-mail automatique.</span>
-            </span>
-          </label>
+          <div className="flex flex-col gap-3 rounded-xl border border-zinc-700/40 bg-black/15 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm text-white font-medium">
+                {form.enabled ? "Amoin est activée" : "Amoin est désactivée"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-zinc-500">
+                L’état est enregistré immédiatement. Les e-mails déjà transmis au fournisseur ne peuvent pas être rappelés.
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-pressed={form.enabled}
+              onClick={toggleAgent}
+              disabled={saveMutation.isPending || (!form.enabled && !canEnable)}
+              className={cn(
+                "inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+                form.enabled
+                  ? "border border-red-500/30 bg-red-500/10 text-red-200 hover:bg-red-500/20"
+                  : "bg-violet-600 text-white hover:bg-violet-500"
+              )}
+            >
+              {saveMutation.isPending && saveMutation.variables?.config.enabled === form.enabled
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : null}
+              {form.enabled ? "Désactiver Amoin" : "Activer Amoin"}
+            </button>
+          </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-4 space-y-3">
@@ -1092,7 +1125,7 @@ function AmoinControlPanel() {
             </p>
             <button
               type="button"
-              onClick={() => saveMutation.mutate()}
+              onClick={() => saveConfig(form)}
               disabled={saveMutation.isPending || !form.monthlyTopic.trim()}
               className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
             >

@@ -40,6 +40,7 @@ import {
   isQuotaOrRateLimitError,
   QUOTA_RETRY_DELAY_MS,
 } from "./retry-policy";
+import { shouldRetryAmoinPaymentFollowup } from "../amoin-control";
 
 // ── Registre des adaptateurs ──────────────────────────────────────
 import { resendAdapter }      from "./adapters/resend";
@@ -576,16 +577,38 @@ class EmailProviderManager {
           lt(emailQueueTable.updatedAt, new Date(Date.now() - 10 * 60_000)),
         ));
 
+      const amoinSettings = await db.select({
+        key: systemSettingsTable.key,
+        value: systemSettingsTable.value,
+      }).from(systemSettingsTable)
+        .where(or(
+          eq(systemSettingsTable.key, "amoin_enabled"),
+          eq(systemSettingsTable.key, "amoin_payment_followups_enabled"),
+        ));
+      const amoinValues = new Map(amoinSettings.map(setting => [setting.key, setting.value]));
+      const allowAmoinPaymentRetries = shouldRetryAmoinPaymentFollowup({
+        agentEnabled: amoinValues.get("amoin_enabled") === "true",
+        paymentFollowupsEnabled: amoinValues.get("amoin_payment_followups_enabled") !== "false",
+      });
+      const retrySourceFilter = allowAmoinPaymentRetries
+        ? or(
+            sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
+            sql`${emailQueueTable.metadata}->>'type' = 'amoin_payment_followup'`,
+          )
+        : and(
+            sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
+            sql`${emailQueueTable.metadata}->>'type' IS DISTINCT FROM 'amoin_payment_followup'`,
+          );
+
       const pending = await db.select()
         .from(emailQueueTable)
         .where(
           and(
             eq(emailQueueTable.status, "pending"),
             lte(emailQueueTable.nextRetryAt, new Date()),
-            // Amoin campaigns are retried only by their own quota-aware
-            // dispatcher so the admin-configured daily recipient cap remains
-            // effective after provider quotas reset.
-            sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
+            // Amoin campaigns use their quota-aware dispatcher. Payment
+            // follow-ups use this queue only while both Amoin switches are on.
+            retrySourceFilter,
             or(
               eq(emailQueueTable.retryable, true),
               lt(emailQueueTable.attempts, emailQueueTable.maxAttempts),

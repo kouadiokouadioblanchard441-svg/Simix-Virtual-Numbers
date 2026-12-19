@@ -21,6 +21,7 @@ import { emailService } from "./email-service";
 import { decrypt } from "./email-router/crypto";
 import { normalizeCampaignRecipientEmail } from "./email-campaign-recipients";
 import { refreshCampaignProgress } from "./email-router/manager";
+import { shouldRunAmoinCycle } from "./amoin-control";
 import {
   campaignMonthKey,
   campaignRecipientIdempotencyKey,
@@ -79,6 +80,14 @@ let cycleRunning = false;
 function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === undefined) return fallback;
   return value === "true";
+}
+
+async function isAmoinEnabled(): Promise<boolean> {
+  const [row] = await db.select({ value: systemSettingsTable.value })
+    .from(systemSettingsTable)
+    .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.enabled))
+    .limit(1);
+  return shouldRunAmoinCycle(row?.value === "true");
 }
 
 async function loadSettings(): Promise<WorkerConfig> {
@@ -268,6 +277,7 @@ async function processPaymentFollowups(config: WorkerConfig, groq: { apiKey: str
     .limit(50);
 
   for (const candidate of candidates) {
+    if (!await isAmoinEnabled()) return;
     const email = normalizeCampaignRecipientEmail(candidate.email);
     if (!email) continue;
     const idempotencyKey = paymentFollowupIdempotencyKey(candidate.transactionId);
@@ -301,6 +311,7 @@ async function processPaymentFollowups(config: WorkerConfig, groq: { apiKey: str
       const draft = await generateDraft("payment_followup", {
         payment_status: paymentStatus,
       }, groq);
+      if (!await isAmoinEnabled()) return;
       await emailService.send({
         from: await getFromEmail(),
         to: currentEmail,
@@ -309,6 +320,7 @@ async function processPaymentFollowups(config: WorkerConfig, groq: { apiKey: str
         text: `${greetingFor(current.fullName)}\n\n${AMOIN_INTRODUCTION}\n\n${draft.body}\n\n${AMOIN_SIGNATURE}`,
         idempotencyKey,
         metadata: {
+          source: "amoin",
           type: "amoin_payment_followup",
           transactionId: candidate.transactionId,
           userId: candidate.userId,
@@ -322,7 +334,7 @@ async function processPaymentFollowups(config: WorkerConfig, groq: { apiKey: str
 }
 
 async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: string; model: string }): Promise<void> {
-  if (!config.monthlyCampaignsEnabled) return;
+  if (!config.monthlyCampaignsEnabled || !await isAmoinEnabled()) return;
   const now = new Date();
   const monthKey = campaignMonthKey(now);
   const [monthSetting] = await db
@@ -375,6 +387,7 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
     topic: config.monthlyTopic,
     month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }),
   }, groq);
+  if (!await isAmoinEnabled()) return;
 
   const users = await db
     .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
@@ -389,6 +402,7 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
     const email = normalizeCampaignRecipientEmail(user.email);
     return email ? [{ id: user.id, email, fullName: user.fullName }] : [];
   });
+  if (!await isAmoinEnabled()) return;
   const from = await getFromEmail();
   const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: draft.body });
   const createdAt = new Date();
@@ -433,6 +447,7 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
 }
 
 async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void> {
+  if (!await isAmoinEnabled()) return;
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [campaign] = await db
@@ -555,8 +570,10 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
 
   const from = await getFromEmail();
   for (let index = 0; index < toDispatch.length; index += 10) {
+    if (!await isAmoinEnabled()) break;
     const batch = toDispatch.slice(index, index + 10);
     await Promise.all(batch.map(async row => {
+      if (!await isAmoinEnabled()) return;
       const userId = row.userId!;
       try {
         const unsubscribeUrl = getUnsubscribeUrl(userId);
@@ -587,7 +604,7 @@ async function runCycle(): Promise<void> {
   cycleRunning = true;
   try {
     const config = await loadSettings();
-    if (!config.enabled) return;
+    if (!shouldRunAmoinCycle(config.enabled)) return;
 
     const groq = await loadGroqConfig();
     if (!groq) {

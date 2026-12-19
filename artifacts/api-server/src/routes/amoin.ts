@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db, systemSettingsTable, usersTable } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { encrypt, maskApiKey } from "../lib/email-router/crypto";
+import { amoinActivationBlockReason } from "../lib/amoin-control";
 import {
   AMOIN_DEFAULTS,
   AMOIN_SETTING_KEYS,
@@ -160,21 +161,24 @@ adminRouter.put("/admin/amoin", requireAdmin, async (req: Request, res: Response
   }
   const { groqApiKey: submittedGroqApiKey, ...config } = parsed.data;
   const groqApiKey = submittedGroqApiKey?.trim() ?? "";
-  if (config.monthlyCampaignsEnabled && !config.enabled) {
-    res.status(400).json({ error: "Activez Amoin avant ses campagnes mensuelles." });
-    return;
-  }
   if (config.enabled) {
     const readiness = await getAmoinReadiness();
-    if (!readiness.encryptionConfigured) {
+    const blockReason = amoinActivationBlockReason({
+      enabled: config.enabled,
+      encryptionConfigured: readiness.encryptionConfigured,
+      groqKeyConfigured: readiness.groqKeyConfigured || Boolean(groqApiKey),
+      groqModelConfigured: Boolean(config.groqModel.trim()),
+      emailConfigured: readiness.emailConfigured,
+    });
+    if (blockReason === "encryption") {
       res.status(409).json({ error: "Configurez ENCRYPTION_KEY dans les environnements qui partagent la base avant d’activer Amoin." });
       return;
     }
-    if ((!readiness.groqKeyConfigured && !groqApiKey) || !config.groqModel.trim()) {
+    if (blockReason === "groq") {
       res.status(409).json({ error: "Configurez le token et le modèle Groq d’Amoin dans ce panneau." });
       return;
     }
-    if (!readiness.emailConfigured) {
+    if (blockReason === "email") {
       res.status(409).json({ error: "Activez d’abord un fournisseur e-mail dans Administration → Fournisseurs e-mail." });
       return;
     }

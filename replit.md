@@ -80,6 +80,7 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - Each Amoin email introduces her as “responsable des ressources humaines chez Simix”; keep the French tone professional.
 - The autonomous worker runs only in the elected Plesk production process; Replit preview must never start its background sender.
 - Keep the agent disabled by default. Admin → Email Campaigns controls deposit follow-ups, the pending-payment delay, the monthly campaign topic, and the daily recipient limit.
+- The explicit Amoin activation button saves immediately. Disabling Amoin pauses new work and Amoin-specific retries; queued monthly recipients remain pending and resume after reactivation. An email already handed to a provider cannot be recalled.
 - The Python copywriter is invoked with a minimal environment and receives its Groq request over stdin; never pass database credentials to the Python process or log prompts, keys, or provider response bodies.
 - Payment follow-ups are idempotent per deposit and re-check the transaction immediately before sending. A pending payment over the configured delay must not be described as failed.
 - Monthly campaigns use the existing email queue and campaign logs, obey the daily recipient limit, resume on later UTC days, and include a signed unsubscribe link.

@@ -123905,6 +123905,21 @@ function getEmailRetryDecision(input2) {
   };
 }
 
+// artifacts/api-server/src/lib/amoin-control.ts
+function amoinActivationBlockReason(input2) {
+  if (!input2.enabled) return null;
+  if (!input2.encryptionConfigured) return "encryption";
+  if (!input2.groqKeyConfigured || !input2.groqModelConfigured) return "groq";
+  if (!input2.emailConfigured) return "email";
+  return null;
+}
+function shouldRunAmoinCycle(enabled) {
+  return enabled;
+}
+function shouldRetryAmoinPaymentFollowup(input2) {
+  return input2.agentEnabled && input2.paymentFollowupsEnabled;
+}
+
 // node_modules/.pnpm/postal-mime@2.7.6/node_modules/postal-mime/src/decode-strings.js
 var textEncoder = new TextEncoder();
 var base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -130470,14 +130485,32 @@ var EmailProviderManager = class {
         eq(emailQueueTable.status, "processing"),
         lt(emailQueueTable.updatedAt, new Date(Date.now() - 10 * 6e4))
       ));
+      const amoinSettings = await db.select({
+        key: systemSettingsTable.key,
+        value: systemSettingsTable.value
+      }).from(systemSettingsTable).where(or(
+        eq(systemSettingsTable.key, "amoin_enabled"),
+        eq(systemSettingsTable.key, "amoin_payment_followups_enabled")
+      ));
+      const amoinValues = new Map(amoinSettings.map((setting) => [setting.key, setting.value]));
+      const allowAmoinPaymentRetries = shouldRetryAmoinPaymentFollowup({
+        agentEnabled: amoinValues.get("amoin_enabled") === "true",
+        paymentFollowupsEnabled: amoinValues.get("amoin_payment_followups_enabled") !== "false"
+      });
+      const retrySourceFilter = allowAmoinPaymentRetries ? or(
+        sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
+        sql`${emailQueueTable.metadata}->>'type' = 'amoin_payment_followup'`
+      ) : and(
+        sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
+        sql`${emailQueueTable.metadata}->>'type' IS DISTINCT FROM 'amoin_payment_followup'`
+      );
       const pending = await db.select().from(emailQueueTable).where(
         and(
           eq(emailQueueTable.status, "pending"),
           lte(emailQueueTable.nextRetryAt, /* @__PURE__ */ new Date()),
-          // Amoin campaigns are retried only by their own quota-aware
-          // dispatcher so the admin-configured daily recipient cap remains
-          // effective after provider quotas reset.
-          sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
+          // Amoin campaigns use their quota-aware dispatcher. Payment
+          // follow-ups use this queue only while both Amoin switches are on.
+          retrySourceFilter,
           or(
             eq(emailQueueTable.retryable, true),
             lt(emailQueueTable.attempts, emailQueueTable.maxAttempts)
@@ -143171,6 +143204,10 @@ function parseBoolean(value, fallback) {
   if (value === void 0) return fallback;
   return value === "true";
 }
+async function isAmoinEnabled() {
+  const [row] = await db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.enabled)).limit(1);
+  return shouldRunAmoinCycle(row?.value === "true");
+}
 async function loadSettings() {
   const keys = [
     AMOIN_SETTING_KEYS.enabled,
@@ -143312,6 +143349,7 @@ async function processPaymentFollowups(config2, groq) {
     )
   )).orderBy(asc(transactionsTable.createdAt)).limit(50);
   for (const candidate of candidates) {
+    if (!await isAmoinEnabled()) return;
     const email3 = normalizeCampaignRecipientEmail(candidate.email);
     if (!email3) continue;
     const idempotencyKey = paymentFollowupIdempotencyKey(candidate.transactionId);
@@ -143337,6 +143375,7 @@ async function processPaymentFollowups(config2, groq) {
       const draft = await generateDraft("payment_followup", {
         payment_status: paymentStatus
       }, groq);
+      if (!await isAmoinEnabled()) return;
       await emailService.send({
         from: await getFromEmail(),
         to: currentEmail,
@@ -143351,6 +143390,7 @@ ${draft.body}
 ${AMOIN_SIGNATURE}`,
         idempotencyKey,
         metadata: {
+          source: "amoin",
           type: "amoin_payment_followup",
           transactionId: candidate.transactionId,
           userId: candidate.userId
@@ -143363,7 +143403,7 @@ ${AMOIN_SIGNATURE}`,
   }
 }
 async function createMonthlyCampaignIfDue(config2, groq) {
-  if (!config2.monthlyCampaignsEnabled) return;
+  if (!config2.monthlyCampaignsEnabled || !await isAmoinEnabled()) return;
   const now = /* @__PURE__ */ new Date();
   const monthKey = campaignMonthKey(now);
   const [monthSetting] = await db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignMonth)).limit(1);
@@ -143401,6 +143441,7 @@ async function createMonthlyCampaignIfDue(config2, groq) {
     topic: config2.monthlyTopic,
     month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
   }, groq);
+  if (!await isAmoinEnabled()) return;
   const users = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id)).where(and(
     ne(usersTable.status, "Bloqu\xE9"),
     isNotNull(usersTable.email),
@@ -143410,6 +143451,7 @@ async function createMonthlyCampaignIfDue(config2, groq) {
     const email3 = normalizeCampaignRecipientEmail(user.email);
     return email3 ? [{ id: user.id, email: email3, fullName: user.fullName }] : [];
   });
+  if (!await isAmoinEnabled()) return;
   const from = await getFromEmail();
   const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: draft.body });
   const createdAt = /* @__PURE__ */ new Date();
@@ -143450,6 +143492,7 @@ async function createMonthlyCampaignIfDue(config2, groq) {
   logger.info({ monthKey, recipientCount: recipients.length }, "[amoin] Monthly campaign created");
 }
 async function dispatchMonthlyCampaignBatch(config2) {
+  if (!await isAmoinEnabled()) return;
   const now = /* @__PURE__ */ new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [campaign] = await db.select().from(emailCampaignsTable).where(and(
@@ -143530,8 +143573,10 @@ async function dispatchMonthlyCampaignBatch(config2) {
   }
   const from = await getFromEmail();
   for (let index2 = 0; index2 < toDispatch.length; index2 += 10) {
+    if (!await isAmoinEnabled()) break;
     const batch = toDispatch.slice(index2, index2 + 10);
     await Promise.all(batch.map(async (row) => {
+      if (!await isAmoinEnabled()) return;
       const userId = row.userId;
       try {
         const unsubscribeUrl = getUnsubscribeUrl(userId);
@@ -143569,7 +143614,7 @@ async function runCycle() {
   cycleRunning = true;
   try {
     const config2 = await loadSettings();
-    if (!config2.enabled) return;
+    if (!shouldRunAmoinCycle(config2.enabled)) return;
     const groq = await loadGroqConfig();
     if (!groq) {
       logger.warn("[amoin] Skipping this cycle: Groq key encryption or model configuration is missing");
@@ -143784,21 +143829,24 @@ adminRouter.put("/admin/amoin", requireAdmin6, async (req, res) => {
   }
   const { groqApiKey: submittedGroqApiKey, ...config2 } = parsed.data;
   const groqApiKey = submittedGroqApiKey?.trim() ?? "";
-  if (config2.monthlyCampaignsEnabled && !config2.enabled) {
-    res.status(400).json({ error: "Activez Amoin avant ses campagnes mensuelles." });
-    return;
-  }
   if (config2.enabled) {
     const readiness = await getAmoinReadiness();
-    if (!readiness.encryptionConfigured) {
+    const blockReason = amoinActivationBlockReason({
+      enabled: config2.enabled,
+      encryptionConfigured: readiness.encryptionConfigured,
+      groqKeyConfigured: readiness.groqKeyConfigured || Boolean(groqApiKey),
+      groqModelConfigured: Boolean(config2.groqModel.trim()),
+      emailConfigured: readiness.emailConfigured
+    });
+    if (blockReason === "encryption") {
       res.status(409).json({ error: "Configurez ENCRYPTION_KEY dans les environnements qui partagent la base avant d\u2019activer Amoin." });
       return;
     }
-    if (!readiness.groqKeyConfigured && !groqApiKey || !config2.groqModel.trim()) {
+    if (blockReason === "groq") {
       res.status(409).json({ error: "Configurez le token et le mod\xE8le Groq d\u2019Amoin dans ce panneau." });
       return;
     }
-    if (!readiness.emailConfigured) {
+    if (blockReason === "email") {
       res.status(409).json({ error: "Activez d\u2019abord un fournisseur e-mail dans Administration \u2192 Fournisseurs e-mail." });
       return;
     }
