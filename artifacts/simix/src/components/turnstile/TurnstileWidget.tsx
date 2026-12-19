@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type TurnstileStatus = "loading" | "ready" | "expired" | "error" | "unavailable";
+type TurnstileErrorStage = "configuration" | "script" | "challenge";
 
 declare global {
   interface Window {
@@ -94,6 +95,7 @@ export function TurnstileWidget({
   const [siteKey, setSiteKey] = useState<string | null>(null);
   const [scriptReady, setScriptReady] = useState(Boolean(typeof window !== "undefined" && window.turnstile));
   const [widgetErrorCode, setWidgetErrorCode] = useState<string | null>(null);
+  const [errorStage, setErrorStage] = useState<TurnstileErrorStage | null>(null);
 
   useEffect(() => {
     callbacksRef.current = { onSuccess, onExpire, onError, onStatusChange };
@@ -102,6 +104,7 @@ export function TurnstileWidget({
   useEffect(() => {
     let cancelled = false;
     setWidgetErrorCode(null);
+    setErrorStage(null);
     callbacksRef.current.onStatusChange("loading");
 
     void getSiteKey()
@@ -112,11 +115,22 @@ export function TurnstileWidget({
           return;
         }
         setSiteKey(key);
-        await loadTurnstileScript();
+        try {
+          await loadTurnstileScript();
+        } catch {
+          if (!cancelled) {
+            setErrorStage("script");
+            callbacksRef.current.onStatusChange("error");
+          }
+          return;
+        }
         if (!cancelled) setScriptReady(true);
       })
       .catch(() => {
-        if (!cancelled) callbacksRef.current.onStatusChange("error");
+        if (!cancelled) {
+          setErrorStage("configuration");
+          callbacksRef.current.onStatusChange("error");
+        }
       });
 
     return () => {
@@ -134,6 +148,7 @@ export function TurnstileWidget({
       callback: token => callbacksRef.current.onSuccess(token),
       "expired-callback": () => callbacksRef.current.onExpire(),
       "error-callback": (errorCode) => {
+        setErrorStage("challenge");
         setWidgetErrorCode(errorCode ?? null);
         callbacksRef.current.onError();
       },
@@ -152,15 +167,19 @@ export function TurnstileWidget({
     ? "Ce domaine n’est pas autorisé dans Cloudflare Turnstile. Autorisez l’hôte du site puis réessayez."
     : status === "error" && ["110100", "110110"].includes(widgetErrorCode ?? "")
       ? "La clé publique Turnstile est invalide ou introuvable. Vérifiez-la dans Cloudflare."
+      : status === "error" && errorStage === "configuration"
+        ? "Le serveur ne fournit pas la configuration de sécurité. Réessayez plus tard."
+        : status === "error" && errorStage === "script"
+          ? "Impossible de joindre le service Cloudflare Turnstile. Vérifiez votre connexion puis réessayez."
       : status === "unavailable"
-    ? "La protection anti-robot n’est pas configurée. Réessayez plus tard."
-    : status === "error"
-      ? "Cloudflare Turnstile ne répond pas. Vérifiez votre connexion puis réessayez."
-      : status === "expired"
-        ? "La vérification a expiré. Relancez-la pour continuer."
-        : status === "loading"
-          ? "Chargement de la vérification anti-robot…"
-          : null;
+        ? "La protection anti-robot n’est pas configurée. Réessayez plus tard."
+        : status === "error"
+          ? "La vérification anti-robot a échoué. Relancez-la pour continuer."
+          : status === "expired"
+            ? "La vérification a expiré. Relancez-la pour continuer."
+            : status === "loading"
+              ? "Chargement de la vérification anti-robot…"
+              : null;
 
   return (
     <div className={className} aria-live="polite">
