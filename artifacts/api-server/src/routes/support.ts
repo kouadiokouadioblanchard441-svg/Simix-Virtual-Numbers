@@ -20,6 +20,7 @@ import { getSetting } from "../lib/settings";
 import { decrypt } from "../lib/email-router/crypto";
 import { sendSupportMessageAlert } from "../lib/telegram";
 import { isPersistentRateLimited } from "../lib/rate-limiter";
+import { requireTurnstile } from "../middlewares/turnstile";
 
 const router: IRouter = Router();
 
@@ -583,7 +584,7 @@ router.get("/support/config", async (req, res): Promise<void> => {
 });
 
 /* ── POST chat message (SSE streaming) ───────────────────── */
-router.post("/support/chat", async (req, res): Promise<void> => {
+router.post("/support/chat", requireTurnstile("support_chat"), async (req, res): Promise<void> => {
   const body = (req.body ?? {}) as Record<string, unknown>;
   const sessionId = body.sessionId;
   const rawMessage = body.message;

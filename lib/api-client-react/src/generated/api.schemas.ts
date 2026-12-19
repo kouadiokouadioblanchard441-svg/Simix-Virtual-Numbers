@@ -18,6 +18,8 @@ export interface User {
   fullName: string;
   phone: string;
   email: string;
+  /** Turnstile token returned by the Cloudflare widget */
+  "cf-turnstile-response"?: string;
   username?: string;
   /** Balance in FCFA (whole units) */
   balance: number;
@@ -60,6 +62,8 @@ export interface LoginInput {
   identifier: string;
   password: string;
   method?: LoginInputMethod;
+  /** Turnstile token returned by the Cloudflare widget */
+  "cf-turnstile-response"?: string;
 }
 
 export interface Service {

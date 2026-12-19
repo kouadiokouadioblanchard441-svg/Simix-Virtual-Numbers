@@ -102,6 +102,13 @@ API and frontend preview on port 5000. Configure these values in Replit Secrets:
 - `SUPABASE_DATABASE_URL` — the PostgreSQL connection URL for the Supabase database.
 - `SESSION_SECRET` — the server session signing secret.
 - `ADMIN_JWT_SECRET` — the admin session signing secret.
+- `TURNSTILE_SITE_KEY` — Cloudflare's public Turnstile site key for browser widgets.
+- `TURNSTILE_SECRET_KEY` — Cloudflare's protected Siteverify secret; never expose it to the frontend.
+
+For production, configure the same Turnstile variable names in the Plesk Node.js
+application environment. `TURNSTILE_ALLOWED_HOSTNAMES` is optional; by default,
+production accepts `simix.site` and `www.simix.site`, while Replit preview also
+accepts its current development hostname.
 
 Plesk applies pending Supabase migrations when its server starts. The Replit preview
 deliberately skips migrations because it shares that database with Plesk; do not

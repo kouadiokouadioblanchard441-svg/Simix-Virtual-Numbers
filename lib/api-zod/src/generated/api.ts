@@ -37,6 +37,10 @@ export const RegisterResponse = zod.object({
     fullName: zod.string(),
     phone: zod.string(),
     email: zod.string(),
+    "cf-turnstile-response": zod
+      .string()
+      .optional()
+      .describe("Turnstile token returned by the Cloudflare widget"),
     username: zod.string().optional(),
     balance: zod.number().int().describe("Balance in FCFA (whole units)"),
     verified: zod.boolean(),
@@ -57,6 +61,10 @@ export const LoginBody = zod.object({
   identifier: zod.string().describe("phone number or username"),
   password: zod.string(),
   method: zod.enum(["phone", "username"]).optional(),
+  "cf-turnstile-response": zod
+    .string()
+    .optional()
+    .describe("Turnstile token returned by the Cloudflare widget"),
 });
 
 export const LoginResponse = zod.object({
@@ -65,6 +73,10 @@ export const LoginResponse = zod.object({
     fullName: zod.string(),
     phone: zod.string(),
     email: zod.string(),
+    "cf-turnstile-response": zod
+      .string()
+      .optional()
+      .describe("Turnstile token returned by the Cloudflare widget"),
     username: zod.string().optional(),
     balance: zod.number().int().describe("Balance in FCFA (whole units)"),
     verified: zod.boolean(),
@@ -93,6 +105,10 @@ export const GetMeResponse = zod.object({
   fullName: zod.string(),
   phone: zod.string(),
   email: zod.string(),
+  "cf-turnstile-response": zod
+    .string()
+    .optional()
+    .describe("Turnstile token returned by the Cloudflare widget"),
   username: zod.string().optional(),
   balance: zod.number().int().describe("Balance in FCFA (whole units)"),
   verified: zod.boolean(),

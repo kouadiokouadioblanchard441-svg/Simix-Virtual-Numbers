@@ -486,6 +486,9 @@ components:
           type: string
         email:
           type: string
+        cf-turnstile-response:
+          type: string
+          description: Turnstile token returned by the Cloudflare widget
         username:
           type: string
         balance:
@@ -547,6 +550,9 @@ components:
         method:
           type: string
           enum: [phone, username]
+        cf-turnstile-response:
+          type: string
+          description: Turnstile token returned by the Cloudflare widget
 
     Service:
       type: object

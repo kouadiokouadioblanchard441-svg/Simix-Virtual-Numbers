@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 import { createSession, requireAuth, setSessionCookie } from "../lib/auth";
+import { requireTurnstile } from "../middlewares/turnstile";
 import { isEmailOtpEnabled } from "../lib/settings";
 import { createOtp, isUserInactive } from "../lib/otp";
 import { sendOtpEmail } from "../lib/email";
@@ -145,7 +146,7 @@ router.patch("/auth/me/two-factor", requireAuth, async (req, res): Promise<void>
   res.json({ success: true, twoFactorEnabled: enabled });
 });
 
-router.post("/auth/login/2fa/verify", async (req, res): Promise<void> => {
+router.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
   const userAgent = req.headers["user-agent"] ?? "";
   const { challengeId, code } = req.body ?? {};

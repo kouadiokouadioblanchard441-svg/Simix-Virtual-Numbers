@@ -78,7 +78,7 @@ export default function Register() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const registerMutation = useRegister();
-  const { token: turnstileToken, handleSuccess: handleTurnstileSuccess, handleExpire: handleTurnstileExpire, handleError: handleTurnstileError } = useTurnstileToken();
+  const turnstile = useTurnstileToken();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [selectedCountryCode, setSelectedCountryCode] = useState("ci");
@@ -134,6 +134,11 @@ export default function Register() {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!turnstile.token) {
+      turnstile.refresh();
+      toast({ title: "Vérification requise", description: "Terminez la vérification anti-robot puis réessayez.", variant: "destructive" });
+      return;
+    }
     try {
       const result = await registerMutation.mutateAsync({
         data: {
@@ -143,7 +148,7 @@ export default function Register() {
           countryCode: selectedCountry?.dial ?? "+225",
           email: values.email,
           ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}),
-          "cf-turnstile-response": turnstileToken,
+          "cf-turnstile-response": turnstile.token,
         } as any
       }) as { requiresEmailVerification?: boolean; emailDeliveryFailed?: boolean };
       queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
@@ -162,6 +167,8 @@ export default function Register() {
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : "Une erreur est survenue";
       toast({ title: "Inscription impossible", description: msg || "Vérifiez vos informations et réessayez. Si le problème persiste, contactez le support.", variant: "destructive" });
+    } finally {
+      turnstile.refresh();
     }
   }
 
@@ -383,10 +390,19 @@ export default function Register() {
               </FormItem>
             )} />
 
-            <TurnstileWidget onSuccess={handleTurnstileSuccess} onExpire={handleTurnstileExpire} onError={handleTurnstileError} />
+            <TurnstileWidget
+              action="register"
+              refreshKey={turnstile.refreshKey}
+              status={turnstile.status}
+              onSuccess={turnstile.handleSuccess}
+              onExpire={turnstile.handleExpire}
+              onError={turnstile.handleError}
+              onStatusChange={turnstile.handleStatusChange}
+              onRetry={turnstile.refresh}
+            />
             <Button
               type="submit"
-              disabled={registerMutation.isPending}
+              disabled={registerMutation.isPending || !turnstile.token}
               className="w-full h-14 rounded-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-base mt-2"
             >
               {registerMutation.isPending ? (

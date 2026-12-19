@@ -120,7 +120,7 @@ function respondWithLoginLockout(res: Response, remainingMs: number): void {
   });
 }
 
-router.post("/auth/register", requireTurnstile, async (req, res): Promise<void> => {
+router.post("/auth/register", requireTurnstile("register"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
 
   /* Check if registration is currently enabled */
@@ -239,7 +239,7 @@ router.post("/auth/register", requireTurnstile, async (req, res): Promise<void> 
   });
 });
 
-router.post("/auth/login", requireTurnstile, async (req, res): Promise<void> => {
+router.post("/auth/login", requireTurnstile("login"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
   const ua = req.headers["user-agent"] ?? "";
 

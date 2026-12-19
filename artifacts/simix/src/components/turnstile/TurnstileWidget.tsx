@@ -1,4 +1,6 @@
-import { useEffect, useRef, useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+type TurnstileStatus = "loading" | "ready" | "expired" | "error" | "unavailable";
 
 declare global {
   interface Window {
@@ -7,6 +9,7 @@ declare global {
         container: string | HTMLElement,
         options: {
           sitekey: string;
+          action: string;
           callback?: (token: string) => void;
           "expired-callback"?: () => void;
           "error-callback"?: () => void;
@@ -25,140 +28,187 @@ declare global {
 }
 
 interface TurnstileWidgetProps {
+  action: string;
+  refreshKey: number;
+  status: TurnstileStatus;
   onSuccess: (token: string) => void;
-  onExpire?: () => void;
-  onError?: () => void;
+  onExpire: () => void;
+  onError: () => void;
+  onStatusChange: (status: TurnstileStatus) => void;
+  onRetry: () => void;
   className?: string;
 }
 
-let scriptLoaded = false;
-let scriptLoading = false;
-const readyCallbacks: Array<() => void> = [];
-
-function loadTurnstileScript(onReady: () => void): void {
-  if (scriptLoaded) {
-    onReady();
-    return;
-  }
-
-  readyCallbacks.push(onReady);
-
-  if (scriptLoading) return;
-  scriptLoading = true;
-
-  window.onTurnstileLoad = () => {
-    scriptLoaded = true;
-    readyCallbacks.forEach((cb) => cb());
-    readyCallbacks.length = 0;
-  };
-
-  const script = document.createElement("script");
-  script.src =
-    "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit";
-  script.async = true;
-  script.defer = true;
-  document.head.appendChild(script);
-}
-
-let cachedSiteKey: string | null | undefined = undefined;
+let scriptPromise: Promise<void> | null = null;
+let cachedSiteKey: string | null = null;
 
 async function getSiteKey(): Promise<string | null> {
-  if (cachedSiteKey !== undefined) return cachedSiteKey;
-  try {
-    const res = await fetch("/api/config", { credentials: "include" });
-    if (!res.ok) {
-      cachedSiteKey = null;
-      return null;
-    }
-    const data = await res.json();
-    cachedSiteKey = (data.turnstileSiteKey ?? null) as string | null;
-    return cachedSiteKey;
-  } catch {
-    cachedSiteKey = null;
-    return null;
-  }
+  if (cachedSiteKey) return cachedSiteKey;
+  const response = await fetch("/api/config", { credentials: "include" });
+  if (!response.ok) throw new Error("Could not load Turnstile configuration");
+  const data = await response.json() as { turnstileSiteKey?: unknown };
+  if (typeof data.turnstileSiteKey !== "string" || !data.turnstileSiteKey.trim()) return null;
+  cachedSiteKey = data.turnstileSiteKey.trim();
+  return cachedSiteKey;
+}
+
+function loadTurnstileScript(): Promise<void> {
+  if (window.turnstile) return Promise.resolve();
+  if (scriptPromise) return scriptPromise;
+
+  scriptPromise = new Promise<void>((resolve, reject) => {
+    window.onTurnstileLoad = () => {
+      scriptPromise = null;
+      resolve();
+    };
+
+    const script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.dataset.turnstile = "true";
+    script.onerror = () => {
+      scriptPromise = null;
+      script.remove();
+      reject(new Error("Could not load Cloudflare Turnstile"));
+    };
+    document.head.appendChild(script);
+  });
+
+  return scriptPromise;
 }
 
 export function TurnstileWidget({
+  action,
+  refreshKey,
+  status,
   onSuccess,
   onExpire,
   onError,
+  onStatusChange,
+  onRetry,
   className,
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const widgetIdRef = useRef<string | null>(null);
-  const [ready, setReady] = useState(false);
+  const callbacksRef = useRef({ onSuccess, onExpire, onError, onStatusChange });
   const [siteKey, setSiteKey] = useState<string | null>(null);
+  const [scriptReady, setScriptReady] = useState(Boolean(typeof window !== "undefined" && window.turnstile));
 
   useEffect(() => {
-    getSiteKey().then((key) => {
-      if (!key) return;
-      setSiteKey(key);
-      loadTurnstileScript(() => setReady(true));
-    });
-  }, []);
-
-  const handleSuccess = useCallback(
-    (token: string) => {
-      onSuccess(token);
-    },
-    [onSuccess],
-  );
-
-  const handleExpire = useCallback(() => {
-    onExpire?.();
-  }, [onExpire]);
-
-  const handleError = useCallback(() => {
-    onError?.();
-  }, [onError]);
+    callbacksRef.current = { onSuccess, onExpire, onError, onStatusChange };
+  }, [onSuccess, onExpire, onError, onStatusChange]);
 
   useEffect(() => {
-    if (!ready || !siteKey || !containerRef.current || !window.turnstile) return;
+    let cancelled = false;
+    callbacksRef.current.onStatusChange("loading");
 
-    if (widgetIdRef.current !== null) return;
-
-    widgetIdRef.current = window.turnstile.render(containerRef.current, {
-      sitekey: siteKey,
-      callback: handleSuccess,
-      "expired-callback": handleExpire,
-      "error-callback": handleError,
-      theme: "dark",
-      size: "invisible",
-    });
-
-    window.turnstile.execute(widgetIdRef.current);
+    void getSiteKey()
+      .then(async (key) => {
+        if (cancelled) return;
+        if (!key) {
+          callbacksRef.current.onStatusChange("unavailable");
+          return;
+        }
+        setSiteKey(key);
+        await loadTurnstileScript();
+        if (!cancelled) setScriptReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) callbacksRef.current.onStatusChange("error");
+      });
 
     return () => {
-      if (widgetIdRef.current !== null && window.turnstile) {
-        window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
+      cancelled = true;
     };
-  }, [ready, siteKey, handleSuccess, handleExpire, handleError]);
+  }, [refreshKey]);
 
-  if (!siteKey) return null;
+  useEffect(() => {
+    if (!scriptReady || !siteKey || !containerRef.current || !window.turnstile) return;
 
-  return <div ref={containerRef} className={className} />;
+    callbacksRef.current.onStatusChange("loading");
+    const widgetId = window.turnstile.render(containerRef.current, {
+      sitekey: siteKey,
+      action,
+      callback: token => callbacksRef.current.onSuccess(token),
+      "expired-callback": () => callbacksRef.current.onExpire(),
+      "error-callback": () => callbacksRef.current.onError(),
+      theme: "dark",
+      size: "invisible",
+      execution: "execute",
+    });
+    window.turnstile.execute(widgetId);
+
+    return () => {
+      window.turnstile?.remove(widgetId);
+    };
+  }, [action, refreshKey, scriptReady, siteKey]);
+
+  const message = status === "unavailable"
+    ? "La protection anti-robot n’est pas configurée. Réessayez plus tard."
+    : status === "error"
+      ? "Cloudflare Turnstile ne répond pas. Vérifiez votre connexion puis réessayez."
+      : status === "expired"
+        ? "La vérification a expiré. Relancez-la pour continuer."
+        : status === "loading"
+          ? "Chargement de la vérification anti-robot…"
+          : null;
+
+  return (
+    <div className={className} aria-live="polite">
+      <div ref={containerRef} />
+      {message && (
+        <div className={`flex items-center justify-between gap-3 text-xs ${status === "loading" ? "text-muted-foreground" : "text-amber-300"}`}>
+          <span role={status === "loading" ? "status" : "alert"}>{message}</span>
+          {status !== "loading" && (
+            <button type="button" onClick={onRetry} className="shrink-0 underline underline-offset-2">
+              Réessayer
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function useTurnstileToken() {
   const [token, setToken] = useState("");
-  const [expired, setExpired] = useState(false);
+  const [status, setStatus] = useState<TurnstileStatus>("loading");
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const handleSuccess = useCallback((t: string) => {
-    setToken(t);
-    setExpired(false);
+  const handleSuccess = useCallback((nextToken: string) => {
+    setToken(nextToken);
+    setStatus("ready");
   }, []);
 
   const handleExpire = useCallback(() => {
     setToken("");
-    setExpired(true);
+    setStatus("expired");
   }, []);
 
   const handleError = useCallback(() => {
     setToken("");
+    setStatus("error");
   }, []);
 
-  return { token, expired, handleSuccess, handleExpire, handleError };
+  const handleStatusChange = useCallback((nextStatus: TurnstileStatus) => {
+    if (nextStatus !== "ready") setToken("");
+    setStatus(nextStatus);
+  }, []);
+
+  const refresh = useCallback(() => {
+    setToken("");
+    setStatus("loading");
+    setRefreshKey(key => key + 1);
+  }, []);
+
+  return {
+    token,
+    status,
+    refreshKey,
+    refresh,
+    handleSuccess,
+    handleExpire,
+    handleError,
+    handleStatusChange,
+  };
 }

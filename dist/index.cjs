@@ -108318,6 +108318,7 @@ var RegisterResponse = object({
     fullName: string2(),
     phone: string2(),
     email: string2(),
+    "cf-turnstile-response": string2().optional().describe("Turnstile token returned by the Cloudflare widget"),
     username: string2().optional(),
     balance: number2().int().describe("Balance in FCFA (whole units)"),
     verified: boolean2(),
@@ -108333,7 +108334,8 @@ var RegisterResponse = object({
 var LoginBody = object({
   identifier: string2().describe("phone number or username"),
   password: string2(),
-  method: _enum2(["phone", "username"]).optional()
+  method: _enum2(["phone", "username"]).optional(),
+  "cf-turnstile-response": string2().optional().describe("Turnstile token returned by the Cloudflare widget")
 });
 var LoginResponse = object({
   user: object({
@@ -108341,6 +108343,7 @@ var LoginResponse = object({
     fullName: string2(),
     phone: string2(),
     email: string2(),
+    "cf-turnstile-response": string2().optional().describe("Turnstile token returned by the Cloudflare widget"),
     username: string2().optional(),
     balance: number2().int().describe("Balance in FCFA (whole units)"),
     verified: boolean2(),
@@ -108361,6 +108364,7 @@ var GetMeResponse = object({
   fullName: string2(),
   phone: string2(),
   email: string2(),
+  "cf-turnstile-response": string2().optional().describe("Turnstile token returned by the Cloudflare widget"),
   username: string2().optional(),
   balance: number2().int().describe("Balance in FCFA (whole units)"),
   verified: boolean2(),
@@ -130860,53 +130864,110 @@ async function sendOtpEmail(to, code, purpose, fullName, issuanceId) {
 
 // artifacts/api-server/src/lib/turnstile.ts
 var SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-async function verifyTurnstileToken(token, remoteip) {
-  const secret = process.env.TURNSTILE_SECRET_KEY;
-  if (!secret) {
-    return { success: true, errorCodes: [] };
+var MAX_TOKEN_LENGTH = 2048;
+function getAllowedTurnstileHostnames() {
+  const configured = process.env.TURNSTILE_ALLOWED_HOSTNAMES?.split(",").map((host) => host.trim().toLowerCase()).filter(Boolean);
+  if (configured?.length) return [...new Set(configured)];
+  const hostnames = /* @__PURE__ */ new Set(["simix.site", "www.simix.site"]);
+  if (process.env.NODE_ENV !== "production") {
+    if (process.env.REPLIT_DEV_DOMAIN) {
+      hostnames.add(process.env.REPLIT_DEV_DOMAIN.trim().toLowerCase());
+    }
+    for (const domain2 of (process.env.REPLIT_DOMAINS ?? "").split(",")) {
+      if (domain2.trim()) hostnames.add(domain2.trim().toLowerCase());
+    }
+    hostnames.add("localhost");
+    hostnames.add("127.0.0.1");
   }
-  if (!token || typeof token !== "string" || token.trim() === "") {
-    return { success: false, errorCodes: ["missing-input-response"] };
+  return [...hostnames];
+}
+function validateTurnstileSiteverifyResponse(response, expectedAction, allowedHostnames) {
+  const errorCodes = Array.isArray(response["error-codes"]) ? response["error-codes"].filter((code) => typeof code === "string") : [];
+  if (response.success !== true) {
+    return { success: false, errorCodes, failure: "rejected" };
+  }
+  const hostname3 = typeof response.hostname === "string" ? response.hostname.toLowerCase() : "";
+  const allowed = new Set(allowedHostnames.map((host) => host.trim().toLowerCase()));
+  if (!hostname3 || !allowed.has(hostname3)) {
+    return { success: false, errorCodes: ["hostname-mismatch"], failure: "rejected" };
+  }
+  if (response.action !== expectedAction) {
+    return { success: false, errorCodes: ["action-mismatch"], failure: "rejected" };
+  }
+  return { success: true, errorCodes: [] };
+}
+async function verifyTurnstileToken(token, remoteip, expectedAction) {
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  const siteKey = process.env.TURNSTILE_SITE_KEY?.trim();
+  if (!secret || !siteKey) {
+    return { success: false, errorCodes: ["not-configured"], failure: "not_configured" };
+  }
+  if (!token || typeof token !== "string" || token.trim().length === 0 || token.length > MAX_TOKEN_LENGTH) {
+    return { success: false, errorCodes: ["invalid-input-response"], failure: "rejected" };
   }
   try {
-    const params = new URLSearchParams({ secret, response: token.trim() });
-    if (remoteip) params.append("remoteip", remoteip);
-    const res = await fetch(SITEVERIFY_URL, {
+    const params = new URLSearchParams({
+      secret,
+      response: token.trim()
+    });
+    if (remoteip) params.set("remoteip", remoteip);
+    const response = await fetch(SITEVERIFY_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: params.toString(),
       signal: AbortSignal.timeout(6e3)
     });
-    if (!res.ok) {
-      return { success: false, errorCodes: ["network-error"] };
+    if (!response.ok) {
+      return { success: false, errorCodes: ["siteverify-unavailable"], failure: "unavailable" };
     }
-    const json3 = await res.json();
-    return {
-      success: json3.success === true,
-      errorCodes: json3["error-codes"] ?? []
-    };
+    const payload = await response.json().catch(() => null);
+    if (!payload || typeof payload !== "object") {
+      return { success: false, errorCodes: ["invalid-siteverify-response"], failure: "unavailable" };
+    }
+    return validateTurnstileSiteverifyResponse(
+      payload,
+      expectedAction,
+      getAllowedTurnstileHostnames()
+    );
   } catch {
-    return { success: false, errorCodes: ["internal-error"] };
+    return { success: false, errorCodes: ["siteverify-unavailable"], failure: "unavailable" };
   }
 }
 
 // artifacts/api-server/src/middlewares/turnstile.ts
-async function requireTurnstile(req, res, next) {
-  const token = req.body?.["cf-turnstile-response"] || req.headers["x-turnstile-token"] || "";
-  const ip = req.ip ?? void 0;
-  try {
-    const result = await verifyTurnstileToken(token, ip);
+function readTurnstileToken(req) {
+  const bodyToken = req.body?.["cf-turnstile-response"];
+  if (typeof bodyToken === "string") return bodyToken;
+  const headerToken = req.headers["x-turnstile-token"];
+  return typeof headerToken === "string" ? headerToken : void 0;
+}
+function respondWithTurnstileFailure(res, result) {
+  if (result.failure === "not_configured" || result.failure === "unavailable") {
+    res.setHeader("Retry-After", "5");
+    res.status(503).json({
+      error: "La v\xE9rification anti-robot est momentan\xE9ment indisponible. R\xE9essayez dans quelques instants.",
+      code: "TURNSTILE_UNAVAILABLE"
+    });
+    return;
+  }
+  res.status(403).json({
+    error: "La v\xE9rification anti-robot a \xE9chou\xE9 ou a expir\xE9. Veuillez r\xE9essayer.",
+    code: "TURNSTILE_FAILED"
+  });
+}
+function requireTurnstile(action) {
+  return async (req, res, next) => {
+    const result = await verifyTurnstileToken(
+      readTurnstileToken(req),
+      req.ip ?? void 0,
+      action
+    );
     if (!result.success) {
-      res.status(403).json({
-        error: "V\xE9rification de s\xE9curit\xE9 \xE9chou\xE9e. Veuillez r\xE9essayer.",
-        code: "TURNSTILE_FAILED"
-      });
+      respondWithTurnstileFailure(res, result);
       return;
     }
     next();
-  } catch {
-    next();
-  }
+  };
 }
 
 // artifacts/api-server/src/lib/audit.ts
@@ -131280,7 +131341,7 @@ function respondWithLoginLockout(res, remainingMs) {
     error: `Trop de tentatives de connexion. Compte temporairement bloqu\xE9; r\xE9essayez dans ${remainingMinutes} minute${remainingMinutes > 1 ? "s" : ""}.`
   });
 }
-router3.post("/auth/register", requireTurnstile, async (req, res) => {
+router3.post("/auth/register", requireTurnstile("register"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (!await isRegistrationEnabled()) {
     res.status(503).json({ error: "Les inscriptions sont temporairement d\xE9sactiv\xE9es. R\xE9essayez plus tard." });
@@ -131361,7 +131422,7 @@ router3.post("/auth/register", requireTurnstile, async (req, res) => {
     emailDeliveryFailed
   });
 });
-router3.post("/auth/login", requireTurnstile, async (req, res) => {
+router3.post("/auth/login", requireTurnstile("login"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   const ua = req.headers["user-agent"] ?? "";
   const parsed = LoginBody.safeParse(req.body);
@@ -131953,7 +132014,7 @@ router4.patch("/auth/me/two-factor", requireAuth, async (req, res) => {
   }
   res.json({ success: true, twoFactorEnabled: enabled });
 });
-router4.post("/auth/login/2fa/verify", async (req, res) => {
+router4.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   const userAgent = req.headers["user-agent"] ?? "";
   const { challengeId, code } = req.body ?? {};
@@ -146350,7 +146411,7 @@ router27.get("/support/config", async (req, res) => {
     enabled: cfg["ai_enabled"] !== "false"
   });
 });
-router27.post("/support/chat", async (req, res) => {
+router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res) => {
   const body = req.body ?? {};
   const sessionId = body.sessionId;
   const rawMessage = body.message;
@@ -147191,7 +147252,7 @@ function notifyResetEvent(event, ip, user, identifier, detail) {
     detail
   });
 }
-router30.post("/auth/forgot-password", requireTurnstile, async (req, res) => {
+router30.post("/auth/forgot-password", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`forgot_pwd:${ip}`, 5, 60 * 6e4)) {
     notifyResetEvent("Demande de r\xE9initialisation bloqu\xE9e", ip, void 0, void 0, "Limite de demandes atteinte.");
@@ -147236,7 +147297,7 @@ router30.post("/auth/forgot-password", requireTurnstile, async (req, res) => {
   }
   res.json({ success: true, message: "Si un compte correspond, un email a \xE9t\xE9 envoy\xE9." });
 });
-router30.post("/auth/forgot-password/verify", async (req, res) => {
+router30.post("/auth/forgot-password/verify", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`reset_verify:${ip}`, 10, 15 * 6e4)) {
     notifyResetEvent("V\xE9rification du code bloqu\xE9e", ip, void 0, void 0, "Limite de tentatives atteinte.");
@@ -147258,7 +147319,7 @@ router30.post("/auth/forgot-password/verify", async (req, res) => {
   notifyResetEvent("V\xE9rification r\xE9ussie", ip, { id: userId, fullName: null, email: "" });
   res.json({ success: true, resetToken: `${userId}:${code}` });
 });
-router30.post("/auth/reset-password", async (req, res) => {
+router30.post("/auth/reset-password", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`reset_pwd:${ip}`, 5, 60 * 6e4)) {
     notifyResetEvent("R\xE9initialisation bloqu\xE9e", ip, void 0, void 0, "Limite de demandes atteinte.");
@@ -147308,7 +147369,7 @@ router30.post("/auth/reset-password", async (req, res) => {
   notifyResetEvent("Mot de passe r\xE9initialis\xE9", ip, resetResult.user);
   res.json({ success: true, message: "Mot de passe r\xE9initialis\xE9 avec succ\xE8s." });
 });
-router30.post("/auth/forgot-password/resend", async (req, res) => {
+router30.post("/auth/forgot-password/resend", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`reset_resend:${ip}`, 3, 60 * 6e4)) {
     notifyResetEvent("Renvoi de code bloqu\xE9", ip, void 0, void 0, "Limite de renvois atteinte.");

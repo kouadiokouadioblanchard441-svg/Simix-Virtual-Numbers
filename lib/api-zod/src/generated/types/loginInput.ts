@@ -12,4 +12,6 @@ export interface LoginInput {
   identifier: string;
   password: string;
   method?: LoginInputMethod;
+  /** Turnstile token returned by the Cloudflare widget */
+  "cf-turnstile-response"?: string;
 }

@@ -107,7 +107,7 @@ export default function Login() {
   const queryClient = useQueryClient();
   const loginMutation = useLogin();
   const [method, setMethod] = useState<"phone" | "username">("phone");
-  const { token: turnstileToken, handleSuccess: handleTurnstileSuccess, handleExpire: handleTurnstileExpire, handleError: handleTurnstileError } = useTurnstileToken();
+  const turnstile = useTurnstileToken();
   const [twoFactorChallenge, setTwoFactorChallenge] = useState<{
     challengeId: string;
     maskedEmail: string;
@@ -150,13 +150,18 @@ export default function Login() {
   });
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!turnstile.token) {
+      turnstile.refresh();
+      toast({ title: "Vérification requise", description: "Terminez la vérification anti-robot puis réessayez.", variant: "destructive" });
+      return;
+    }
     try {
       const result = await loginMutation.mutateAsync({
         data: {
           identifier: values.identifier,
           password: values.password,
           method,
-          "cf-turnstile-response": turnstileToken,
+          "cf-turnstile-response": turnstile.token,
         } as any
       }) as {
         requiresEmailVerification?: boolean;
@@ -185,11 +190,18 @@ export default function Login() {
         description: error?.message || "Numéro de téléphone ou mot de passe incorrect. Vérifiez vos informations et réessayez.",
         variant: "destructive",
       });
+    } finally {
+      turnstile.refresh();
     }
   }
 
   async function verifyTwoFactorCode() {
     if (!twoFactorChallenge || twoFactorCode.length !== 6) return;
+    if (!turnstile.token) {
+      turnstile.refresh();
+      toast({ title: "Vérification requise", description: "Terminez la vérification anti-robot puis réessayez.", variant: "destructive" });
+      return;
+    }
     setTwoFactorPending(true);
     try {
       const response = await fetch(`${BASE}/api/auth/login/2fa/verify`, {
@@ -199,6 +211,7 @@ export default function Login() {
         body: JSON.stringify({
           challengeId: twoFactorChallenge.challengeId,
           code: twoFactorCode,
+          "cf-turnstile-response": turnstile.token,
         }),
       });
       const result = await response.json().catch(() => ({})) as {
@@ -220,6 +233,7 @@ export default function Login() {
       setTwoFactorCode("");
     } finally {
       setTwoFactorPending(false);
+      turnstile.refresh();
     }
   }
 
@@ -276,10 +290,20 @@ export default function Login() {
                 Le code expire après 10 minutes. Il n’est jamais affiché dans les alertes Telegram.
               </p>
             </div>
+            <TurnstileWidget
+              action="login_2fa"
+              refreshKey={turnstile.refreshKey}
+              status={turnstile.status}
+              onSuccess={turnstile.handleSuccess}
+              onExpire={turnstile.handleExpire}
+              onError={turnstile.handleError}
+              onStatusChange={turnstile.handleStatusChange}
+              onRetry={turnstile.refresh}
+            />
             <Button
               type="button"
               onClick={() => void verifyTwoFactorCode()}
-              disabled={twoFactorPending || twoFactorCode.length !== 6}
+              disabled={twoFactorPending || twoFactorCode.length !== 6 || !turnstile.token}
               className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25"
             >
               {twoFactorPending ? "Vérification..." : "Confirmer le code"}
@@ -423,8 +447,17 @@ export default function Login() {
               <Link href="/forgot-password" className="text-sm text-primary font-medium hover:underline">Mot de passe oublié ?</Link>
             </div>
 
-            <TurnstileWidget onSuccess={handleTurnstileSuccess} onExpire={handleTurnstileExpire} onError={handleTurnstileError} />
-            <Button type="submit" className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25" disabled={loginMutation.isPending}>
+            <TurnstileWidget
+              action="login"
+              refreshKey={turnstile.refreshKey}
+              status={turnstile.status}
+              onSuccess={turnstile.handleSuccess}
+              onExpire={turnstile.handleExpire}
+              onError={turnstile.handleError}
+              onStatusChange={turnstile.handleStatusChange}
+              onRetry={turnstile.refresh}
+            />
+            <Button type="submit" className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25" disabled={loginMutation.isPending || !turnstile.token}>
               {loginMutation.isPending ? "Connexion en cours..." : "Se connecter"}
             </Button>
           </form>

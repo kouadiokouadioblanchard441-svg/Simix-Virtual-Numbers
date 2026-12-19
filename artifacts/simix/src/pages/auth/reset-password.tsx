@@ -5,6 +5,7 @@ import { ArrowLeft, KeyRound, Eye, EyeOff, CheckCircle2, AlertCircle, RefreshCw,
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SimixLogo } from "@/components/simix-logo";
+import { TurnstileWidget, useTurnstileToken } from "@/components/turnstile/TurnstileWidget";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -46,6 +47,7 @@ export default function ResetPassword() {
   const [pwdError, setPwdError] = useState("");
 
   const [verifiedCode, setVerifiedCode] = useState("");
+  const turnstile = useTurnstileToken();
 
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
@@ -109,10 +111,20 @@ export default function ResetPassword() {
   }, []);
 
   const submitOtp = useCallback(async (code: string) => {
+    if (!turnstile.token) {
+      setOtpStatus("error");
+      setOtpError("Terminez la vérification anti-robot puis réessayez.");
+      turnstile.refresh();
+      return;
+    }
     setIsVerifying(true);
     setOtpStatus("idle");
     try {
-      await apiPost("/api/auth/forgot-password/verify", { userId: userIdParam, code });
+      await apiPost("/api/auth/forgot-password/verify", {
+        userId: userIdParam,
+        code,
+        "cf-turnstile-response": turnstile.token,
+      });
       setVerifiedCode(code);
       setStep("password");
     } catch (err: unknown) {
@@ -123,14 +135,23 @@ export default function ResetPassword() {
       setTimeout(() => inputRefs.current[0]?.focus(), 100);
     } finally {
       setIsVerifying(false);
+      turnstile.refresh();
     }
-  }, [userIdParam]);
+  }, [userIdParam, turnstile.token, turnstile.refresh]);
 
   const handleResend = async () => {
     if (cooldown > 0 || isResending) return;
+    if (!turnstile.token) {
+      setOtpError("Terminez la vérification anti-robot puis réessayez.");
+      turnstile.refresh();
+      return;
+    }
     setIsResending(true);
     try {
-      await apiPost("/api/auth/forgot-password/resend", { userId: userIdParam });
+      await apiPost("/api/auth/forgot-password/resend", {
+        userId: userIdParam,
+        "cf-turnstile-response": turnstile.token,
+      });
       setCooldown(RESEND_COOLDOWN);
       setDigits(["", "", "", "", "", ""]);
       setOtpStatus("idle");
@@ -141,6 +162,7 @@ export default function ResetPassword() {
       setOtpError(msg);
     } finally {
       setIsResending(false);
+      turnstile.refresh();
     }
   };
 
@@ -156,6 +178,11 @@ export default function ResetPassword() {
       setPwdError("Les mots de passe ne correspondent pas.");
       return;
     }
+    if (!turnstile.token) {
+      setPwdError("Terminez la vérification anti-robot puis réessayez.");
+      turnstile.refresh();
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -163,6 +190,7 @@ export default function ResetPassword() {
         userId: userIdParam,
         code: verifiedCode,
         newPassword,
+        "cf-turnstile-response": turnstile.token,
       });
       setStep("done");
     } catch (err: unknown) {
@@ -170,6 +198,7 @@ export default function ResetPassword() {
       setPwdError(msg);
     } finally {
       setIsSaving(false);
+      turnstile.refresh();
     }
   };
 
@@ -204,6 +233,20 @@ export default function ResetPassword() {
       </div>
 
       <div className="flex-1 flex flex-col items-center justify-center px-6 pb-10 z-10">
+        {step !== "done" && (
+          <div className="w-full max-w-sm mb-4">
+            <TurnstileWidget
+              action="password_recovery"
+              refreshKey={turnstile.refreshKey}
+              status={turnstile.status}
+              onSuccess={turnstile.handleSuccess}
+              onExpire={turnstile.handleExpire}
+              onError={turnstile.handleError}
+              onStatusChange={turnstile.handleStatusChange}
+              onRetry={turnstile.refresh}
+            />
+          </div>
+        )}
 
         {/* ── STEP: OTP ── */}
         <AnimatePresence mode="wait">
@@ -293,7 +336,7 @@ export default function ResetPassword() {
 
               <Button
                 onClick={() => { const c = digits.join(""); if (c.length === 6) submitOtp(c); }}
-                disabled={digits.join("").length !== 6 || isVerifying}
+                disabled={digits.join("").length !== 6 || isVerifying || !turnstile.token}
                 className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25 disabled:opacity-40 mb-6"
               >
                 {isVerifying ? "Vérification..." : "Valider le code"}
@@ -303,7 +346,7 @@ export default function ResetPassword() {
                 <p className="text-sm text-muted-foreground mb-2">Vous n'avez pas reçu le code ?</p>
                 <button
                   onClick={handleResend}
-                  disabled={cooldown > 0 || isResending}
+                  disabled={cooldown > 0 || isResending || !turnstile.token}
                   className="flex items-center gap-2 mx-auto text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-primary hover:text-primary/80"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isResending ? "animate-spin" : ""}`} />
@@ -415,7 +458,7 @@ export default function ResetPassword() {
 
                 <Button
                   type="submit"
-                  disabled={!newPassword || !confirmPassword || isSaving}
+                  disabled={!newPassword || !confirmPassword || isSaving || !turnstile.token}
                   className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25 disabled:opacity-40"
                 >
                   {isSaving ? (

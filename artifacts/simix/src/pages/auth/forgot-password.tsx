@@ -30,18 +30,24 @@ export default function ForgotPassword() {
   const [status, setStatus] = useState<"idle" | "success" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
   const [userId, setUserId] = useState("");
-  const { token: turnstileToken, handleSuccess: handleTurnstileSuccess, handleExpire: handleTurnstileExpire, handleError: handleTurnstileError } = useTurnstileToken();
+  const turnstile = useTurnstileToken();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier.trim()) return;
+    if (!turnstile.token) {
+      turnstile.refresh();
+      setStatus("error");
+      setErrorMsg("Terminez la vérification anti-robot puis réessayez.");
+      return;
+    }
 
     setIsLoading(true);
     setStatus("idle");
     setErrorMsg("");
 
     try {
-      const data = await apiPost("/api/auth/forgot-password", { identifier: identifier.trim(), "cf-turnstile-response": turnstileToken });
+      const data = await apiPost("/api/auth/forgot-password", { identifier: identifier.trim(), "cf-turnstile-response": turnstile.token });
       setUserId(data.userId ?? "");
       setStatus("success");
     } catch (err: unknown) {
@@ -50,6 +56,7 @@ export default function ForgotPassword() {
       setStatus("error");
     } finally {
       setIsLoading(false);
+      turnstile.refresh();
     }
   };
 
@@ -207,10 +214,19 @@ export default function ForgotPassword() {
               )}
             </AnimatePresence>
 
-            <TurnstileWidget onSuccess={handleTurnstileSuccess} onExpire={handleTurnstileExpire} onError={handleTurnstileError} />
+            <TurnstileWidget
+              action="password_recovery"
+              refreshKey={turnstile.refreshKey}
+              status={turnstile.status}
+              onSuccess={turnstile.handleSuccess}
+              onExpire={turnstile.handleExpire}
+              onError={turnstile.handleError}
+              onStatusChange={turnstile.handleStatusChange}
+              onRetry={turnstile.refresh}
+            />
             <Button
               type="submit"
-              disabled={!identifier.trim() || isLoading}
+              disabled={!identifier.trim() || isLoading || !turnstile.token}
               className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25 disabled:opacity-40"
             >
               {isLoading ? (

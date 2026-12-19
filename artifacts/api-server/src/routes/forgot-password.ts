@@ -38,7 +38,7 @@ function notifyResetEvent(
 }
 
 /* ── Step 1: Request OTP (no auth needed) ── */
-router.post("/auth/forgot-password", requireTurnstile, async (req, res): Promise<void> => {
+router.post("/auth/forgot-password", requireTurnstile("password_recovery"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
 
   if (await isPersistentRateLimited(`forgot_pwd:${ip}`, 5, 60 * 60_000)) {
@@ -98,7 +98,7 @@ router.post("/auth/forgot-password", requireTurnstile, async (req, res): Promise
 });
 
 /* ── Step 2: Verify OTP (no auth needed) ── */
-router.post("/auth/forgot-password/verify", async (req, res): Promise<void> => {
+router.post("/auth/forgot-password/verify", requireTurnstile("password_recovery"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
 
   if (await isPersistentRateLimited(`reset_verify:${ip}`, 10, 15 * 60_000)) {
@@ -126,7 +126,7 @@ router.post("/auth/forgot-password/verify", async (req, res): Promise<void> => {
 });
 
 /* ── Step 3: Set new password ── */
-router.post("/auth/reset-password", async (req, res): Promise<void> => {
+router.post("/auth/reset-password", requireTurnstile("password_recovery"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
 
   if (await isPersistentRateLimited(`reset_pwd:${ip}`, 5, 60 * 60_000)) {
@@ -215,7 +215,7 @@ router.post("/auth/reset-password", async (req, res): Promise<void> => {
 });
 
 /* ── Resend OTP ── */
-router.post("/auth/forgot-password/resend", async (req, res): Promise<void> => {
+router.post("/auth/forgot-password/resend", requireTurnstile("password_recovery"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
 
   if (await isPersistentRateLimited(`reset_resend:${ip}`, 3, 60 * 60_000)) {

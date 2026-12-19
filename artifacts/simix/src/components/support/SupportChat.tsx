@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion, AnimatePresence, useDragControls, useMotionValue } from "framer-motion";
 import { X, Send, ImagePlus, Minimize2, Maximize2, Bot, Loader2, ChevronDown, GripVertical } from "lucide-react";
+import { TurnstileWidget, useTurnstileToken } from "@/components/turnstile/TurnstileWidget";
 
 /* ── Types ───────────────────────────────────────────────── */
 interface Message {
@@ -192,6 +193,7 @@ function TypingIndicator({ avatarUrl, aiName }: { avatarUrl: string; aiName: str
 /* ── Main component ──────────────────────────────────────── */
 export default function SupportChat() {
   const [isOpen, setIsOpen] = useState(false);
+  const turnstile = useTurnstileToken();
   const [isMinimized, setIsMinimized] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -350,6 +352,16 @@ export default function SupportChat() {
   const sendMessage = useCallback(async (forcedText?: string) => {
     const text = (forcedText ?? input).trim();
     if ((!text && !imageData) || isStreaming) return;
+    if (!turnstile.token) {
+      setMessages(prev => [...prev, {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: "La vérification anti-robot n’est pas prête. Relancez-la puis renvoyez votre message.",
+        createdAt: new Date(),
+      }]);
+      turnstile.refresh();
+      return;
+    }
 
     const userMsg: Message = {
       id: crypto.randomUUID(),
@@ -376,6 +388,7 @@ export default function SupportChat() {
           message: text,
           imageData: imageData ?? undefined,
           language: navigator.language.startsWith("en") ? "en" : "fr",
+          "cf-turnstile-response": turnstile.token,
         }),
       });
 
@@ -394,7 +407,10 @@ export default function SupportChat() {
         return;
       }
 
-      if (!res.ok || !res.body) throw new Error("API error");
+      if (!res.ok || !res.body) {
+        const errorData = await res.json().catch(() => ({})) as { error?: string };
+        throw new Error(errorData.error ?? "Le message n’a pas pu être envoyé.");
+      }
 
       setIsTyping(false);
       setMessages(prev => [...prev, {
@@ -437,27 +453,33 @@ export default function SupportChat() {
           } catch { /* ignore parse errors */ }
         }
       }
-    } catch {
+    } catch (error) {
       setIsTyping(false);
+      setInput(text);
+      setImageData(imageData ?? null);
+      const failureMessage = error instanceof Error
+        ? error.message
+        : "Désolé, une erreur s'est produite. Veuillez réessayer.";
       setMessages(prev => {
         const existing = prev.find(m => m.id === assistantId);
         if (existing) {
           return prev.map(m => m.id === assistantId
-            ? { ...m, content: "Désolé, une erreur s'est produite. Veuillez réessayer.", streaming: false }
+            ? { ...m, content: failureMessage, streaming: false }
             : m
           );
         }
         return [...prev, {
           id: assistantId,
           role: "assistant",
-          content: "Désolé, une erreur s'est produite. Veuillez réessayer.",
+          content: failureMessage,
           createdAt: new Date(),
         }];
       });
     } finally {
       setIsStreaming(false);
+      turnstile.refresh();
     }
-  }, [input, imageData, isStreaming]);
+  }, [input, imageData, isStreaming, turnstile.token, turnstile.refresh]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -589,6 +611,20 @@ export default function SupportChat() {
                 </div>
               </div>
 
+              {!isMinimized && (
+                <TurnstileWidget
+                  action="support_chat"
+                  refreshKey={turnstile.refreshKey}
+                  status={turnstile.status}
+                  onSuccess={turnstile.handleSuccess}
+                  onExpire={turnstile.handleExpire}
+                  onError={turnstile.handleError}
+                  onStatusChange={turnstile.handleStatusChange}
+                  onRetry={turnstile.refresh}
+                  className="px-3 pt-2"
+                />
+              )}
+
               {/* Messages */}
               <AnimatePresence>
                 {!isMinimized && (
@@ -607,6 +643,7 @@ export default function SupportChat() {
                           <button
                             key={q}
                             onClick={() => sendMessage(q)}
+                            disabled={!turnstile.token || isStreaming}
                             className="text-[11px] px-2.5 py-1.5 rounded-full border border-purple-500/30 text-purple-300/90 hover:bg-purple-500/25 hover:border-purple-400/50 hover:text-purple-200 transition-all duration-200"
                           >
                             {q}
@@ -707,13 +744,13 @@ export default function SupportChat() {
                       />
                       <button
                         onClick={() => sendMessage()}
-                        disabled={isStreaming || (!input.trim() && !imageData)}
+                        disabled={!turnstile.token || isStreaming || (!input.trim() && !imageData)}
                         className="flex-shrink-0 p-2 rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
                         style={{
-                          background: isStreaming || (!input.trim() && !imageData)
+                          background: !turnstile.token || isStreaming || (!input.trim() && !imageData)
                             ? "rgba(124,58,237,0.3)"
                             : "linear-gradient(135deg, #7C3AED, #A855F7)",
-                          boxShadow: (!isStreaming && (input.trim() || imageData))
+                          boxShadow: (turnstile.token && !isStreaming && (input.trim() || imageData))
                             ? "0 0 16px rgba(124,58,237,0.5)"
                             : "none",
                         }}

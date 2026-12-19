@@ -80,7 +80,7 @@ const ENDPOINTS: Endpoint[] = [
     method: "POST",
     path: "/auth/register",
     title: "Créer un compte",
-    description: "Crée un nouveau compte utilisateur. Le cookie de session est défini automatiquement à la création. Limité à 5 inscriptions par heure par IP.",
+    description: "Crée un nouveau compte utilisateur. Le cookie de session est défini automatiquement à la création. Un jeton Turnstile valide est obligatoire; limité à 5 inscriptions par heure par IP.",
     auth: false,
     bodyParams: [
       { name: "fullName", type: "string", required: true, description: "Nom complet de l'utilisateur", example: "Jean Dupont" },
@@ -89,6 +89,7 @@ const ENDPOINTS: Endpoint[] = [
       { name: "countryCode", type: "string", required: true, description: "Code pays ISO 2 lettres", example: "ci" },
       { name: "email", type: "string", required: false, description: "Adresse e-mail (optionnelle, générée automatiquement si absente)", example: "jean@example.com" },
       { name: "referralCode", type: "string", required: false, description: "Code de parrainage d'un autre utilisateur", example: "JEAN123" },
+      { name: "cf-turnstile-response", type: "string", required: true, description: "Jeton Cloudflare Turnstile à usage unique, vérifié côté serveur", example: "jeton-turnstile" },
     ],
     response: `{
   "user": {
@@ -202,11 +203,12 @@ func main() {
     method: "POST",
     path: "/auth/login",
     title: "Se connecter",
-    description: "Authentifie un utilisateur et crée une session sécurisée via cookie httpOnly. Le champ `identifier` accepte indifféremment le numéro de téléphone ou le username. Protection anti-brute-force automatique (blocage 15 min).",
+    description: "Authentifie un utilisateur et crée une session sécurisée via cookie httpOnly. Le champ `identifier` accepte indifféremment le numéro de téléphone ou le username. Un jeton Turnstile valide est obligatoire, en plus de la protection anti-brute-force.",
     auth: false,
     bodyParams: [
       { name: "identifier", type: "string", required: true, description: "Numéro de téléphone (+225...) OU username", example: "+2250701234567" },
       { name: "password", type: "string", required: true, description: "Mot de passe", example: "motdepasse123" },
+      { name: "cf-turnstile-response", type: "string", required: true, description: "Jeton Cloudflare Turnstile à usage unique, vérifié côté serveur", example: "jeton-turnstile" },
     ],
     response: `{
   "user": {
@@ -1599,6 +1601,15 @@ curl -X POST ${BASE_URL}/numbers \\
 function SectionAuth() {
   return (
     <div className="space-y-4">
+      <div className="bg-violet-500/8 border border-violet-500/20 rounded-2xl p-4">
+        <div className="flex items-center gap-2 mb-2">
+          <Shield className="w-4 h-4 text-violet-400" />
+          <h3 className="text-sm font-bold text-violet-300">Protection anti-robot Turnstile</h3>
+        </div>
+        <p className="text-[12px] text-muted-foreground leading-relaxed">
+          L’inscription, la connexion et les étapes de réinitialisation exigent un jeton Cloudflare Turnstile récent dans <code className="font-mono">cf-turnstile-response</code>. La clé publique est disponible via <code className="font-mono">GET /config</code>; le jeton est à usage unique et ne peut pas être remplacé par une valeur arbitraire ou réutilisé.
+        </p>
+      </div>
       <div className="bg-card border border-card-border rounded-2xl p-4">
         <div className="flex items-center gap-2 mb-3">
           <Shield className="w-4 h-4 text-violet-400" />
