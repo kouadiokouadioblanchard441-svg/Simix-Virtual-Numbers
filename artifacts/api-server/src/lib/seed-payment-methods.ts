@@ -19,7 +19,7 @@ const PAYMENT_METHODS = [
   { name: "Vodacom M-Pesa",    slug: "vodacom_mpesa", description: "TZ, MZ, ZA",                    color: "#E60000", recommended: false, sortOrder: 80 },
   { name: "Zamtel Kwacha",     slug: "zamtel",         description: "ZM",                            color: "#006633", recommended: false, sortOrder: 90 },
   /* ── Central Africa ── */
-  { name: "Flooz",             slug: "flooz",          description: "TG, BJ",                        color: "#7B2D8B", recommended: false, sortOrder: 100 },
+  { name: "Flooz",             slug: "flooz",          description: "BJ",                             color: "#7B2D8B", recommended: false, sortOrder: 100 },
   { name: "T-Money",           slug: "tmoney",         description: "TG",                            color: "#00AEEF", recommended: false, sortOrder: 110 },
   { name: "MVola",             slug: "mvola",           description: "MG (Madagascar)",               color: "#E30613", recommended: false, sortOrder: 120 },
   /* ── Southern Africa ── */

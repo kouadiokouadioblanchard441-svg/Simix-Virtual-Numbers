@@ -10,6 +10,13 @@ description: How this project (Simix) deploys to Plesk hosting outside Replit â€
 
 **Why:** Two deployment docs exist (DEPLOIEMENT.md/DEPLOY.md) describing an older "prebuild dist/ then git push, Plesk just runs node dist/index.cjs, no build on server" workflow. startup.js supersedes that with self-building â€” both are compatible since it skips rebuilding when the bundle is already fresh, but don't assume Plesk needs a manual prebuild step; it doesn't.
 
+## Plesk auto-build and pnpm workspaces
+- Plesk Auto-configure can invoke the root `npm run build` without installing workspace-local build dependencies. Before compiling, npm-triggered builds must bootstrap the pinned pnpm workspace with Corepack and include dev dependencies; plain root `npm install` leaves packages such as `esbuild` unavailable.
+
+**Why:** Plesk's auto-build failed importing `esbuild` even though the project builds when pnpm installs the workspace.
+
+**How to apply:** Preserve the root prebuild bootstrap for npm-triggered Plesk builds; verify both `npm run build` and the normal pnpm build path after changing it.
+
 ## Secrets source of truth
 - Production credentials must be configured in Plesk's Node.js environment settings, not as literal values in source files or `.replit`. Keep code and PM2 configuration limited to reading/pass-through of environment variables.
 - Startup requires `DATABASE_URL` (or `SUPABASE_DATABASE_URL`), `SESSION_SECRET`, `ADMIN_JWT_SECRET`, and `ENCRYPTION_KEY`; configure provider-specific credentials there for whichever integrations are enabled.

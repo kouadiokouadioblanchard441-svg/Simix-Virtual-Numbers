@@ -268,7 +268,7 @@ export async function seedRoutingData(): Promise<void> {
       { slug: "zamtel", name: "Zamtel Kwacha", color: "#006633", sortOrder: 12, countryCodes: ["ZM"] },
       { slug: "africell", name: "Africell", color: "#0066B3", sortOrder: 13, countryCodes: ["UG", "GM", "SL", "CD"] },
       { slug: "tmoney", name: "T-Money", color: "#00AEEF", sortOrder: 14, countryCodes: ["TG"] },
-      { slug: "flooz", name: "Flooz", color: "#7B2D8B", sortOrder: 15, countryCodes: ["TG", "BJ"] },
+      { slug: "flooz", name: "Flooz", color: "#7B2D8B", sortOrder: 15, countryCodes: ["BJ"] },
       { slug: "celtiis", name: "Celtiis Money", color: "#6B7280", sortOrder: 20, countryCodes: ["BJ"] },
       { slug: "djamo", name: "Djamo", color: "#292929", sortOrder: 21, countryCodes: ["CI"] },
       { slug: "coris", name: "Coris Money", color: "#1D4ED8", sortOrder: 22, countryCodes: ["BJ"] },

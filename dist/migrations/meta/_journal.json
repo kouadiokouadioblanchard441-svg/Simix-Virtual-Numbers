@@ -183,6 +183,13 @@
       "when": 1794686400000,
       "tag": "0025_refund_only_unique_number_link",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797653008119,
+      "tag": "0026_togo_operator_cleanup",
+      "breakpoints": true
     }
   ]
 }

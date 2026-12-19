@@ -68,7 +68,6 @@ const CONFIGS: Config[] = [
 
   /* ── Togo (TG) — XOF ── */
   { cc: "TG", slug: "tmoney",       min: 500 },
-  { cc: "TG", slug: "flooz",        min: 500 },
   { cc: "TG", slug: "moov_money",   min: 500 },
 
   /* ── Ghana (GH) — GHS ── */

@@ -37,6 +37,8 @@ test("FeexPay direct network mapping exposes all documented Mobile Money channel
   assert.equal(getFeexpayNetworkCode("BJ", "mtn"), "mtn");
   assert.equal(getFeexpayNetworkCode("TG", "moov"), "moov_tg");
   assert.equal(getFeexpayNetworkCode("TG", "tmoney"), "togocom_tg");
+  assert.equal(getFeexpayNetworkCode("TG", "mtn"), null);
+  assert.equal(getFeexpayNetworkCode("TG", "flooz"), null);
   assert.equal(getFeexpayNetworkCode("BJ", "coris"), "coris");
   assert.equal(getFeexpayNetworkCode("BJ", "bmo"), "bmo");
   assert.equal(getFeexpayNetworkCode("BF", "orange"), "orange_bf");

@@ -34,7 +34,7 @@ test("missing operator, inactive, missing identifier and explicit denials stay d
 test("diagnostics match the deposit eligible-first resolution and country-scoped aliases", () => {
   assert.equal(classify([{ ...fixture[0], active: false }, fixture[0]]).status, "catalogue_available");
   const moov = { ...fixture[0], name: "MOOV MONEY", codeoperator: "MOOV" };
-  assert.equal(classifyDepositOperator("TG", "flooz", [moov]).status, "catalogue_available");
+  assert.equal(classifyDepositOperator("TG", "flooz", [moov]).status, "operator_missing");
   assert.equal(classifyDepositOperator("BF", "flooz", [moov]).status, "operator_missing");
 });
 

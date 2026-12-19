@@ -110,7 +110,7 @@ test("deposit resolution handles catalogue metadata without legacy codes across 
     ["NE", "moov_money", "MOOV"], ["RW", "airtel_money", "AIRTEL"], ["RW", "mtn_money", "MTN"],
     ["SN", "free_money", "FREEMONEY"], ["SN", "orange_money", "OM"], ["SN", "wave", "WAVE"],
     ["TG", "moov_money", "MOOV"], ["TG", "tmoney", "TMONEY"], ["TZ", "airtel_money", "AIRTEL"],
-    ["GH", "airtel_money", "AIRTELTIGO"], ["TG", "flooz", "MOOV"],
+    ["GH", "airtel_money", "AIRTELTIGO"],
   ] as const;
   for (const [country, method, shortcode] of cases) {
     const requiresOtp = shortcode === "OM" && country !== "CM";
@@ -137,7 +137,7 @@ test("local brand aliases never invent identifiers or bypass country and eligibi
   globalThis.fetch = async () => new Response(JSON.stringify(catalogue), {
     status: 200, headers: { "Content-Type": "application/json" },
   });
-  assert.equal((await client.resolveOperator("TG", "flooz"))?.codeoperator, moov.codeoperator);
+  assert.equal(await client.resolveOperator("TG", "flooz"), null);
   assert.equal(await client.resolveOperator("BF", "flooz"), null);
   assert.equal(await client.resolveOperator("TG", ""), null);
   catalogue = [{ ...moov, active: false }];

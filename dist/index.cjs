@@ -85880,8 +85880,7 @@ var init_clapay = __esm({
     import_node_crypto11 = require("node:crypto");
     init_logger2();
     CLAPAY_OPERATOR_BRANDS = {
-      GH: [["airtel", "airtelmoney", "airteltigo", "airteltigomoney", "atmoney"]],
-      TG: [["flooz", "moov", "moovmoney", "moovafrica", "moovmoneyflooz"]]
+      GH: [["airtel", "airtelmoney", "airteltigo", "airteltigomoney", "atmoney"]]
     };
     LOCAL_FORMAT_ONLY_COUNTRIES = /* @__PURE__ */ new Set(["CI", "BJ"]);
     KEEP_LEADING_ZERO_COUNTRIES = /* @__PURE__ */ new Set(["CI", "BJ"]);
@@ -148362,7 +148361,7 @@ var PAYMENT_METHODS = [
   { name: "Vodacom M-Pesa", slug: "vodacom_mpesa", description: "TZ, MZ, ZA", color: "#E60000", recommended: false, sortOrder: 80 },
   { name: "Zamtel Kwacha", slug: "zamtel", description: "ZM", color: "#006633", recommended: false, sortOrder: 90 },
   /* ── Central Africa ── */
-  { name: "Flooz", slug: "flooz", description: "TG, BJ", color: "#7B2D8B", recommended: false, sortOrder: 100 },
+  { name: "Flooz", slug: "flooz", description: "BJ", color: "#7B2D8B", recommended: false, sortOrder: 100 },
   { name: "T-Money", slug: "tmoney", description: "TG", color: "#00AEEF", recommended: false, sortOrder: 110 },
   { name: "MVola", slug: "mvola", description: "MG (Madagascar)", color: "#E30613", recommended: false, sortOrder: 120 },
   /* ── Southern Africa ── */
@@ -148604,7 +148603,7 @@ async function seedRoutingData() {
       { slug: "zamtel", name: "Zamtel Kwacha", color: "#006633", sortOrder: 12, countryCodes: ["ZM"] },
       { slug: "africell", name: "Africell", color: "#0066B3", sortOrder: 13, countryCodes: ["UG", "GM", "SL", "CD"] },
       { slug: "tmoney", name: "T-Money", color: "#00AEEF", sortOrder: 14, countryCodes: ["TG"] },
-      { slug: "flooz", name: "Flooz", color: "#7B2D8B", sortOrder: 15, countryCodes: ["TG", "BJ"] },
+      { slug: "flooz", name: "Flooz", color: "#7B2D8B", sortOrder: 15, countryCodes: ["BJ"] },
       { slug: "celtiis", name: "Celtiis Money", color: "#6B7280", sortOrder: 20, countryCodes: ["BJ"] },
       { slug: "djamo", name: "Djamo", color: "#292929", sortOrder: 21, countryCodes: ["CI"] },
       { slug: "coris", name: "Coris Money", color: "#1D4ED8", sortOrder: 22, countryCodes: ["BJ"] },
@@ -148671,7 +148670,6 @@ var CONFIGS = [
   { cc: "NE", slug: "moov_money", min: 500 },
   /* ── Togo (TG) — XOF ── */
   { cc: "TG", slug: "tmoney", min: 500 },
-  { cc: "TG", slug: "flooz", min: 500 },
   { cc: "TG", slug: "moov_money", min: 500 },
   /* ── Ghana (GH) — GHS ── */
   { cc: "GH", slug: "mtn_money", min: 2 },

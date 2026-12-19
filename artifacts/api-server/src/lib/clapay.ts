@@ -173,10 +173,8 @@ export function clapayOperatorSupportsMethod(
 // Verified local brand names, not fallback payment identifiers. Resolution
 // still requires an eligible operator returned by this country's catalogue.
 // https://www.at.com.gh/airteltigo-money/home
-// https://moov-africa.tg/moov-money/application-mobile-moov-money-flooz/
 const CLAPAY_OPERATOR_BRANDS: Record<string, readonly (readonly string[])[]> = {
   GH: [["airtel", "airtelmoney", "airteltigo", "airteltigomoney", "atmoney"]],
-  TG: [["flooz", "moov", "moovmoney", "moovafrica", "moovmoneyflooz"]],
 };
 
 /** Shared country-scoped matching, including unavailable entries for diagnostics. */
