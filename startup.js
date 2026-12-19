@@ -10,7 +10,6 @@
  */
 "use strict";
 
-const { execSync } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -60,7 +59,7 @@ function startDiagnosticServer(missing, buildError) {
 
   const buildSection = buildError ? `
     <div class="section error">
-      <h2>⚠️ Erreur de compilation</h2>
+      <h2>⚠️ Serveur indisponible</h2>
       <pre>${buildError.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</pre>
     </div>` : "";
 
@@ -174,61 +173,20 @@ function startDiagnosticServer(missing, buildError) {
   });
 }
 
-/* ── Fonction de build ─────────────────────────────────────────── */
-function run(cmd, label) {
-  console.log(`\n[build] ${label}...`);
-  try {
-    execSync(cmd, { cwd: root, stdio: "inherit" });
-    console.log(`[build] ✔ ${label} terminé`);
-  } catch (err) {
-    throw new Error(`Échec: ${label}\n${err.message}`);
-  }
-}
+/* Build at deployment time, never from a Passenger request/restart path. */
+const REQUIRED_BUILD_FILES = [
+  "dist/index.cjs",
+  "dist/migrations/meta/_journal.json",
+  "public/index.html",
+  "public/sitemap.xml",
+  "public/icons/icon-192x192.png",
+  "public/icons/icon-512x512.png",
+  "public/sw.js",
+  "public/manifest.webmanifest",
+];
 
-function needsBuild() {
-  const bundle = path.join(root, "dist", "index.cjs");
-  if (!fs.existsSync(bundle)) return true;
-
-  // Frontend assets must exist — if icons or index.html are missing, rebuild
-  const requiredFrontendFiles = [
-    path.join(root, "public", "index.html"),
-    path.join(root, "public", "sitemap.xml"),
-    path.join(root, "public", "icons", "icon-192x192.png"),
-    path.join(root, "public", "icons", "icon-512x512.png"),
-    path.join(root, "public", "sw.js"),
-    path.join(root, "public", "manifest.webmanifest"),
-  ];
-  for (const f of requiredFrontendFiles) {
-    if (!fs.existsSync(f)) {
-      console.log(`[build] Fichier frontend manquant: ${path.relative(root, f)} — rebuild forcé`);
-      return true;
-    }
-  }
-
-  const bundleMtime = fs.statSync(bundle).mtimeMs;
-  const sourceDirs = [
-    path.join(root, "artifacts/api-server/src"),
-    path.join(root, "artifacts/simix/src"),
-    path.join(root, "lib"),
-  ];
-
-  function newerThan(dir, threshold) {
-    if (!fs.existsSync(dir)) return false;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (newerThan(full, threshold)) return true;
-      } else {
-        if (fs.statSync(full).mtimeMs > threshold) return true;
-      }
-    }
-    return false;
-  }
-
-  for (const dir of sourceDirs) {
-    if (newerThan(dir, bundleMtime)) return true;
-  }
-  return false;
+function getMissingBuildFiles() {
+  return REQUIRED_BUILD_FILES.filter((file) => !fs.existsSync(path.join(root, file)));
 }
 
 /* ── VÉRIFICATION ENVIRONNEMENT ────────────────────────────────── */
@@ -238,28 +196,15 @@ if (missingVars.length > 0) {
   return; // Arrêt — ne pas tenter de builder/démarrer sans les variables
 }
 
-/* ── BUILD ─────────────────────────────────────────────────────── */
-let buildError = null;
-
-if (needsBuild()) {
-  console.log("\n[build] Fichiers sources modifiés — recompilation en cours...");
-  try {
-    run("node scripts/ensure-pnpm-build-deps.cjs", "Installation des dépendances du workspace");
-    run("node scripts/generate-sitemap.cjs", "Génération du sitemap public");
-    run("node artifacts/api-server/build.mjs", "Compilation backend (esbuild)");
-    run(
-      "cd artifacts/simix && NODE_ENV=production node_modules/.bin/vite build --config vite.config.ts",
-      "Compilation frontend (Vite)"
-    );
-    console.log("\n[build] ✔ Build complet — démarrage du serveur\n");
-  } catch (err) {
-    buildError = err.message;
-  }
-} else {
-  console.log("[build] Bundle à jour — démarrage direct\n");
-}
-
-if (buildError) {
+/* ── VALIDATION DU BUILD PRÉGÉNÉRÉ ─────────────────────────────── */
+const missingBuildFiles = getMissingBuildFiles();
+if (missingBuildFiles.length > 0) {
+  const buildError = [
+    `Fichiers de build absents: ${missingBuildFiles.join(", ")}`,
+    "Exécutez « npm run build » pendant le déploiement, puis redémarrez l'application.",
+    "Le démarrage Passenger ne compile et n'installe jamais de dépendances.",
+  ].join("\n");
+  console.error(`[startup] ${buildError}`);
   startDiagnosticServer([], buildError);
   return;
 }
