@@ -39,14 +39,35 @@ export interface AuthResponse {
 }
 
 export interface RegisterInput {
-  /** @minLength 2 */
+  /**
+   * @minLength 2
+   * @maxLength 120
+   */
   fullName: string;
-  /** @minLength 6 */
+  /**
+   * @minLength 6
+   * @maxLength 32
+   */
   phone: string;
+  /** @maxLength 8 */
   countryCode?: string;
-  /** @minLength 6 */
+  /**
+   * @minLength 6
+   * @maxLength 128
+   */
   password: string;
+  /** @maxLength 254 */
   email?: string;
+  /**
+   * @maxLength 64
+   * @pattern ^[a-zA-Z0-9-]*$
+   */
+  referralCode?: string;
+  /**
+   * Turnstile token returned by the Cloudflare widget
+   * @maxLength 2048
+   */
+  "cf-turnstile-response"?: string;
 }
 
 export type LoginInputMethod =
@@ -58,11 +79,22 @@ export const LoginInputMethod = {
 } as const;
 
 export interface LoginInput {
-  /** phone number or username */
+  /**
+   * phone number or username
+   * @minLength 1
+   * @maxLength 120
+   */
   identifier: string;
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
   password: string;
   method?: LoginInputMethod;
-  /** Turnstile token returned by the Cloudflare widget */
+  /**
+   * Turnstile token returned by the Cloudflare widget
+   * @maxLength 2048
+   */
   "cf-turnstile-response"?: string;
 }
 
@@ -120,9 +152,27 @@ export interface NumberQuote {
   expiryPolicy: NumberQuoteExpiryPolicy;
 }
 
+export type RequestNumberInputNumberType =
+  (typeof RequestNumberInputNumberType)[keyof typeof RequestNumberInputNumberType];
+
+export const RequestNumberInputNumberType = {
+  activation: "activation",
+  hosting: "hosting",
+} as const;
+
+export type RequestNumberInputHostingDuration =
+  (typeof RequestNumberInputHostingDuration)[keyof typeof RequestNumberInputHostingDuration];
+
+export const RequestNumberInputHostingDuration = {
+  "1day": "1day",
+  "3hours": "3hours",
+} as const;
+
 export interface RequestNumberInput {
   serviceId: string;
   countryId: string;
+  numberType?: RequestNumberInputNumberType;
+  hostingDuration?: RequestNumberInputHostingDuration;
 }
 
 export type VirtualNumberStatus =
@@ -173,19 +223,44 @@ export interface PaymentMethod {
 export interface RechargeInput {
   /** @minimum 100 */
   amount: number;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
   methodSlug: string;
+  /** @maxLength 32 */
   phoneNumber?: string;
+  /**
+   * @minLength 2
+   * @maxLength 3
+   */
   countryCode?: string;
+  /** @maxLength 8 */
   dialCode?: string;
+  /**
+   * @minLength 3
+   * @maxLength 3
+   */
   currencyCode?: string;
-  /** Operator-provided one-time code, required only when the selected gateway/operator requires it */
+  /**
+   * Operator-provided one-time code, required only when the selected gateway/operator requires it
+   * @maxLength 32
+   */
   operatorOtp?: string;
-  /** FeexPay bank code for Nigerian Pay with Bank deposits */
+  /**
+   * FeexPay bank code for Nigerian Pay with Bank deposits
+   * @maxLength 80
+   */
   bankCode?: string;
+  /** @maxLength 120 */
   firstName?: string;
+  /** @maxLength 120 */
   lastName?: string;
+  /** @maxLength 254 */
   email?: string;
+  /** @maxLength 120 */
   city?: string;
+  /** @maxLength 32 */
   zip?: string;
 }
 

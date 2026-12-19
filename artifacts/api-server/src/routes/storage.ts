@@ -20,7 +20,7 @@ const RequestUploadUrlBody = z.object({
   size: z.number().int().positive().max(MAX_IMAGE_UPLOAD_BYTES),
   contentType: z.string().transform((value) => value.split(";")[0].trim().toLowerCase())
     .refine((value) => Object.hasOwn(ALLOWED_IMAGE_TYPES, value), "Unsupported image type"),
-});
+}).strict();
 const RequestUploadUrlResponse = z.object({
   uploadURL: z.string().url(),
   objectPath: z.string(),
@@ -30,7 +30,7 @@ const FinalizeUploadBody = z.object({
   objectPath: z.string().regex(
     /^\/objects\/uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
   ),
-});
+}).strict();
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();

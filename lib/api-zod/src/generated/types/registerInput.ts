@@ -7,12 +7,33 @@
  */
 
 export interface RegisterInput {
-  /** @minLength 2 */
+  /**
+   * @minLength 2
+   * @maxLength 120
+   */
   fullName: string;
-  /** @minLength 6 */
+  /**
+   * @minLength 6
+   * @maxLength 32
+   */
   phone: string;
+  /** @maxLength 8 */
   countryCode?: string;
-  /** @minLength 6 */
+  /**
+   * @minLength 6
+   * @maxLength 128
+   */
   password: string;
+  /** @maxLength 254 */
   email?: string;
+  /**
+   * @maxLength 64
+   * @pattern ^[a-zA-Z0-9-]*$
+   */
+  referralCode?: string;
+  /**
+   * Turnstile token returned by the Cloudflare widget
+   * @maxLength 2048
+   */
+  "cf-turnstile-response"?: string;
 }

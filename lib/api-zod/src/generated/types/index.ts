@@ -27,6 +27,8 @@ export * from "./rechargeResponseCustomerOtpType";
 export * from "./rechargeResponsePaymentMode";
 export * from "./registerInput";
 export * from "./requestNumberInput";
+export * from "./requestNumberInputHostingDuration";
+export * from "./requestNumberInputNumberType";
 export * from "./service";
 export * from "./smsMessage";
 export * from "./successResponse";

@@ -523,35 +523,56 @@ components:
     RegisterInput:
       type: object
       required: [fullName, phone, password]
+      additionalProperties: false
       properties:
         fullName:
           type: string
           minLength: 2
+          maxLength: 120
         phone:
           type: string
           minLength: 6
+          maxLength: 32
         countryCode:
           type: string
+          maxLength: 8
         password:
           type: string
           minLength: 6
+          maxLength: 128
         email:
           type: string
+          format: email
+          maxLength: 254
+        referralCode:
+          type: string
+          maxLength: 64
+          pattern: "^[a-zA-Z0-9-]*$"
+        cf-turnstile-response:
+          type: string
+          maxLength: 2048
+          description: Turnstile token returned by the Cloudflare widget
 
     LoginInput:
       type: object
       required: [identifier, password]
+      additionalProperties: false
       properties:
         identifier:
           type: string
+          minLength: 1
+          maxLength: 120
           description: phone number or username
         password:
           type: string
+          minLength: 1
+          maxLength: 128
         method:
           type: string
           enum: [phone, username]
         cf-turnstile-response:
           type: string
+          maxLength: 2048
           description: Turnstile token returned by the Cloudflare widget
 
     Service:
@@ -633,11 +654,20 @@ components:
     RequestNumberInput:
       type: object
       required: [serviceId, countryId]
+      additionalProperties: false
       properties:
         serviceId:
           type: string
+          format: uuid
         countryId:
           type: string
+          format: uuid
+        numberType:
+          type: string
+          enum: [activation, hosting]
+        hostingDuration:
+          type: string
+          enum: [1day, 3hours]
 
     VirtualNumber:
       type: object
@@ -715,37 +745,53 @@ components:
     RechargeInput:
       type: object
       required: [amount, methodSlug]
+      additionalProperties: false
       properties:
         amount:
           type: integer
           minimum: 100
         methodSlug:
           type: string
+          minLength: 1
+          maxLength: 100
         phoneNumber:
           type: string
+          maxLength: 32
         countryCode:
           type: string
+          minLength: 2
+          maxLength: 3
         dialCode:
           type: string
+          maxLength: 8
         currencyCode:
           type: string
+          minLength: 3
+          maxLength: 3
         operatorOtp:
           type: string
+          maxLength: 32
           description: Operator-provided one-time code, required only when the selected gateway/operator requires it
         bankCode:
           type: string
+          maxLength: 80
           description: FeexPay bank code for Nigerian Pay with Bank deposits
         firstName:
           type: string
+          maxLength: 120
         lastName:
           type: string
+          maxLength: 120
         email:
           type: string
           format: email
+          maxLength: 254
         city:
           type: string
+          maxLength: 120
         zip:
           type: string
+          maxLength: 32
 
     WalletPaymentOptions:
       type: object

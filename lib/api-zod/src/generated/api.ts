@@ -18,17 +18,45 @@ export const HealthCheckResponse = zod.object({
  * @summary Register a new user account
  */
 export const registerBodyFullNameMin = 2;
+export const registerBodyFullNameMax = 120;
 
 export const registerBodyPhoneMin = 6;
+export const registerBodyPhoneMax = 32;
+
+export const registerBodyCountryCodeMax = 8;
 
 export const registerBodyPasswordMin = 6;
+export const registerBodyPasswordMax = 128;
+
+export const registerBodyEmailMax = 254;
+
+export const registerBodyReferralCodeMax = 64;
+
+export const registerBodyReferralCodeRegExp = new RegExp("^[a-zA-Z0-9-]*$");
+export const registerBodyCfTurnstileResponseMax = 2048;
 
 export const RegisterBody = zod.object({
-  fullName: zod.string().min(registerBodyFullNameMin),
-  phone: zod.string().min(registerBodyPhoneMin),
-  countryCode: zod.string().optional(),
-  password: zod.string().min(registerBodyPasswordMin),
-  email: zod.string().optional(),
+  fullName: zod
+    .string()
+    .min(registerBodyFullNameMin)
+    .max(registerBodyFullNameMax),
+  phone: zod.string().min(registerBodyPhoneMin).max(registerBodyPhoneMax),
+  countryCode: zod.string().max(registerBodyCountryCodeMax).optional(),
+  password: zod
+    .string()
+    .min(registerBodyPasswordMin)
+    .max(registerBodyPasswordMax),
+  email: zod.string().email().max(registerBodyEmailMax).optional(),
+  referralCode: zod
+    .string()
+    .max(registerBodyReferralCodeMax)
+    .regex(registerBodyReferralCodeRegExp)
+    .optional(),
+  "cf-turnstile-response": zod
+    .string()
+    .max(registerBodyCfTurnstileResponseMax)
+    .optional()
+    .describe("Turnstile token returned by the Cloudflare widget"),
 });
 
 export const RegisterResponse = zod.object({
@@ -57,12 +85,23 @@ export const RegisterResponse = zod.object({
 /**
  * @summary Login with phone or username + password
  */
+export const loginBodyIdentifierMax = 120;
+
+export const loginBodyPasswordMax = 128;
+
+export const loginBodyCfTurnstileResponseMax = 2048;
+
 export const LoginBody = zod.object({
-  identifier: zod.string().describe("phone number or username"),
-  password: zod.string(),
+  identifier: zod
+    .string()
+    .min(1)
+    .max(loginBodyIdentifierMax)
+    .describe("phone number or username"),
+  password: zod.string().min(1).max(loginBodyPasswordMax),
   method: zod.enum(["phone", "username"]).optional(),
   "cf-turnstile-response": zod
     .string()
+    .max(loginBodyCfTurnstileResponseMax)
     .optional()
     .describe("Turnstile token returned by the Cloudflare widget"),
 });
@@ -242,8 +281,10 @@ export const GetNumberQuoteResponse = zod.object({
  * @summary Buy/assign a virtual number
  */
 export const RequestNumberBody = zod.object({
-  serviceId: zod.string(),
-  countryId: zod.string(),
+  serviceId: zod.string().uuid(),
+  countryId: zod.string().uuid(),
+  numberType: zod.enum(["activation", "hosting"]).optional(),
+  hostingDuration: zod.enum(["1day", "3hours"]).optional(),
 });
 
 export const RequestNumberResponse = zod.object({
@@ -452,28 +493,64 @@ export const GetWalletResponse = zod.object({
  */
 export const rechargeWalletBodyAmountMin = 100;
 
+export const rechargeWalletBodyMethodSlugMax = 100;
+
+export const rechargeWalletBodyPhoneNumberMax = 32;
+
+export const rechargeWalletBodyCountryCodeMin = 2;
+export const rechargeWalletBodyCountryCodeMax = 3;
+
+export const rechargeWalletBodyDialCodeMax = 8;
+
+export const rechargeWalletBodyCurrencyCodeMin = 3;
+export const rechargeWalletBodyCurrencyCodeMax = 3;
+
+export const rechargeWalletBodyOperatorOtpMax = 32;
+
+export const rechargeWalletBodyBankCodeMax = 80;
+
+export const rechargeWalletBodyFirstNameMax = 120;
+
+export const rechargeWalletBodyLastNameMax = 120;
+
+export const rechargeWalletBodyEmailMax = 254;
+
+export const rechargeWalletBodyCityMax = 120;
+
+export const rechargeWalletBodyZipMax = 32;
+
 export const RechargeWalletBody = zod.object({
   amount: zod.number().int().min(rechargeWalletBodyAmountMin),
-  methodSlug: zod.string(),
-  phoneNumber: zod.string().optional(),
-  countryCode: zod.string().optional(),
-  dialCode: zod.string().optional(),
-  currencyCode: zod.string().optional(),
+  methodSlug: zod.string().min(1).max(rechargeWalletBodyMethodSlugMax),
+  phoneNumber: zod.string().max(rechargeWalletBodyPhoneNumberMax).optional(),
+  countryCode: zod
+    .string()
+    .min(rechargeWalletBodyCountryCodeMin)
+    .max(rechargeWalletBodyCountryCodeMax)
+    .optional(),
+  dialCode: zod.string().max(rechargeWalletBodyDialCodeMax).optional(),
+  currencyCode: zod
+    .string()
+    .min(rechargeWalletBodyCurrencyCodeMin)
+    .max(rechargeWalletBodyCurrencyCodeMax)
+    .optional(),
   operatorOtp: zod
     .string()
+    .max(rechargeWalletBodyOperatorOtpMax)
     .optional()
     .describe(
       "Operator-provided one-time code, required only when the selected gateway\/operator requires it",
     ),
   bankCode: zod
     .string()
+    .max(rechargeWalletBodyBankCodeMax)
     .optional()
     .describe("FeexPay bank code for Nigerian Pay with Bank deposits"),
-  firstName: zod.string().optional(),
-  lastName: zod.string().optional(),
-  email: zod.string().email().optional(),
-  city: zod.string().optional(),
-  zip: zod.string().optional(),
+  firstName: zod.string().max(rechargeWalletBodyFirstNameMax).optional(),
+  lastName: zod.string().max(rechargeWalletBodyLastNameMax).optional(),
+  email: zod.string().email().max(rechargeWalletBodyEmailMax).optional(),
+  city: zod.string().max(rechargeWalletBodyCityMax).optional(),
+  zip: zod.string().max(rechargeWalletBodyZipMax).optional(),
 });
 
 export const RechargeWalletResponse = zod

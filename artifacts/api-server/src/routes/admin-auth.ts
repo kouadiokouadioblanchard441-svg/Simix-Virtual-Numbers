@@ -8,6 +8,7 @@
  */
 import { Router, type IRouter, type Request, type Response } from "express";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, usersTable, adminAccessLogsTable } from "@workspace/db";
 import { ADMIN_SESSION_COOKIE, signAdminJwt } from "../lib/admin-jwt";
@@ -21,6 +22,12 @@ import { logger } from "../lib/logger";
 import { sendAuditAlert } from "../lib/telegram";
 
 const router: IRouter = Router();
+const VerifyAdminTokenBody = z.object({ token: z.string().min(1).max(1_024) }).strict();
+const AdminLoginBody = z.object({
+  email: z.string().trim().email().max(254),
+  password: z.string().min(1).max(128),
+  fingerprint: z.string().max(512).optional(),
+}).strict();
 
 /* ─── helpers ─────────────────────────────────────────────── */
 
@@ -74,7 +81,8 @@ router.post("/admin-auth/verify-token", async (req: Request, res: Response): Pro
     return;
   }
 
-  const { token } = req.body as { token?: string };
+  const parsed = VerifyAdminTokenBody.safeParse(req.body);
+  const token = parsed.success ? parsed.data.token : undefined;
   const envToken = process.env["ADMIN_ACCESS_TOKEN"];
 
   if (!token || !envToken) {
@@ -123,13 +131,12 @@ router.post("/admin-auth/login", async (req: Request, res: Response): Promise<vo
     return;
   }
 
-  const { email, password, fingerprint } = req.body as {
-    email?: string;
-    password?: string;
-    fingerprint?: string;
-  };
+  const parsed = AdminLoginBody.safeParse(req.body);
+  const { email, password, fingerprint } = parsed.success
+    ? parsed.data
+    : { email: undefined, password: undefined, fingerprint: undefined };
 
-  if (!email || !password) {
+  if (!parsed.success || !email || !password) {
     await logAccess(ip, "login_missing_fields", false, typeof email === "string" ? email : undefined, {}, ua);
     res.status(400).json({ error: "Email and password are required" });
     return;

@@ -10,6 +10,7 @@ import router from "./routes";
 import seoRouter from "./routes/seo";
 import { logger } from "./lib/logger";
 import { getPublicErrorMessage } from "./lib/http-errors";
+import { validateApiInputShape } from "./middlewares/request-shape";
 import { attachUser } from "./lib/auth";
 import { getAppUrl } from "./lib/app-url";
 import { db } from "@workspace/db";
@@ -364,6 +365,7 @@ app.use((req, res, next) => {
 
 app.use(express.urlencoded({ extended: true, limit: "64kb" }));
 app.use(cookieParser());
+app.use("/api", validateApiInputShape);
 
 /* ── SEO: sitemap.xml + robots.txt (always accessible, before maintenance) ── */
 app.use(seoRouter);

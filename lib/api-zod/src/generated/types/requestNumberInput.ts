@@ -5,8 +5,12 @@
  * Simix API - virtual phone numbers and mobile money wallet
  * OpenAPI spec version: 0.1.0
  */
+import type { RequestNumberInputHostingDuration } from "./requestNumberInputHostingDuration";
+import type { RequestNumberInputNumberType } from "./requestNumberInputNumberType";
 
 export interface RequestNumberInput {
   serviceId: string;
   countryId: string;
+  numberType?: RequestNumberInputNumberType;
+  hostingDuration?: RequestNumberInputHostingDuration;
 }

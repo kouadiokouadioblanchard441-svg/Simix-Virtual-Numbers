@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { and, desc, eq, or } from "drizzle-orm";
 import { db, emailOtpTable, sessionsTable, usersTable } from "@workspace/db";
 import { isPersistentRateLimited } from "../lib/rate-limiter";
@@ -10,6 +11,22 @@ import { logger } from "../lib/logger";
 import { sendOtpEventAlert } from "../lib/telegram";
 
 const router: IRouter = Router();
+const ForgotPasswordBody = z.object({
+  identifier: z.string().trim().min(3).max(254),
+  "cf-turnstile-response": z.string().max(2_048).optional(),
+}).strict();
+const VerifyResetCodeBody = z.object({
+  userId: z.string().uuid(),
+  code: z.string().regex(/^\d{6}$/),
+  "cf-turnstile-response": z.string().max(2_048).optional(),
+}).strict();
+const ResetPasswordBody = VerifyResetCodeBody.extend({
+  newPassword: z.string().min(1).max(128),
+}).strict();
+const ResendResetCodeBody = z.object({
+  userId: z.string().uuid(),
+  "cf-turnstile-response": z.string().max(2_048).optional(),
+}).strict();
 
 function maskIdentifier(value: string): string {
   const emailAt = value.indexOf("@");
@@ -47,12 +64,13 @@ router.post("/auth/forgot-password", requireTurnstile("password_recovery"), asyn
     return;
   }
 
-  const { identifier } = req.body;
-  if (!identifier || typeof identifier !== "string" || identifier.trim().length < 3) {
+  const parsed = ForgotPasswordBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Demande de réinitialisation invalide", ip, undefined, undefined, "Identifiant absent ou invalide.");
     res.status(400).json({ error: "Veuillez fournir votre email ou numéro de téléphone." });
     return;
   }
+  const { identifier } = parsed.data;
 
   const normalized = identifier.trim().replace(/\s+/g, "");
 
@@ -107,12 +125,13 @@ router.post("/auth/forgot-password/verify", requireTurnstile("password_recovery"
     return;
   }
 
-  const { userId, code } = req.body;
-  if (!userId || !code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+  const parsed = VerifyResetCodeBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Tentative de vérification refusée", ip, undefined, undefined, "Paramètres invalides; aucune valeur de code n'est transmise.");
     res.status(400).json({ error: "Paramètres invalides." });
     return;
   }
+  const { userId, code } = parsed.data;
 
   const result = await verifyOtp(userId, code, "password_reset");
   if (!result.success) {
@@ -135,19 +154,13 @@ router.post("/auth/reset-password", requireTurnstile("password_recovery"), async
     return;
   }
 
-  const { userId, code, newPassword } = req.body;
-
-  if (
-    typeof userId !== "string"
-    || typeof code !== "string"
-    || !/^\d{6}$/.test(code)
-    || typeof newPassword !== "string"
-    || !newPassword
-  ) {
+  const parsed = ResetPasswordBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Réinitialisation invalide", ip, undefined, undefined, "Paramètres manquants; aucun mot de passe n'est transmis.");
     res.status(400).json({ error: "Paramètres manquants." });
     return;
   }
+  const { userId, code, newPassword } = parsed.data;
 
   if (newPassword.length < 6) {
     notifyResetEvent("Réinitialisation refusée", ip, undefined, undefined, "Le nouveau mot de passe ne respecte pas la longueur minimale.");
@@ -224,12 +237,13 @@ router.post("/auth/forgot-password/resend", requireTurnstile("password_recovery"
     return;
   }
 
-  const { userId } = req.body;
-  if (!userId) {
+  const parsed = ResendResetCodeBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Renvoi de code invalide", ip, undefined, undefined, "Identifiant de compte manquant.");
     res.status(400).json({ error: "Paramètre manquant." });
     return;
   }
+  const { userId } = parsed.data;
 
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (!user) {

@@ -8,10 +8,21 @@
 import type { LoginInputMethod } from "./loginInputMethod";
 
 export interface LoginInput {
-  /** phone number or username */
+  /**
+   * phone number or username
+   * @minLength 1
+   * @maxLength 120
+   */
   identifier: string;
+  /**
+   * @minLength 1
+   * @maxLength 128
+   */
   password: string;
   method?: LoginInputMethod;
-  /** Turnstile token returned by the Cloudflare widget */
+  /**
+   * Turnstile token returned by the Cloudflare widget
+   * @maxLength 2048
+   */
   "cf-turnstile-response"?: string;
 }

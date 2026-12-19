@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import { and, desc, eq, gt, sql, isNotNull } from "drizzle-orm";
 import {
   db,
@@ -34,6 +35,18 @@ import { notificationsTable } from "@workspace/db";
 import { pollNumberNow } from "../lib/fivesim-poller";
 import { getMaxOrdersPerMinute } from "../lib/settings";
 
+const NumberQuoteQuery = GetNumberQuoteQueryParams.extend({
+  serviceId: z.string().uuid(),
+  countryId: z.string().uuid(),
+}).strict();
+
+const NumberRequestBody = RequestNumberBody.extend({
+  serviceId: z.string().uuid(),
+  countryId: z.string().uuid(),
+  numberType: z.enum(["activation", "hosting"]).optional(),
+  hostingDuration: z.enum(["1day", "3hours"]).optional(),
+}).strict();
+
 const router: IRouter = Router();
 
 /* ─── Helpers ─────────────────────────────────────────────────────── */
@@ -50,7 +63,7 @@ async function getActive5SimClient(): Promise<FiveSimClient | null> {
 
 /* ─── Quote — with optional real-time 5sim availability ─────────── */
 router.get("/numbers/quote", async (req, res): Promise<void> => {
-  const parsed = GetNumberQuoteQueryParams.safeParse(req.query);
+  const parsed = NumberQuoteQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -212,7 +225,7 @@ router.post("/numbers", requireAuth, async (req, res): Promise<void> => {
       .where(eq(usersTable.id, user.id));
   }
 
-  const parsed = RequestNumberBody.safeParse(req.body);
+  const parsed = NumberRequestBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -220,11 +233,8 @@ router.post("/numbers", requireAuth, async (req, res): Promise<void> => {
 
   const { serviceId, countryId } = parsed.data;
 
-  /* Options étendues (non dans le schéma Zod de base) */
-  const numberType: "activation" | "hosting" =
-    req.body.numberType === "hosting" ? "hosting" : "activation";
-  const hostingDuration: "1day" | "3hours" =
-    req.body.hostingDuration === "3hours" ? "3hours" : "1day";
+  const numberType = parsed.data.numberType ?? "activation";
+  const hostingDuration = parsed.data.hostingDuration ?? "1day";
   const [service] = await db.select().from(servicesTable).where(eq(servicesTable.id, serviceId)).limit(1);
   const [country] = await db.select().from(countriesTable).where(eq(countriesTable.id, countryId)).limit(1);
 

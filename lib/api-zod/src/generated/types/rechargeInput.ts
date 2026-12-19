@@ -9,18 +9,43 @@
 export interface RechargeInput {
   /** @minimum 100 */
   amount: number;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
   methodSlug: string;
+  /** @maxLength 32 */
   phoneNumber?: string;
+  /**
+   * @minLength 2
+   * @maxLength 3
+   */
   countryCode?: string;
+  /** @maxLength 8 */
   dialCode?: string;
+  /**
+   * @minLength 3
+   * @maxLength 3
+   */
   currencyCode?: string;
-  /** Operator-provided one-time code, required only when the selected gateway/operator requires it */
+  /**
+   * Operator-provided one-time code, required only when the selected gateway/operator requires it
+   * @maxLength 32
+   */
   operatorOtp?: string;
-  /** FeexPay bank code for Nigerian Pay with Bank deposits */
+  /**
+   * FeexPay bank code for Nigerian Pay with Bank deposits
+   * @maxLength 80
+   */
   bankCode?: string;
+  /** @maxLength 120 */
   firstName?: string;
+  /** @maxLength 120 */
   lastName?: string;
+  /** @maxLength 254 */
   email?: string;
+  /** @maxLength 120 */
   city?: string;
+  /** @maxLength 32 */
   zip?: string;
 }

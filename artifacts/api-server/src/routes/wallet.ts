@@ -1,5 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { asc, desc, eq, sql, and, inArray, like } from "drizzle-orm";
 import {
   db,
@@ -83,6 +84,22 @@ import {
   updateFeexpayDepositMeta,
 } from "../lib/feexpay-settlement";
 import { logger } from "../lib/logger";
+
+const RechargeRequestBody = RechargeWalletBody.extend({
+  amount: z.number().int().min(100).max(Number.MAX_SAFE_INTEGER),
+  methodSlug: z.string().trim().min(1).max(100),
+  phoneNumber: z.string().max(32).optional(),
+  countryCode: z.string().min(2).max(3).optional(),
+  dialCode: z.string().max(8).optional(),
+  currencyCode: z.string().length(3).optional(),
+  operatorOtp: z.string().max(32).optional(),
+  bankCode: z.string().max(80).optional(),
+  firstName: z.string().max(120).optional(),
+  lastName: z.string().max(120).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  city: z.string().max(120).optional(),
+  zip: z.string().max(32).optional(),
+}).strict();
 import { getBanffPayClient, getClapayClient, getEnabledMobileOperator, resolveWalletGateway } from "../lib/wallet-gateway";
 import { getMinDepositFcfa, getMaxBalanceFcfa } from "../lib/settings";
 import { broadcastNotification } from "./notifications";
@@ -465,7 +482,7 @@ router.post(
   "/wallet/recharge",
   requireAuth,
   async (req, res): Promise<void> => {
-    const parsed = RechargeWalletBody.safeParse(req.body);
+    const parsed = RechargeRequestBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.message });
       return;

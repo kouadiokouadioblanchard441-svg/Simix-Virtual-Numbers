@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, usersTable, emailOtpTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
@@ -9,6 +10,9 @@ import { logger } from "../lib/logger";
 import { sendOtpEventAlert } from "../lib/telegram";
 
 const router: IRouter = Router();
+const OtpCodeBody = z.object({
+  code: z.string().regex(/^\d{6}$/),
+}).strict();
 
 router.post("/auth/otp/send", requireAuth, async (req, res): Promise<void> => {
   const user = req.user!;
@@ -66,9 +70,8 @@ router.post("/auth/otp/send", requireAuth, async (req, res): Promise<void> => {
 router.post("/auth/otp/verify", requireAuth, async (req, res): Promise<void> => {
   const user = req.user!;
   const ip = req.ip ?? "unknown";
-  const { code } = req.body;
-
-  if (!code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+  const parsed = OtpCodeBody.safeParse(req.body);
+  if (!parsed.success) {
     void sendOtpEventAlert({
       event: "Tentative de vérification refusée",
       purpose: user.emailVerified ? "Contrôle d'inactivité" : "Vérification d'inscription",
@@ -81,6 +84,7 @@ router.post("/auth/otp/verify", requireAuth, async (req, res): Promise<void> => 
     res.status(400).json({ error: "Code invalide. Entrez les 6 chiffres." });
     return;
   }
+  const { code } = parsed.data;
 
   if (await isPersistentRateLimited(`otp_verify:${user.id}`, 10, 15 * 60_000)) {
     void sendOtpEventAlert({

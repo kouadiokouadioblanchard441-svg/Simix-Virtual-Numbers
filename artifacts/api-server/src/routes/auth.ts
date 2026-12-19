@@ -1,6 +1,7 @@
 import { Router, type IRouter, type Response } from "express";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { eq, or } from "drizzle-orm";
 import { db, usersTable, ipBlacklistTable } from "@workspace/db";
 import { RegisterBody, LoginBody } from "@workspace/api-zod";
@@ -29,6 +30,39 @@ import { createOtp, isUserInactive } from "../lib/otp";
 import { sendOtpEmail } from "../lib/email";
 import { requireTurnstile } from "../middlewares/turnstile";
 import { lookupIp } from "../lib/geoip";
+
+const RegisterRequestBody = RegisterBody.extend({
+  fullName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(6).max(32),
+  password: z.string().min(6).max(128),
+  countryCode: z.string().max(8).optional(),
+  email: z.string().trim().email().max(254).optional(),
+  referralCode: z.string().trim().max(64).regex(/^[a-z0-9-]*$/i).optional(),
+  "cf-turnstile-response": z.string().max(2_048).optional(),
+}).strict();
+
+const LoginRequestBody = LoginBody.extend({
+  identifier: z.string().trim().min(1).max(120),
+  password: z.string().min(1).max(128),
+}).strict();
+const ChangePasswordBody = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(6).max(128),
+}).strict();
+const RatingBody = z.object({
+  score: z.number().int().min(1).max(5),
+}).strict();
+const AvatarBody = z.object({
+  avatar: z.string().min(1).max(3_000_000),
+}).strict();
+const ProfileBody = z.object({
+  fullName: z.string().trim().min(1).max(120).optional(),
+  email: z.union([z.string().trim().email().max(254), z.literal("")]).optional(),
+  username: z.string().trim().max(64).optional(),
+}).strict();
+const WebhookUrlBody = z.object({
+  webhookUrl: z.string().max(2_048).nullable().optional(),
+}).strict();
 import {
   sendLoginAlert,
   sendRegisterAlert,
@@ -135,7 +169,7 @@ router.post("/auth/register", requireTurnstile("register"), async (req, res): Pr
     return;
   }
 
-  const parsed = RegisterBody.safeParse(req.body);
+  const parsed = RegisterRequestBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -144,9 +178,8 @@ router.post("/auth/register", requireTurnstile("register"), async (req, res): Pr
   const { fullName, phone, password, countryCode, email } = parsed.data;
   const normalizedPhone = phone.replace(/\s+/g, "");
 
-  /* Optional referral code (not in Zod schema, read directly) */
-  const referralCodeInput = typeof req.body.referralCode === "string"
-    ? req.body.referralCode.trim().toUpperCase()
+  const referralCodeInput = parsed.data.referralCode
+    ? parsed.data.referralCode.trim().toUpperCase()
     : null;
 
   const [existing] = await db
@@ -243,7 +276,7 @@ router.post("/auth/login", requireTurnstile("login"), async (req, res): Promise<
   const ip = req.ip ?? "unknown";
   const ua = req.headers["user-agent"] ?? "";
 
-  const parsed = LoginBody.safeParse(req.body);
+  const parsed = LoginRequestBody.safeParse(req.body);
   if (!parsed.success) {
     const attemptedIdentifier = typeof req.body?.identifier === "string"
       ? req.body.identifier.slice(0, 120)
@@ -543,15 +576,12 @@ router.post("/auth/logout", async (req, res): Promise<void> => {
 });
 
 router.patch("/auth/me/password", requireAuth, async (req, res): Promise<void> => {
-  const { currentPassword, newPassword } = req.body;
-  if (!currentPassword || typeof currentPassword !== "string") {
-    res.status(400).json({ error: "Mot de passe actuel requis" });
-    return;
-  }
-  if (!newPassword || typeof newPassword !== "string" || newPassword.length < 6) {
+  const parsed = ChangePasswordBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Le nouveau mot de passe doit contenir au moins 6 caractères" });
     return;
   }
+  const { currentPassword, newPassword } = parsed.data;
   const user = req.user!;
   if (!user.passwordHash) {
     res.status(400).json({ error: "Impossible de changer le mot de passe pour ce compte" });
@@ -580,20 +610,22 @@ router.patch("/auth/me/password", requireAuth, async (req, res): Promise<void> =
 });
 
 router.post("/ratings", requireAuth, async (req, res): Promise<void> => {
-  const { score } = req.body;
-  if (!score || typeof score !== "number" || score < 1 || score > 5) {
+  const parsed = RatingBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Note invalide (1-5 requis)" });
     return;
   }
+  const { score } = parsed.data;
   res.json({ success: true, score });
 });
 
 router.patch("/auth/me/avatar", requireAuth, async (req, res): Promise<void> => {
-  const { avatar } = req.body;
-  if (!avatar || typeof avatar !== "string") {
+  const parsed = AvatarBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Avatar requis" });
     return;
   }
+  const { avatar } = parsed.data;
   const isDataUrl = avatar.startsWith("data:image/");
   const isHttps = avatar.startsWith("https://");
   if (!isDataUrl && !isHttps) {
@@ -614,7 +646,12 @@ router.patch("/auth/me/avatar", requireAuth, async (req, res): Promise<void> => 
 });
 
 router.patch("/auth/me/profile", requireAuth, async (req, res): Promise<void> => {
-  const { fullName, email, username } = req.body;
+  const parsed = ProfileBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Paramètres de profil invalides." });
+    return;
+  }
+  const { fullName, email, username } = parsed.data;
   const updates: Record<string, unknown> = {};
   if (fullName && typeof fullName === "string") updates.fullName = fullName.trim();
   const nextEmail = typeof email === "string" && email.includes("@")
@@ -730,7 +767,12 @@ router.get("/auth/me/webhook", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.patch("/auth/me/webhook", requireAuth, async (req, res): Promise<void> => {
-  const { webhookUrl } = req.body as { webhookUrl?: string | null };
+  const parsed = WebhookUrlBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "URL webhook invalide" });
+    return;
+  }
+  const { webhookUrl } = parsed.data;
 
   if (webhookUrl) {
     try {

@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request } from "express";
+import { z } from "zod";
 import { eq, asc, desc, and, gte, isNull } from "drizzle-orm";
 import {
   db,
@@ -59,6 +60,14 @@ async function ensureSupportConversationAccess(
 function isValidSupportSessionId(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+
+const SupportChatBody = z.object({
+  sessionId: z.string().refine(isValidSupportSessionId),
+  message: z.string().max(10_000).optional(),
+  imageData: z.string().max(7_000_000).optional(),
+  language: z.string().max(16).optional(),
+  "cf-turnstile-response": z.string().max(2_048).optional(),
+}).strict();
 
 function remainingHeader(headers: Headers, ...names: string[]): number | null {
   for (const name of names) {
@@ -585,7 +594,12 @@ router.get("/support/config", async (req, res): Promise<void> => {
 
 /* ── POST chat message (SSE streaming) ───────────────────── */
 router.post("/support/chat", requireTurnstile("support_chat"), async (req, res): Promise<void> => {
-  const body = (req.body ?? {}) as Record<string, unknown>;
+  const parsed = SupportChatBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Message invalide." });
+    return;
+  }
+  const body = parsed.data;
   const sessionId = body.sessionId;
   const rawMessage = body.message;
   const imageData = body.imageData;

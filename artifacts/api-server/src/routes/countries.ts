@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import { and, asc, eq, ilike } from "drizzle-orm";
 import { db, countriesTable, servicesTable, serviceCountryAvailabilityTable } from "@workspace/db";
 import { pool } from "@workspace/db";
@@ -6,6 +7,10 @@ import { ListCountriesQueryParams } from "@workspace/api-zod";
 import { toCountry } from "../lib/serializers";
 
 const router: IRouter = Router();
+const CountriesQuery = ListCountriesQueryParams.extend({
+  search: z.string().trim().max(120).optional(),
+  serviceId: z.string().uuid().optional(),
+}).strict();
 
 /* ─── GET /public/registration-countries
  * Returns countries enabled for registration (enabled = true), sorted by popularity.
@@ -33,7 +38,7 @@ router.get("/public/registration-countries", async (_req, res): Promise<void> =>
 });
 
 router.get("/countries", async (req, res): Promise<void> => {
-  const parsed = ListCountriesQueryParams.safeParse(req.query);
+  const parsed = CountriesQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;

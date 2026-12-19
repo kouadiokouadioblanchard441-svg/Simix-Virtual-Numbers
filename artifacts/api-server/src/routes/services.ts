@@ -1,13 +1,18 @@
 import { Router, type IRouter } from "express";
+import { z } from "zod";
 import { and, asc, desc, eq, ilike } from "drizzle-orm";
 import { db, servicesTable } from "@workspace/db";
 import { ListServicesQueryParams } from "@workspace/api-zod";
 import { toService } from "../lib/serializers";
 
 const router: IRouter = Router();
+const ServicesQuery = ListServicesQueryParams.extend({
+  search: z.string().trim().max(120).optional(),
+  category: z.string().trim().max(64).optional(),
+}).strict();
 
 router.get("/services", async (req, res): Promise<void> => {
-  const parsed = ListServicesQueryParams.safeParse(req.query);
+  const parsed = ServicesQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;

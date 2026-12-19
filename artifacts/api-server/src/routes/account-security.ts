@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, usersTable } from "@workspace/db";
 import { createSession, requireAuth, setSessionCookie } from "../lib/auth";
@@ -30,6 +31,16 @@ import {
 const router: IRouter = Router();
 const TWO_FACTOR_MAX_FAILURES = 5;
 const TWO_FACTOR_LOCKOUT_MS = 10 * 60_000;
+const PinBody = z.object({ pin: z.string().regex(/^\d{6}$/) }).strict();
+const TwoFactorBody = z.object({
+  enabled: z.boolean(),
+  currentPassword: z.string().min(1).max(128),
+}).strict();
+const LoginTwoFactorBody = z.object({
+  challengeId: z.string().uuid(),
+  code: z.string().regex(/^\d{6}$/),
+  "cf-turnstile-response": z.string().max(2_048).optional(),
+}).strict();
 
 function twoFactorLockKeys(userId: string): { attempts: string; lock: string } {
   return {
@@ -48,12 +59,13 @@ router.get("/auth/me/security", requireAuth, async (req, res): Promise<void> => 
 });
 
 router.put("/auth/me/pin", requireAuth, async (req, res): Promise<void> => {
-  const { pin } = req.body ?? {};
-  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+  const parsed = PinBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Le PIN doit contenir exactement 6 chiffres." });
     return;
   }
 
+  const { pin } = parsed.data;
   const saved = await setAccountPin(req.user!.id, pin);
   if (!saved) {
     res.status(503).json({
@@ -65,12 +77,13 @@ router.put("/auth/me/pin", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.post("/auth/me/pin/verify", requireAuth, async (req, res): Promise<void> => {
-  const { pin } = req.body ?? {};
-  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+  const parsed = PinBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Le PIN doit contenir exactement 6 chiffres." });
     return;
   }
 
+  const { pin } = parsed.data;
   const result = await verifyAccountPin(req.user!.id, pin);
   if (!result.available) {
     res.status(503).json({
@@ -116,13 +129,14 @@ router.delete("/auth/me/pin", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.patch("/auth/me/two-factor", requireAuth, async (req, res): Promise<void> => {
-  const { enabled, currentPassword } = req.body ?? {};
-  if (typeof enabled !== "boolean" || typeof currentPassword !== "string" || !currentPassword) {
+  const parsed = TwoFactorBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({
       error: "Le mot de passe actuel et l'état souhaité sont requis.",
     });
     return;
   }
+  const { enabled, currentPassword } = parsed.data;
 
   const user = req.user!;
   if (!user.passwordHash || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
@@ -149,7 +163,7 @@ router.patch("/auth/me/two-factor", requireAuth, async (req, res): Promise<void>
 router.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req, res): Promise<void> => {
   const ip = req.ip ?? "unknown";
   const userAgent = req.headers["user-agent"] ?? "";
-  const { challengeId, code } = req.body ?? {};
+  const parsed = LoginTwoFactorBody.safeParse(req.body);
 
   if (await isPersistentRateLimited(`login_2fa_verify_ip:${ip}`, 20, 15 * 60_000)) {
     void sendOtpEventAlert({
@@ -162,12 +176,7 @@ router.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req,
     return;
   }
 
-  if (
-    typeof challengeId !== "string"
-    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(challengeId)
-    || typeof code !== "string"
-    || !/^\d{6}$/.test(code)
-  ) {
+  if (!parsed.success) {
     void sendOtpEventAlert({
       event: "Tentative 2FA refusée",
       purpose: "Connexion",
@@ -177,6 +186,7 @@ router.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req,
     res.status(400).json({ error: "Code ou session de vérification invalide." });
     return;
   }
+  const { challengeId, code } = parsed.data;
 
   const userId = await getLoginTwoFactorChallengeUserId(challengeId);
   if (!userId) {
