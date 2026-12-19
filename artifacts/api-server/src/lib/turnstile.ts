@@ -47,6 +47,12 @@ export function validateTurnstileSiteverifyResponse(
     : [];
 
   if (response.success !== true) {
+    if (errorCodes.some(code => code === "missing-input-secret" || code === "invalid-input-secret")) {
+      return { success: false, errorCodes, failure: "not_configured" };
+    }
+    if (errorCodes.some(code => code === "bad-request" || code === "internal-error")) {
+      return { success: false, errorCodes, failure: "unavailable" };
+    }
     return { success: false, errorCodes, failure: "rejected" };
   }
 

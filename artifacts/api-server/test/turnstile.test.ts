@@ -67,6 +67,20 @@ test("Turnstile rejects invalid, expired, and already-used tokens", () => {
   assert.deepEqual(result.errorCodes, ["timeout-or-duplicate"]);
 });
 
+test("Turnstile distinguishes server configuration errors from rejected user tokens", () => {
+  const invalidSecret = validateTurnstileSiteverifyResponse({
+    success: false,
+    "error-codes": ["invalid-input-secret"],
+  }, "login", allowedHostnames);
+  assert.equal(invalidSecret.failure, "not_configured");
+
+  const providerError = validateTurnstileSiteverifyResponse({
+    success: false,
+    "error-codes": ["internal-error"],
+  }, "login", allowedHostnames);
+  assert.equal(providerError.failure, "unavailable");
+});
+
 test("Turnstile fails closed when its keys are not configured", async () => {
   const previousSecret = process.env.TURNSTILE_SECRET_KEY;
   const previousSiteKey = process.env.TURNSTILE_SITE_KEY;

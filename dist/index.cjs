@@ -130884,6 +130884,12 @@ function getAllowedTurnstileHostnames() {
 function validateTurnstileSiteverifyResponse(response, expectedAction, allowedHostnames) {
   const errorCodes = Array.isArray(response["error-codes"]) ? response["error-codes"].filter((code) => typeof code === "string") : [];
   if (response.success !== true) {
+    if (errorCodes.some((code) => code === "missing-input-secret" || code === "invalid-input-secret")) {
+      return { success: false, errorCodes, failure: "not_configured" };
+    }
+    if (errorCodes.some((code) => code === "bad-request" || code === "internal-error")) {
+      return { success: false, errorCodes, failure: "unavailable" };
+    }
     return { success: false, errorCodes, failure: "rejected" };
   }
   const hostname3 = typeof response.hostname === "string" ? response.hostname.toLowerCase() : "";
