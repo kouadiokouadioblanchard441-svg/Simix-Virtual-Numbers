@@ -23,6 +23,7 @@ import { decrypt } from "./email-router/crypto";
 import { normalizeCampaignRecipientEmail } from "./email-campaign-recipients";
 import { refreshCampaignProgress } from "./email-router/manager";
 import { shouldRunAmoinCycle } from "./amoin-control";
+import { AMOIN_GROQ_MODEL_IDS } from "./amoin-models";
 import {
   appendAmoinCatalogExamples,
   campaignMonthKey,
@@ -40,7 +41,7 @@ export const AMOIN_DEFAULTS = {
   paymentFollowupHours: 3,
   monthlyCampaignsEnabled: false,
   monthlyDailyLimit: 10,
-  groqModel: "",
+  groqModel: AMOIN_GROQ_MODEL_IDS[0],
 } as const;
 
 export const AMOIN_SETTING_KEYS = {

@@ -13,6 +13,7 @@ import {
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { encrypt, maskApiKey } from "../lib/email-router/crypto";
 import { amoinActivationBlockReason } from "../lib/amoin-control";
+import { AMOIN_GROQ_MODELS, amoinGroqModelSchema } from "../lib/amoin-models";
 import {
   AMOIN_DEFAULTS,
   AMOIN_SETTING_KEYS,
@@ -31,7 +32,7 @@ const AmoinConfigBody = z.object({
   paymentFollowupHours: z.number().int().min(1).max(72),
   monthlyCampaignsEnabled: z.boolean(),
   monthlyDailyLimit: z.number().int().min(1).max(500),
-  groqModel: z.string().trim().max(100).optional().default(""),
+  groqModel: amoinGroqModelSchema.default(AMOIN_DEFAULTS.groqModel),
   groqApiKey: z.string().trim().max(500).optional(),
 }).strict();
 const AmoinFollowupsQuery = z.object({
@@ -138,7 +139,7 @@ async function getConfigValues(): Promise<{
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    groqModel: (values.get(AMOIN_SETTING_KEYS.groqModel) ?? AMOIN_DEFAULTS.groqModel).slice(0, 100),
+    groqModel: values.get(AMOIN_SETTING_KEYS.groqModel)?.trim() || AMOIN_DEFAULTS.groqModel,
   };
 }
 
@@ -154,6 +155,7 @@ adminRouter.get("/admin/amoin", requireAdmin, async (_req, res): Promise<void> =
   ]);
   res.json({
     config,
+    availableGroqModels: AMOIN_GROQ_MODELS,
     readiness,
     stats,
     lastCampaignMonth: lastCampaignMonth[0]?.value ?? null,

@@ -920,10 +920,12 @@ function AmoinControlPanel() {
   };
   const ready = !!data?.readiness.encryptionConfigured
     && !!data?.readiness.groqConfigured
-    && !!data?.readiness.emailConfigured;
+    && !!data?.readiness.emailConfigured
+    && !!data.availableGroqModels.some(model => model.id === form?.groqModel);
+  const selectedGroqModelAvailable = !!data?.availableGroqModels.some(model => model.id === form?.groqModel);
   const canEnable = !!data?.readiness.encryptionConfigured
     && (!!data?.readiness.groqKeyConfigured || !!groqApiKeyDraft.trim())
-    && !!form?.groqModel.trim()
+    && selectedGroqModelAvailable
     && !!data?.readiness.emailConfigured;
   const monthlyProgress = data?.stats.monthlyProgress;
   const monthlyTarget = monthlyProgress
@@ -1063,16 +1065,26 @@ function AmoinControlPanel() {
               className="block w-full rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60"
             />
             <label htmlFor="amoin-groq-model" className="block pt-2 text-sm text-white font-medium">Modèle Groq d’Amoin</label>
-            <input
+            <select
               id="amoin-groq-model"
-              type="text"
-              autoComplete="off"
               value={form.groqModel}
-              onChange={event => update("groqModel", event.target.value.slice(0, 100))}
-              placeholder="Identifiant exact du modèle Groq"
-              maxLength={100}
+              onChange={event => update("groqModel", event.target.value)}
               className="block w-full rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60"
-            />
+            >
+              {!selectedGroqModelAvailable && (
+                <option value={form.groqModel} disabled>
+                  Ancien modèle — choisissez un modèle prédéfini
+                </option>
+              )}
+              {data.availableGroqModels.map(model => (
+                <option key={model.id} value={model.id}>
+                  {model.label} — {model.description}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-zinc-500">
+              Choisissez un modèle dans la liste; Llama 3.3 70B est recommandé pour rédiger les campagnes professionnelles.
+            </p>
           </div>
 
           <div className="flex flex-col gap-3 rounded-xl border border-zinc-700/40 bg-black/15 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

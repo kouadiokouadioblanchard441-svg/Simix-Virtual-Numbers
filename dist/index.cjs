@@ -143124,6 +143124,19 @@ var import_express20 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 
+// artifacts/api-server/src/lib/amoin-models.ts
+var AMOIN_GROQ_MODEL_IDS = [
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
+  "mixtral-8x7b-32768"
+];
+var AMOIN_GROQ_MODELS = [
+  { id: AMOIN_GROQ_MODEL_IDS[0], label: "Llama 3.3 70B", description: "Polyvalent, recommand\xE9 pour les e-mails professionnels" },
+  { id: AMOIN_GROQ_MODEL_IDS[1], label: "Llama 3.1 8B", description: "R\xE9ponses plus rapides" },
+  { id: AMOIN_GROQ_MODEL_IDS[2], label: "Mixtral 8x7B", description: "Contexte \xE9tendu" }
+];
+var amoinGroqModelSchema = external_exports.enum(AMOIN_GROQ_MODEL_IDS);
+
 // artifacts/api-server/src/lib/amoin-agent.ts
 var import_node_child_process = require("node:child_process");
 var import_node_crypto16 = require("node:crypto");
@@ -143201,7 +143214,7 @@ var AMOIN_DEFAULTS = {
   paymentFollowupHours: 3,
   monthlyCampaignsEnabled: false,
   monthlyDailyLimit: 10,
-  groqModel: ""
+  groqModel: AMOIN_GROQ_MODEL_IDS[0]
 };
 var AMOIN_SETTING_KEYS = {
   enabled: "amoin_enabled",
@@ -143924,7 +143937,7 @@ var AmoinConfigBody = external_exports.object({
   paymentFollowupHours: external_exports.number().int().min(1).max(72),
   monthlyCampaignsEnabled: external_exports.boolean(),
   monthlyDailyLimit: external_exports.number().int().min(1).max(500),
-  groqModel: external_exports.string().trim().max(100).optional().default(""),
+  groqModel: amoinGroqModelSchema.default(AMOIN_DEFAULTS.groqModel),
   groqApiKey: external_exports.string().trim().max(500).optional()
 }).strict();
 var AmoinFollowupsQuery = external_exports.object({
@@ -144019,7 +144032,7 @@ async function getConfigValues() {
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    groqModel: (values.get(AMOIN_SETTING_KEYS.groqModel) ?? AMOIN_DEFAULTS.groqModel).slice(0, 100)
+    groqModel: values.get(AMOIN_SETTING_KEYS.groqModel)?.trim() || AMOIN_DEFAULTS.groqModel
   };
 }
 adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
@@ -144031,6 +144044,7 @@ adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
   ]);
   res.json({
     config: config2,
+    availableGroqModels: AMOIN_GROQ_MODELS,
     readiness,
     stats,
     lastCampaignMonth: lastCampaignMonth[0]?.value ?? null

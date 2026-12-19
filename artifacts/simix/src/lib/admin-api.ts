@@ -357,6 +357,7 @@ export const adminApi = {
       monthlyDailyLimit: number;
       groqModel: string;
     };
+    availableGroqModels: Array<{ id: string; label: string; description: string }>;
     readiness: {
       encryptionConfigured: boolean;
       groqConfigured: boolean;
