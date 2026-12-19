@@ -123789,6 +123789,44 @@ var SEND_TIMEOUT_MS = 15e3;
 var CONSECUTIVE_ERROR_THRESHOLD = 5;
 var CONSECUTIVE_ERROR_DEGRADED = 2;
 
+// artifacts/api-server/src/lib/email-router/retry-policy.ts
+var QUOTA_RETRY_DELAY_MS = 15 * 6e4;
+function isQuotaOrRateLimitError(error62) {
+  const structured = error62;
+  if (error62 instanceof ProviderSendError && error62.status === 429 || structured?.status === 429 || structured?.statusCode === 429 || structured?.response?.status === 429) {
+    return true;
+  }
+  const code = String(structured?.code ?? (error62 instanceof ProviderSendError ? error62.code : "")).toLowerCase();
+  const message = (error62 instanceof Error ? error62.message : String(error62)).toLowerCase();
+  return [
+    "429",
+    "quota",
+    "rate limit",
+    "rate-limit",
+    "too many request",
+    "daily limit",
+    "monthly limit",
+    "sending limit",
+    "limit exceeded",
+    "exceeded your",
+    "insufficient credit",
+    "insufficient balance",
+    "throttl"
+  ].some((marker) => message.includes(marker) || code.includes(marker));
+}
+function canWaitIndefinitelyForQuota(payload) {
+  const type = payload.metadata?.["type"];
+  return type !== "otp" && type !== "password_reset";
+}
+function getEmailRetryDecision(input2) {
+  const retryable = input2.quotaOrRateLimitDetected && canWaitIndefinitelyForQuota(input2.payload);
+  return {
+    retryable,
+    remainsPending: !input2.definitiveFailureDetected && (retryable || input2.attempts < 5),
+    delayMs: input2.quotaOrRateLimitDetected ? QUOTA_RETRY_DELAY_MS : retryDelayMs(input2.attempts)
+  };
+}
+
 // node_modules/.pnpm/postal-mime@2.7.6/node_modules/postal-mime/src/decode-strings.js
 var textEncoder = new TextEncoder();
 var base64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -129961,7 +129999,6 @@ var ADAPTERS = {
   zeptomail: zeptomailAdapter,
   elasticemail: elasticemailAdapter
 };
-var QUOTA_RETRY_DELAY_MS = 15 * 6e4;
 function getProviderSender(slug, config2) {
   const configuredEmail = config2?.senderEmail?.trim() || null;
   const configuredName = config2?.senderName?.trim() || null;
@@ -129983,28 +130020,6 @@ function payloadForProvider(payload, provider) {
   if (!provider.senderEmail) return payload;
   const from = provider.senderName ? `${provider.senderName.replace(/[<>]/g, "").trim()} <${provider.senderEmail}>` : provider.senderEmail;
   return { ...payload, from };
-}
-function isQuotaOrRateLimitError(error62) {
-  const message = (error62 instanceof Error ? error62.message : String(error62)).toLowerCase();
-  return [
-    "429",
-    "quota",
-    "rate limit",
-    "rate-limit",
-    "too many request",
-    "daily limit",
-    "monthly limit",
-    "sending limit",
-    "limit exceeded",
-    "exceeded your",
-    "insufficient credit",
-    "insufficient balance",
-    "throttl"
-  ].some((marker) => message.includes(marker));
-}
-function canWaitIndefinitelyForQuota(payload) {
-  const type = payload.metadata?.["type"];
-  return type !== "otp" && type !== "password_reset";
 }
 async function refreshCampaignProgress(campaignId) {
   const [stats] = await db.select({
@@ -130192,7 +130207,10 @@ var EmailProviderManager = class {
         error: "Aucun fournisseur actif",
         attempts: attempts2,
         nextRetryAt: remainsPending2 ? new Date(Date.now() + QUOTA_RETRY_DELAY_MS) : null
-      }).where(eq(emailQueueTable.id, queueId));
+      }).where(and(
+        eq(emailQueueTable.id, queueId),
+        eq(emailQueueTable.status, "processing")
+      ));
       return {
         success: false,
         queued: remainsPending2,
@@ -130303,10 +130321,15 @@ var EmailProviderManager = class {
       }
     }
     const attempts = (existing[0]?.attempts ?? 0) + attemptedProviders;
-    const retryable = quotaOrRateLimitDetected && canWaitIndefinitelyForQuota(payload);
-    const remainsPending = !definitiveFailureDetected && (retryable || attempts < 5);
+    const retryDecision = getEmailRetryDecision({
+      payload,
+      quotaOrRateLimitDetected,
+      definitiveFailureDetected,
+      attempts
+    });
+    const { retryable, remainsPending } = retryDecision;
     const queueError = ambiguousFailureDetected ? "R\xE9sultat fournisseur incertain \u2014 nouvelle tentative idempotente programm\xE9e sans fallback imm\xE9diat" : definitiveFailureDetected ? lastError || "Email refus\xE9 d\xE9finitivement" : quotaOrRateLimitDetected ? retryable ? "Quota ou limite d'envoi atteint \u2014 nouvelle tentative automatique programm\xE9e" : "Quota ou limite d'envoi atteint pour un email \xE0 dur\xE9e de validit\xE9 limit\xE9e" : temporaryFailureDetected ? "Tous les fournisseurs disponibles ont \xE9chou\xE9 temporairement" : "Tous les fournisseurs ont \xE9chou\xE9";
-    await db.update(emailQueueTable).set({
+    const finalized = await db.update(emailQueueTable).set({
       status: remainsPending ? "pending" : "failed",
       // L'affinité ne reste persistante que si la dernière tentative est
       // ambiguë. Un refus confirmé autorise le prochain retry à repartir
@@ -130315,9 +130338,12 @@ var EmailProviderManager = class {
       attempts,
       retryable,
       error: queueError,
-      nextRetryAt: remainsPending ? new Date(Date.now() + (quotaOrRateLimitDetected ? QUOTA_RETRY_DELAY_MS : retryDelayMs(attempts))) : null
-    }).where(eq(emailQueueTable.id, queueId));
-    if (!remainsPending) {
+      nextRetryAt: remainsPending ? new Date(Date.now() + retryDecision.delayMs) : null
+    }).where(and(
+      eq(emailQueueTable.id, queueId),
+      eq(emailQueueTable.status, "processing")
+    )).returning({ id: emailQueueTable.id });
+    if (!remainsPending && finalized.length > 0) {
       await updateCampaignRecipient(payload, "failed", { error: queueError });
     }
     return {
@@ -130375,7 +130401,7 @@ var EmailProviderManager = class {
             lt(emailQueueTable.attempts, emailQueueTable.maxAttempts)
           )
         )
-      ).limit(20);
+      ).orderBy(asc(emailQueueTable.nextRetryAt), asc(emailQueueTable.createdAt)).limit(20);
       for (const item of pending) {
         const claimed = await db.update(emailQueueTable).set({ status: "processing" }).where(and(
           eq(emailQueueTable.id, item.id),

@@ -11,5 +11,9 @@
 
     **Also found:** the OTP emails that had been silently failing for days still had their *original* OTP code baked into the HTML with a 10-minute expiry — resending the queued email does NOT help the user, since the code is long expired. Use `scripts/src/resend-otps.ts` (`RESEND_API_KEY=<key> pnpm --filter @workspace/scripts run resend-otps`) to invalidate old codes and issue + send fresh ones for all `email_verified=false` users at once, rather than manually replaying the failed queue.
 
-    **Latent bug noticed (not yet fixed):** `EmailProviderManager.processRetryQueue`'s failure branch unconditionally sets `status` back to `pending`/`failed` without checking whether a concurrent/overlapping attempt already marked the same queue row `sent`. Observed one row where a failure log and a success log for the same queue_id landed ~20ms apart, leaving `status='pending'` with `sent_at` already populated. Low-frequency but could cause a duplicate resend later.
+Queue state transitions must be conditional on the row still being `processing`; a retry failure must never overwrite a concurrent `sent` result.
+
+**Why:** An overlapping attempt can finish successfully while another attempt is recording failure. Unconditional status updates can put a sent message back in the queue and cause an unnecessary duplicate retry.
+
+**How to apply:** Guard pending/failed transitions with the current processing status, and only mark a campaign recipient failed if that conditional queue update actually changed the row.
     

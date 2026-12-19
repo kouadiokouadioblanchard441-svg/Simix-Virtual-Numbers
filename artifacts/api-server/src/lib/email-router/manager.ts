@@ -34,6 +34,12 @@ import {
   type ProviderStats,
 } from "./types";
 import type { ProviderAdapter } from "./types";
+import {
+  canWaitIndefinitelyForQuota,
+  getEmailRetryDecision,
+  isQuotaOrRateLimitError,
+  QUOTA_RETRY_DELAY_MS,
+} from "./retry-policy";
 
 // ── Registre des adaptateurs ──────────────────────────────────────
 import { resendAdapter }      from "./adapters/resend";
@@ -60,7 +66,6 @@ const ADAPTERS: Record<string, ProviderAdapter> = {
   elasticemail: elasticemailAdapter,
 };
 
-const QUOTA_RETRY_DELAY_MS = 15 * 60_000;
 function getProviderSender(
   slug: string,
   config?: Record<string, string> | null,
@@ -88,30 +93,6 @@ function payloadForProvider(payload: EmailPayload, provider: ResolvedProvider): 
     ? `${provider.senderName.replace(/[<>]/g, "").trim()} <${provider.senderEmail}>`
     : provider.senderEmail;
   return { ...payload, from };
-}
-
-function isQuotaOrRateLimitError(error: unknown): boolean {
-  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  return [
-    "429",
-    "quota",
-    "rate limit",
-    "rate-limit",
-    "too many request",
-    "daily limit",
-    "monthly limit",
-    "sending limit",
-    "limit exceeded",
-    "exceeded your",
-    "insufficient credit",
-    "insufficient balance",
-    "throttl",
-  ].some(marker => message.includes(marker));
-}
-
-function canWaitIndefinitelyForQuota(payload: EmailPayload): boolean {
-  const type = payload.metadata?.["type"];
-  return type !== "otp" && type !== "password_reset";
 }
 
 export async function refreshCampaignProgress(campaignId: string): Promise<void> {
@@ -374,7 +355,10 @@ class EmailProviderManager {
           attempts,
           nextRetryAt: remainsPending ? new Date(Date.now() + QUOTA_RETRY_DELAY_MS) : null,
         })
-        .where(eq(emailQueueTable.id, queueId));
+        .where(and(
+          eq(emailQueueTable.id, queueId),
+          eq(emailQueueTable.status, "processing"),
+        ));
       return {
         success: false,
         queued: remainsPending,
@@ -507,8 +491,13 @@ class EmailProviderManager {
 
     // ── Tous les fournisseurs ont échoué — planifier retry ────
     const attempts = (existing[0]?.attempts ?? 0) + attemptedProviders;
-    const retryable = quotaOrRateLimitDetected && canWaitIndefinitelyForQuota(payload);
-    const remainsPending = !definitiveFailureDetected && (retryable || attempts < 5);
+    const retryDecision = getEmailRetryDecision({
+      payload,
+      quotaOrRateLimitDetected,
+      definitiveFailureDetected,
+      attempts,
+    });
+    const { retryable, remainsPending } = retryDecision;
     const queueError = ambiguousFailureDetected
       ? "Résultat fournisseur incertain — nouvelle tentative idempotente programmée sans fallback immédiat"
       : definitiveFailureDetected
@@ -518,7 +507,7 @@ class EmailProviderManager {
         ? "Quota ou limite d'envoi atteint — nouvelle tentative automatique programmée"
         : "Quota ou limite d'envoi atteint pour un email à durée de validité limitée"
       : temporaryFailureDetected ? "Tous les fournisseurs disponibles ont échoué temporairement" : "Tous les fournisseurs ont échoué";
-    await db.update(emailQueueTable).set({
+    const finalized = await db.update(emailQueueTable).set({
       status:      remainsPending ? "pending" : "failed",
       // L'affinité ne reste persistante que si la dernière tentative est
       // ambiguë. Un refus confirmé autorise le prochain retry à repartir
@@ -528,11 +517,14 @@ class EmailProviderManager {
       retryable,
       error:       queueError,
       nextRetryAt: remainsPending
-        ? new Date(Date.now() + (quotaOrRateLimitDetected ? QUOTA_RETRY_DELAY_MS : retryDelayMs(attempts)))
+        ? new Date(Date.now() + retryDecision.delayMs)
         : null,
-    }).where(eq(emailQueueTable.id, queueId));
+    }).where(and(
+      eq(emailQueueTable.id, queueId),
+      eq(emailQueueTable.status, "processing"),
+    )).returning({ id: emailQueueTable.id });
 
-    if (!remainsPending) {
+    if (!remainsPending && finalized.length > 0) {
       await updateCampaignRecipient(payload, "failed", { error: queueError });
     }
 
@@ -596,6 +588,7 @@ class EmailProviderManager {
             ),
           )
         )
+        .orderBy(asc(emailQueueTable.nextRetryAt), asc(emailQueueTable.createdAt))
         .limit(20);
 
       for (const item of pending) {
