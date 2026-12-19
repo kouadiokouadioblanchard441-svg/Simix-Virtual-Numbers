@@ -3,7 +3,7 @@
  * Accessible at /api/admin/*
  */
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { desc, eq, count, sql, and, gte, lte, like, or, inArray, notInArray } from "drizzle-orm";
+import { desc, eq, count, sql, and, gte, lte, like, or, inArray } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import {
   db,
@@ -40,6 +40,50 @@ const router: IRouter = Router();
 
 /* JWT must be verified first on all admin routes */
 router.use(requireAdminJwt);
+
+const adminEditableSettingKeys = new Set([
+  "app_url",
+  "platform_name",
+  "platform_currency",
+  "default_country_code",
+  "support_email",
+  "support_phone",
+  "support_whatsapp",
+  "legal_company_name",
+  "legal_company_form",
+  "legal_company_capital",
+  "legal_company_address",
+  "legal_company_rccm",
+  "legal_company_tax",
+  "legal_company_director",
+  "legal_hosting_provider",
+  "legal_hosting_address",
+  "legal_hosting_region",
+  "legal_hosting_infra",
+  "referral_commission_rate",
+  "max_orders_per_minute",
+  "max_balance_fcfa",
+  "min_deposit_fcfa",
+  "fraud_block_threshold",
+  "registration_enabled",
+  "sms_simulation",
+  "fivesim_balance_alert_threshold",
+  "social_telegram_url",
+  "social_whatsapp_url",
+  "social_facebook_url",
+  "clapay_base_url",
+  "clapay_callback_url",
+  "clapay_return_url",
+  "nowpayments_api_key",
+  "nowpayments_ipn_secret",
+  "fcfa_to_usd_rate",
+  "maintenance_mode",
+  "maintenance_title",
+  "maintenance_subtitle",
+  "maintenance_estimated_time",
+  "maintenance_contact_email",
+  "maintenance_button_text",
+]);
 
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   /* requireAdminJwt already verified the JWT — if adminPayload is set, access is granted */
@@ -1322,10 +1366,12 @@ router.get("/admin/settings", requireAdmin, async (_req, res): Promise<void> => 
     "telegram_chat_id",
     "telegram_alerts_enabled",
   ]);
-  const rows = await db.select().from(systemSettingsTable)
-    .where(notInArray(sql`lower(${systemSettingsTable.key})`, [...environmentOnlyCredentialSettings]));
+  const rows = await db.select().from(systemSettingsTable);
   const settings = Object.fromEntries(rows
-    .filter(row => !row.key.toLowerCase().startsWith("pawa"))
+    .filter(row =>
+      adminEditableSettingKeys.has(row.key.toLowerCase()) &&
+      !environmentOnlyCredentialSettings.has(row.key.toLowerCase()),
+    )
     .map(row => [row.key, row.value]));
   res.json(settings);
 });
@@ -1339,9 +1385,11 @@ router.put("/admin/settings", requireAdmin, async (req, res): Promise<void> => {
     "telegram_chat_id",
     "telegram_alerts_enabled",
   ]);
-  if (Object.keys(updates).some(key =>
-    environmentOnlyCredentialSettings.has(key.toLowerCase()) || key.toLowerCase().startsWith("pawa")
-  )) {
+  if (Object.keys(updates).some(key => !adminEditableSettingKeys.has(key.toLowerCase()))) {
+    res.status(400).json({ error: "Certains paramètres ne sont pas modifiables depuis cette page." });
+    return;
+  }
+  if (Object.keys(updates).some(key => environmentOnlyCredentialSettings.has(key.toLowerCase()))) {
     res.status(400).json({ error: "Les identifiants Clapay et Telegram doivent être configurés dans les variables d’environnement Plesk." });
     return;
   }

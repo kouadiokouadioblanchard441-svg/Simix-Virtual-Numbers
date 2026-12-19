@@ -50,6 +50,7 @@ interface RouteBasic {
   maintenanceMessage: string | null;
 }
 interface CountryEntry { code: string; name: string; flag: string; operatorSlugs: string[]; }
+interface RouteCapability { countryCode: string; operatorSlug: string; gatewayIds: string[]; }
 interface CountryOption { code: string; name: string; flag: string; }
 interface RouteLog {
   id: string; eventType: string; status: string; responseTimeMs: number | null;
@@ -245,8 +246,11 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
   const [operatorMap, setOperatorMap] = useState<Record<string, Operator>>({});
   const [gateways, setGateways] = useState<GwBasic[]>([]);
   const [routeMap, setRouteMap] = useState<Record<string, RouteBasic>>({});
+  const [routeCapabilities, setRouteCapabilities] = useState<Record<string, string[]>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [bulkSaving, setBulkSaving] = useState<Record<string, boolean>>({});
+  const [bulkGatewayByCountry, setBulkGatewayByCountry] = useState<Record<string, string>>({});
   const [savedOk, setSavedOk] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
@@ -260,14 +264,20 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
       const ctrs: CountryEntry[] = d.countries ?? [];
       const ops: Operator[] = d.operators ?? [];
       const rts: RouteBasic[] = d.routes ?? [];
+      const caps: RouteCapability[] = d.routeCapabilities ?? [];
       const opMap: Record<string, Operator> = {};
       for (const op of ops) opMap[op.slug] = op;
       const rMap: Record<string, RouteBasic> = {};
       for (const rt of rts) rMap[`${rt.countryCode}:${rt.operatorSlug}:${rt.transactionType}`] = rt;
+      const capabilityMap: Record<string, string[]> = {};
+      for (const capability of caps) {
+        capabilityMap[`${capability.countryCode}:${capability.operatorSlug}`] = capability.gatewayIds;
+      }
       setCountries(ctrs);
       setOperatorMap(opMap);
       setGateways(d.gateways ?? []);
       setRouteMap(rMap);
+      setRouteCapabilities(capabilityMap);
       const exp: Record<string, boolean> = {};
       ctrs.slice(0, 6).forEach(c => { exp[c.code] = true; });
       setExpanded(exp);
@@ -284,6 +294,13 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
   ) => {
     const rowKey = `${countryCode}:${operatorSlug}`;
     const routeKey = `${countryCode}:${operatorSlug}:deposit`;
+    const existingRoute = routeMap[routeKey];
+    const nextSecondary = primaryGatewayId === null
+      ? null
+      : secondaryGatewayId !== undefined ? secondaryGatewayId : (existingRoute?.secondaryGatewayId ?? null);
+    const nextTertiary = primaryGatewayId === null
+      ? null
+      : tertiaryGatewayId !== undefined ? tertiaryGatewayId : (existingRoute?.tertiaryGatewayId ?? null);
     setRouteMap(prev => {
       const ex = prev[routeKey];
       return {
@@ -291,8 +308,8 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
         [routeKey]: {
           ...(ex ?? { id: "", countryCode, operatorSlug, transactionType: "deposit", active: true, maintenanceMode: false, maintenanceMessage: null }),
           primaryGatewayId,
-          secondaryGatewayId: secondaryGatewayId !== undefined ? secondaryGatewayId : (ex?.secondaryGatewayId ?? null),
-          tertiaryGatewayId: tertiaryGatewayId !== undefined ? tertiaryGatewayId : (ex?.tertiaryGatewayId ?? null),
+          secondaryGatewayId: nextSecondary,
+          tertiaryGatewayId: nextTertiary,
         } as RouteBasic,
       };
     });
@@ -303,8 +320,12 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
         body: JSON.stringify({
           countryCode, operatorSlug, transactionType: "deposit",
           primaryGatewayId,
-          ...(secondaryGatewayId !== undefined && { secondaryGatewayId }),
-          ...(tertiaryGatewayId !== undefined && { tertiaryGatewayId }),
+          ...(primaryGatewayId === null || secondaryGatewayId !== undefined
+            ? { secondaryGatewayId: nextSecondary }
+            : {}),
+          ...(primaryGatewayId === null || tertiaryGatewayId !== undefined
+            ? { tertiaryGatewayId: nextTertiary }
+            : {}),
         }),
       });
       const d = await r.json();
@@ -320,6 +341,44 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
       void load();
     } finally {
       setSaving(p => { const n = { ...p }; delete n[rowKey]; return n; });
+    }
+  };
+
+  const applyGatewayToCountry = async (country: CountryEntry) => {
+    const gatewayId = bulkGatewayByCountry[country.code];
+    const gateway = gateways.find(item => item.id === gatewayId);
+    if (!gateway || country.operatorSlugs.length === 0) return;
+    const operatorCount = country.operatorSlugs.length;
+    const confirmed = window.confirm(
+      `Définir ${gateway.name} comme passerelle principale pour les ${operatorCount} opérateurs de ${country.name} ? Les passerelles de secours existantes seront supprimées.`,
+    );
+    if (!confirmed) return;
+
+    setBulkSaving(previous => ({ ...previous, [country.code]: true }));
+    try {
+      const response = await apiFetch(`${BASE()}/admin/payment-routing/routes/bulk-country`, {
+        method: "POST",
+        headers: H(),
+        body: JSON.stringify({ countryCode: country.code, primaryGatewayId: gatewayId }),
+      });
+      const payload = await response.json() as { routes?: RouteBasic[] };
+      setRouteMap(previous => {
+        const next = { ...previous };
+        for (const route of payload.routes ?? []) {
+          next[`${route.countryCode}:${route.operatorSlug}:${route.transactionType}`] = route;
+        }
+        return next;
+      });
+      toast.add("success", `${gateway.name} affecté à ${operatorCount} opérateurs de ${country.name}`);
+      setBulkGatewayByCountry(previous => ({ ...previous, [country.code]: "" }));
+    } catch (error) {
+      toast.add("error", (error as Error).message || "Impossible d’affecter ce fournisseur au pays");
+    } finally {
+      setBulkSaving(previous => {
+        const next = { ...previous };
+        delete next[country.code];
+        return next;
+      });
     }
   };
 
@@ -466,6 +525,12 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
       <div className="space-y-3">
         {visibleCountries.map(country => {
           const isOpen = expanded[country.code] ?? false;
+          const commonGatewayIds = country.operatorSlugs.length > 0
+            ? country.operatorSlugs
+              .map(slug => routeCapabilities[`${country.code}:${slug}`] ?? [])
+              .reduce((common, ids) => common.filter(id => ids.includes(id)))
+            : [];
+          const bulkGatewayOptions = activeGateways.filter(gateway => commonGatewayIds.includes(gateway.id));
           const configuredCount = country.operatorSlugs.filter(s => routeMap[`${country.code}:${s}:deposit`]?.primaryGatewayId != null).length;
           const total = country.operatorSlugs.length;
           const pct = total > 0 ? Math.round((configuredCount / total) * 100) : 0;
@@ -515,6 +580,40 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
                     className="overflow-hidden"
                   >
                     <div className="px-4 pb-4 border-t border-zinc-800/60">
+                      <div className="flex flex-col gap-2 rounded-xl border border-violet-500/15 bg-violet-500/5 p-3 sm:flex-row sm:items-end">
+                        <div className="flex-1">
+                          <label className="mb-1 block text-[11px] font-semibold text-violet-200">
+                            Affecter une passerelle à tout le pays
+                          </label>
+                          <select
+                            value={bulkGatewayByCountry[country.code] ?? ""}
+                            onChange={event => setBulkGatewayByCountry(previous => ({
+                              ...previous,
+                              [country.code]: event.target.value,
+                            }))}
+                            className="w-full rounded-lg border border-zinc-700/60 bg-zinc-900 px-3 py-2 text-xs text-white focus:border-violet-500/60 focus:outline-none"
+                          >
+                            <option value="">Choisir un fournisseur compatible…</option>
+                            {bulkGatewayOptions.map(gateway => (
+                              <option key={gateway.id} value={gateway.id}>{gateway.name}</option>
+                            ))}
+                          </select>
+                          {bulkGatewayOptions.length === 0 && (
+                            <p className="mt-1 text-[10px] text-zinc-500">
+                              Aucun fournisseur actif ne prend en charge tous les opérateurs de ce pays.
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          onClick={() => void applyGatewayToCountry(country)}
+                          disabled={!bulkGatewayByCountry[country.code] || bulkSaving[country.code] || bulkGatewayOptions.length === 0}
+                          className="flex items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {bulkSaving[country.code] && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          Appliquer au pays
+                        </button>
+                      </div>
+
                       {/* Legend */}
                       <div className="flex items-center gap-2 py-3 mb-1">
                         <span className="text-[11px] text-zinc-600 font-semibold uppercase tracking-wider">Opérateur</span>
@@ -531,6 +630,8 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
                           const isSaving = saving[rowKey] ?? false;
                           const isSaved = savedOk[rowKey] ?? false;
                           const operator = operatorMap[slug];
+                          const compatibleGatewayIds = routeCapabilities[rowKey] ?? [];
+                          const operatorGateways = activeGateways.filter(gateway => compatibleGatewayIds.includes(gateway.id));
 
                           return (
                             <div key={slug} className={`flex items-center gap-3 p-3 rounded-xl border transition-all flex-wrap ${route?.maintenanceMode ? "bg-amber-500/5 border-amber-500/20" : "bg-zinc-800/30 border-zinc-800/60 hover:border-zinc-700/60"}`}>
@@ -555,10 +656,10 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
 
                               {/* Gateway buttons */}
                               <div className="flex items-center gap-2 flex-wrap flex-1">
-                                {activeGateways.length === 0 ? (
-                                  <span className="text-xs text-zinc-600 italic">Aucun fournisseur actif</span>
+                                {operatorGateways.length === 0 ? (
+                                  <span className="text-xs text-zinc-600 italic">Aucun fournisseur compatible et actif</span>
                                 ) : (
-                                  activeGateways.map(gw => {
+                                  operatorGateways.map(gw => {
                                     const isActive = route?.primaryGatewayId === gw.id;
                                     const col = gwColor(gw.slug);
                                     return (
@@ -636,6 +737,7 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
                               const routeKey = `${country.code}:${slug}:deposit`;
                               const route = routeMap[routeKey];
                               const operator = operatorMap[slug];
+                              const compatibleGatewayIds = routeCapabilities[`${country.code}:${slug}`] ?? [];
                               return (
                                 <div key={slug} className="flex items-center gap-3 flex-wrap p-3 bg-zinc-800/30 rounded-xl">
                                   <span className="text-xs text-zinc-300 font-bold w-24 flex-shrink-0">{operator?.name ?? slug}</span>
@@ -647,7 +749,7 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
                                       className="bg-zinc-800 border border-zinc-700/60 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500/60"
                                     >
                                       <option value="">— Aucun —</option>
-                                      {gateways.filter(g => g.id !== route?.primaryGatewayId).map(g => (
+                                      {gateways.filter(g => compatibleGatewayIds.includes(g.id) && g.id !== route?.primaryGatewayId).map(g => (
                                         <option key={g.id} value={g.id}>{g.name}{!g.active ? " ✗" : ""}</option>
                                       ))}
                                     </select>
@@ -660,7 +762,7 @@ function RoutingSection({ toast }: { toast: ReturnType<typeof useToast> }) {
                                       className="bg-zinc-800 border border-zinc-700/60 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500/60"
                                     >
                                       <option value="">— Aucun —</option>
-                                      {gateways.filter(g => g.id !== route?.primaryGatewayId && g.id !== route?.secondaryGatewayId).map(g => (
+                                      {gateways.filter(g => compatibleGatewayIds.includes(g.id) && g.id !== route?.primaryGatewayId && g.id !== route?.secondaryGatewayId).map(g => (
                                         <option key={g.id} value={g.id}>{g.name}{!g.active ? " ✗" : ""}</option>
                                       ))}
                                     </select>

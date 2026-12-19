@@ -48,6 +48,15 @@ function canonicalOperator(operatorSlug: string): string {
   return slug;
 }
 
+export function isSupportedBanffPayCollectionRoute(
+  countryCode: string,
+  operatorSlug: string,
+): boolean {
+  const country = countryCode.trim().toUpperCase();
+  const operator = canonicalOperator(operatorSlug);
+  return Boolean(COLLECTION_CONFIG[country]?.[operator]);
+}
+
 function getIvoryCoastProvider(operator: string): string {
   const envName = `BANFFPAY_PROVIDER_CODE_CI_${operator.toUpperCase()}`;
   const value = process.env[envName]?.trim();

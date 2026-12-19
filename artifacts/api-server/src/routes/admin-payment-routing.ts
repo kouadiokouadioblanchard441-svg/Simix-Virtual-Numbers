@@ -15,6 +15,10 @@ import {
 } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
+import {
+  getGatewayRouteCompatibilityError,
+  validateGatewayRouteAssignment,
+} from "../lib/payment-routing-compatibility";
 
 const router: IRouter = Router();
 router.use(requireAdminJwt);
@@ -33,6 +37,42 @@ const supportedGatewaySlugs = new Set(["clapay", "banffpay", "feexpay"]);
 
 function isSupportedGatewaySlug(slug: string): boolean {
   return supportedGatewaySlugs.has(slug.toLowerCase());
+}
+
+async function getRouteAssignmentError(input: {
+  countryCode: string;
+  operatorSlug: string;
+  transactionType: string;
+  gatewayIds: Array<string | null | undefined>;
+}): Promise<string | null> {
+  const countryCode = input.countryCode.trim().toUpperCase();
+  const operatorSlug = input.operatorSlug.trim().toLowerCase();
+  const [countryRows, operatorRows, gateways] = await Promise.all([
+    db.select({ code: countriesTable.code }).from(countriesTable).where(eq(countriesTable.code, countryCode)).limit(1),
+    db.select().from(mobileOperatorsTable).where(eq(mobileOperatorsTable.slug, operatorSlug)).limit(1),
+    db.select({
+      id: paymentGatewaysTable.id,
+      slug: paymentGatewaysTable.slug,
+      type: paymentGatewaysTable.type,
+      active: paymentGatewaysTable.active,
+      supportedCountries: paymentGatewaysTable.supportedCountries,
+      supportedOperators: paymentGatewaysTable.supportedOperators,
+    }).from(paymentGatewaysTable),
+  ]);
+  if (!countryRows.length) return `Le pays ${countryCode} n’existe pas dans la configuration.`;
+  const operator = operatorRows[0];
+  if (!operator) return `L’opérateur ${operatorSlug} n’existe pas dans la configuration.`;
+  const operatorCountries = Array.isArray(operator.countryCodes)
+    ? operator.countryCodes.map(code => String(code).trim().toUpperCase())
+    : [];
+  if (!operatorCountries.includes(countryCode)) {
+    return `${operatorSlug.toUpperCase()} n’est pas associé au pays ${countryCode}.`;
+  }
+
+  return validateGatewayRouteAssignment({
+    ...input,
+    gateways,
+  });
 }
 
 function routeWithoutLegacyGatewayIds<T extends {
@@ -573,10 +613,20 @@ router.post("/admin/payment-routing/routes", requireAdmin, async (req: Request, 
     return;
   }
 
+  const type = transactionType || "deposit";
+  const gatewayIds = [primaryGatewayId ?? null, secondaryGatewayId ?? null, tertiaryGatewayId ?? null];
+  const assignmentError = await getRouteAssignmentError({
+    countryCode,
+    operatorSlug,
+    transactionType: type,
+    gatewayIds,
+  });
+  if (assignmentError) { res.status(400).json({ error: assignmentError }); return; }
+
   const [route] = await db.insert(paymentRoutesTable).values({
     countryCode: countryCode.trim().toUpperCase(),
     operatorSlug: operatorSlug.trim().toLowerCase(),
-    transactionType: transactionType || "deposit",
+    transactionType: type,
     primaryGatewayId: primaryGatewayId || null,
     secondaryGatewayId: secondaryGatewayId || null,
     tertiaryGatewayId: tertiaryGatewayId || null,
@@ -616,6 +666,13 @@ router.post("/admin/payment-routing/routes/upsert", requireAdmin, async (req: Re
   const cc = countryCode.trim().toUpperCase();
   const op = operatorSlug.trim().toLowerCase();
   const type = transactionType || "deposit";
+  const assignmentError = await getRouteAssignmentError({
+    countryCode: cc,
+    operatorSlug: op,
+    transactionType: type,
+    gatewayIds: [primaryGatewayId, secondaryGatewayId, tertiaryGatewayId],
+  });
+  if (assignmentError) { res.status(400).json({ error: assignmentError }); return; }
 
   const [existing] = await db
     .select()
@@ -670,6 +727,121 @@ router.post("/admin/payment-routing/routes/upsert", requireAdmin, async (req: Re
   res.json({ success: true, route });
 });
 
+router.post("/admin/payment-routing/routes/bulk-country", requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  const { countryCode, primaryGatewayId } = req.body as {
+    countryCode?: string;
+    primaryGatewayId?: string;
+  };
+  if (!countryCode?.trim() || !primaryGatewayId?.trim()) {
+    res.status(400).json({ error: "Pays et fournisseur principal requis" });
+    return;
+  }
+
+  const cc = countryCode.trim().toUpperCase();
+  const [countryRows, operators, existingRoutes, gateways] = await Promise.all([
+    db.select({ code: countriesTable.code }).from(countriesTable).where(eq(countriesTable.code, cc)).limit(1),
+    db.select().from(mobileOperatorsTable),
+    db.select().from(paymentRoutesTable).where(
+      and(eq(paymentRoutesTable.countryCode, cc), eq(paymentRoutesTable.transactionType, "deposit")),
+    ),
+    db.select({
+      id: paymentGatewaysTable.id,
+      slug: paymentGatewaysTable.slug,
+      type: paymentGatewaysTable.type,
+      active: paymentGatewaysTable.active,
+      supportedCountries: paymentGatewaysTable.supportedCountries,
+      supportedOperators: paymentGatewaysTable.supportedOperators,
+    }).from(paymentGatewaysTable),
+  ]);
+  if (!countryRows.length) { res.status(404).json({ error: `Le pays ${cc} n’existe pas dans la configuration.` }); return; }
+
+  const countryOperators = operators.filter(operator =>
+    Array.isArray(operator.countryCodes) &&
+    operator.countryCodes.some(code => String(code).trim().toUpperCase() === cc),
+  );
+  if (!countryOperators.length) {
+    res.status(400).json({ error: `Aucun opérateur n’est associé au pays ${cc}.` });
+    return;
+  }
+
+  const gatewayById = new Map(gateways.map(gateway => [gateway.id, gateway]));
+  const newPrimary = gatewayById.get(primaryGatewayId);
+  if (!newPrimary) { res.status(404).json({ error: "Fournisseur introuvable." }); return; }
+
+  const incompatibleOperators = countryOperators.flatMap(operator => {
+    const error = validateGatewayRouteAssignment({
+      countryCode: cc,
+      operatorSlug: operator.slug,
+      transactionType: "deposit",
+      gatewayIds: [primaryGatewayId, null, null],
+      gateways,
+    });
+    return error ? [{ operator: operator.name, error }] : [];
+  });
+  if (incompatibleOperators.length) {
+    res.status(400).json({
+      error: `Impossible d’appliquer ${newPrimary.slug} à tous les opérateurs de ${cc}.`,
+      incompatibleOperators,
+    });
+    return;
+  }
+
+  const existingByOperator = new Map(existingRoutes.map(route => [route.operatorSlug, route]));
+  const routes = await db.transaction(async tx => {
+    const changedRoutes = [];
+    for (const operator of countryOperators) {
+      const existing = existingByOperator.get(operator.slug);
+      let route;
+      if (existing) {
+        [route] = await tx.update(paymentRoutesTable)
+          .set({
+            primaryGatewayId,
+            secondaryGatewayId: null,
+            tertiaryGatewayId: null,
+            updatedAt: new Date(),
+          })
+          .where(eq(paymentRoutesTable.id, existing.id))
+          .returning();
+      } else {
+        [route] = await tx.insert(paymentRoutesTable).values({
+          countryCode: cc,
+          operatorSlug: operator.slug,
+          transactionType: "deposit",
+          primaryGatewayId,
+          secondaryGatewayId: null,
+          tertiaryGatewayId: null,
+          active: true,
+        }).returning();
+      }
+      if (!route) throw new Error(`Impossible de mettre à jour la route ${cc}/${operator.slug}.`);
+      changedRoutes.push(route);
+      await tx.insert(paymentRouteLogsTable).values({
+        routeId: route.id,
+        gatewayId: primaryGatewayId,
+        eventType: "country_bulk_gateway_switch",
+        status: "success",
+        adminId: adminId(req),
+        metadata: {
+          countryCode: cc,
+          operatorSlug: operator.slug,
+          previousPrimaryGatewayId: existing?.primaryGatewayId ?? null,
+          newPrimaryGatewayId: primaryGatewayId,
+          clearedFallbacks: Boolean(existing?.secondaryGatewayId || existing?.tertiaryGatewayId),
+        },
+      });
+    }
+    return changedRoutes;
+  });
+
+  logger.info({
+    countryCode: cc,
+    gatewayId: primaryGatewayId,
+    operatorCount: routes.length,
+    adminId: adminId(req),
+  }, "[payment-routing] Country routes switched in bulk");
+  res.json({ success: true, routes });
+});
+
 router.put("/admin/payment-routing/routes/:id", requireAdmin, async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params as Record<string, string>;
   const body = req.body as Partial<{
@@ -677,6 +849,24 @@ router.put("/admin/payment-routing/routes/:id", requireAdmin, async (req: Reques
     primaryGatewayId: string | null; secondaryGatewayId: string | null; tertiaryGatewayId: string | null;
     active: boolean; maintenanceMode: boolean; maintenanceMessage: string; notes: string;
   }>;
+
+  const [existing] = await db.select().from(paymentRoutesTable).where(eq(paymentRoutesTable.id, id)).limit(1);
+  if (!existing) { res.status(404).json({ error: "Route introuvable" }); return; }
+  const countryCode = body.countryCode?.trim().toUpperCase() ?? existing.countryCode;
+  const operatorSlug = body.operatorSlug?.trim().toLowerCase() ?? existing.operatorSlug;
+  const transactionType = body.transactionType ?? existing.transactionType;
+  const gatewayIds = [
+    body.primaryGatewayId !== undefined ? body.primaryGatewayId : existing.primaryGatewayId,
+    body.secondaryGatewayId !== undefined ? body.secondaryGatewayId : existing.secondaryGatewayId,
+    body.tertiaryGatewayId !== undefined ? body.tertiaryGatewayId : existing.tertiaryGatewayId,
+  ];
+  const assignmentError = await getRouteAssignmentError({
+    countryCode,
+    operatorSlug,
+    transactionType,
+    gatewayIds,
+  });
+  if (assignmentError) { res.status(400).json({ error: assignmentError }); return; }
 
   const [route] = await db.update(paymentRoutesTable)
     .set({
@@ -718,6 +908,20 @@ router.delete("/admin/payment-routing/routes/:id", requireAdmin, async (req: Req
 router.post("/admin/payment-routing/routes/:id/switch", requireAdmin, async (req: Request, res: Response): Promise<void> => {
   const { id } = req.params as Record<string, string>;
   const { gatewayId } = req.body as { gatewayId: string };
+
+  if (typeof gatewayId !== "string" || !gatewayId.trim()) {
+    res.status(400).json({ error: "gatewayId requis" });
+    return;
+  }
+  const [existing] = await db.select().from(paymentRoutesTable).where(eq(paymentRoutesTable.id, id)).limit(1);
+  if (!existing) { res.status(404).json({ error: "Route introuvable" }); return; }
+  const assignmentError = await getRouteAssignmentError({
+    countryCode: existing.countryCode,
+    operatorSlug: existing.operatorSlug,
+    transactionType: existing.transactionType,
+    gatewayIds: [gatewayId, existing.secondaryGatewayId, existing.tertiaryGatewayId],
+  });
+  if (assignmentError) { res.status(400).json({ error: assignmentError }); return; }
 
   const [route] = await db.update(paymentRoutesTable)
     .set({ primaryGatewayId: gatewayId, updatedAt: new Date() })
@@ -799,6 +1003,9 @@ router.get("/admin/payment-routing/matrix", requireAdmin, async (_req: Request, 
       id: paymentGatewaysTable.id,
       name: paymentGatewaysTable.name,
       slug: paymentGatewaysTable.slug,
+      type: paymentGatewaysTable.type,
+      supportedCountries: paymentGatewaysTable.supportedCountries,
+      supportedOperators: paymentGatewaysTable.supportedOperators,
       active: paymentGatewaysTable.active,
       logoUrl: paymentGatewaysTable.logoUrl,
       testMode: paymentGatewaysTable.testMode,
@@ -834,7 +1041,22 @@ router.get("/admin/payment-routing/matrix", requireAdmin, async (_req: Request, 
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  res.json({ countries: countryList, operators, gateways, routes });
+  const routeCapabilities = countryList.flatMap(country =>
+    country.operatorSlugs.map(operatorSlug => ({
+      countryCode: country.code,
+      operatorSlug,
+      gatewayIds: allGateways
+        .filter(gateway => getGatewayRouteCompatibilityError({
+          countryCode: country.code,
+          operatorSlug,
+          transactionType: "deposit",
+          gateway,
+        }) === null)
+        .map(gateway => gateway.id),
+    })),
+  );
+
+  res.json({ countries: countryList, operators, gateways, routes, routeCapabilities });
 });
 
 /* ═══════════════════════════════════════════════════════

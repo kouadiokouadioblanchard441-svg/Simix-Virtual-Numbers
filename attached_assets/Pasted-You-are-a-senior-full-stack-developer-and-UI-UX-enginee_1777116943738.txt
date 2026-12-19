@@ -36,7 +36,7 @@ TECH STACK:
 - Backend: Node.js (Express)
 - Database: MongoDB
 - State management: simple React state or context
-- API integration ready (for PawaPay or similar)
+- API integration ready for configured payment providers
 
 ---
 
