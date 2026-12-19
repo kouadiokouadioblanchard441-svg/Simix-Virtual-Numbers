@@ -5,6 +5,7 @@ import { db, migrationDb, systemSettingsTable } from "@workspace/db";
 import { logger } from "./lib/logger";
 import { startFiveSimPoller } from "./lib/fivesim-poller";
 import { emailService } from "./lib/email-service";
+import { startAmoinAgentWorker } from "./lib/amoin-agent";
 import { startFiveSimSyncScheduler, syncFiveSimCountries, syncFiveSimProducts } from "./lib/fivesim-sync";
 import { startClapayReconciliation } from "./lib/clapay-reconciliation";
 import { startBanffPayReconciliation } from "./lib/banffpay-reconciliation";
@@ -119,6 +120,7 @@ async function start(): Promise<void> {
         startBanffPayReconciliation();
         startPayoutReconciliation();
         emailService.startBackgroundWorkers();
+        startAmoinAgentWorker();
 
         void (async () => {
           try {

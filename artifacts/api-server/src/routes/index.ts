@@ -15,6 +15,7 @@ import adminSupportRouter from "./admin-support";
 import adminAuthRouter from "./admin-auth";
 import adminNotificationsRouter from "./admin-notifications";
 import adminEmailsRouter from "./admin-emails";
+import amoinRouter from "./amoin";
 import adminPaymentRoutingRouter from "./admin-payment-routing";
 import adminFiveSimRouter from "./admin-fivesim";
 import adminReferralWithdrawalsRouter from "./admin-referral-withdrawals";
@@ -58,6 +59,8 @@ router.use(otpRouter);
 router.use(forgotPasswordRouter);
 router.use(referralRouter);
 router.use(pushSubscriptionsRouter);
+// Keep dedicated admin routes mounted before the catch-all admin router.
+router.use(amoinRouter);
 router.use(adminEmailProvidersRouter);
 router.use(adminRouter);
 router.use(adminSupportRouter);

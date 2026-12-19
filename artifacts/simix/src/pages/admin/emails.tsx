@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const TEMPLATE_TYPES = [
+  { value: "amoin_monthly", label: "Amoin", icon: Megaphone, color: "text-violet-400", accent: "#8b5cf6" },
   { value: "info",         label: "Information", icon: Info,      color: "text-violet-400", accent: "#7c3aed" },
   { value: "security",     label: "Sécurité",    icon: Shield,    color: "text-red-400",    accent: "#ef4444" },
   { value: "bonus",        label: "Bonus",       icon: Gift,      color: "text-green-400",  accent: "#22c55e" },
@@ -870,6 +871,229 @@ function EmailProviderWarning() {
   );
 }
 
+type AmoinConfig = {
+  enabled: boolean;
+  paymentFollowupsEnabled: boolean;
+  paymentFollowupHours: number;
+  monthlyCampaignsEnabled: boolean;
+  monthlyDailyLimit: number;
+  monthlyTopic: string;
+};
+
+function AmoinControlPanel() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [form, setForm] = useState<AmoinConfig | null>(null);
+  const [groqApiKeyDraft, setGroqApiKeyDraft] = useState("");
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["amoin-config"],
+    queryFn: () => adminApi.getAmoinConfig(),
+    refetchInterval: 30000,
+  });
+
+  useEffect(() => {
+    if (data) setForm(data.config);
+  }, [data]);
+
+  const saveMutation = useMutation({
+    mutationFn: () => adminApi.updateAmoinConfig({
+      ...form!,
+      ...(groqApiKeyDraft.trim() ? { groqApiKey: groqApiKeyDraft.trim() } : {}),
+    }),
+    onSuccess: () => {
+      setGroqApiKeyDraft("");
+      toast({ title: "Configuration d’Amoin enregistrée" });
+      void qc.invalidateQueries({ queryKey: ["amoin-config"] });
+    },
+    onError: (error: Error) => toast({
+      title: "Configuration non enregistrée",
+      description: error.message,
+      variant: "destructive",
+    }),
+  });
+
+  const update = <K extends keyof AmoinConfig>(key: K, value: AmoinConfig[K]) => {
+    setForm(current => current ? { ...current, [key]: value } : current);
+  };
+  const ready = !!data?.readiness.encryptionConfigured
+    && !!data?.readiness.groqConfigured
+    && !!data?.readiness.emailConfigured;
+
+  return (
+    <section className="rounded-2xl border border-violet-500/20 bg-gradient-to-br from-violet-950/35 to-zinc-900/70 p-5 space-y-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-white font-semibold flex items-center gap-2">
+            <Megaphone className="w-4 h-4 text-violet-300" />
+            Agent Amoin
+          </h2>
+          <p className="text-xs text-zinc-400 mt-1">
+            Relances de recharge et campagnes professionnelles générées par Groq.
+          </p>
+        </div>
+        <span className={cn(
+          "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+          form?.enabled
+            ? "border-green-500/30 bg-green-500/10 text-green-300"
+            : "border-zinc-600/40 bg-zinc-700/30 text-zinc-400"
+        )}>
+          {form?.enabled ? "Activé pour Plesk" : "En pause"}
+        </span>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-violet-400" /></div>
+      ) : isError || !form || !data ? (
+        <p className="text-sm text-red-300" role="alert">Impossible de charger les réglages d’Amoin.</p>
+      ) : (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-3">
+              <p className="text-[11px] text-zinc-500">Dépôts en attente concernés</p>
+              <p className="text-lg font-semibold text-white mt-1">{data.stats.stalePendingDeposits.toLocaleString("fr-FR")}</p>
+            </div>
+            <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-3">
+              <p className="text-[11px] text-zinc-500">Échecs de recharge récents</p>
+              <p className="text-lg font-semibold text-white mt-1">{data.stats.failedRecentDeposits.toLocaleString("fr-FR")}</p>
+            </div>
+            <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-3">
+              <p className="text-[11px] text-zinc-500">Campagnes Amoin en cours</p>
+              <p className="text-lg font-semibold text-white mt-1">{data.stats.activeCampaigns.toLocaleString("fr-FR")}</p>
+            </div>
+          </div>
+
+          <div className={cn(
+            "rounded-xl border px-3 py-2.5 text-xs",
+            ready ? "border-green-500/20 bg-green-500/5 text-green-200" : "border-amber-500/20 bg-amber-500/5 text-amber-200"
+          )}>
+            {ready
+              ? "Clé Groq chiffrée, modèle Groq et fournisseur e-mail actif."
+              : `Configuration manquante : ${!data.readiness.encryptionConfigured ? "ENCRYPTION_KEY partagée" : ""}${!data.readiness.encryptionConfigured && !data.readiness.groqConfigured ? ", " : ""}${!data.readiness.groqConfigured ? "clé Groq Amoin" : ""}${!data.readiness.groqModelConfigured ? ", modèle Groq dans Support IA" : ""}${!data.readiness.emailConfigured ? ", fournisseur e-mail actif" : ""}.`}
+          </div>
+
+          <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-4 space-y-2">
+            <label htmlFor="amoin-groq-key" className="block text-sm text-white font-medium">Clé API Groq d’Amoin</label>
+            <p className="text-[11px] text-zinc-500">
+              {data.readiness.groqApiKeyMasked
+                ? `Clé enregistrée : ${data.readiness.groqApiKeyMasked}. Saisissez une nouvelle clé uniquement pour la remplacer.`
+                : "La clé sera chiffrée avant son enregistrement et ne sera plus affichée."}
+              {" "}Le modèle reste celui configuré dans Support IA.
+            </p>
+            <input
+              id="amoin-groq-key"
+              type="password"
+              autoComplete="new-password"
+              value={groqApiKeyDraft}
+              onChange={event => setGroqApiKeyDraft(event.target.value)}
+              placeholder={data.readiness.groqApiKeyMasked ? "Laisser vide pour conserver la clé" : "Clé API Groq"}
+              maxLength={500}
+              className="block w-full rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60"
+            />
+          </div>
+
+          <label className="flex items-center gap-3 rounded-xl border border-zinc-700/40 bg-black/15 px-3 py-3">
+            <input
+              type="checkbox"
+              checked={form.enabled}
+              disabled={!ready}
+              onChange={event => update("enabled", event.target.checked)}
+              className="h-4 w-4 accent-violet-500"
+            />
+            <span>
+              <span className="block text-sm text-white font-medium">Activer Amoin de façon autonome</span>
+              <span className="block text-[11px] text-zinc-500 mt-0.5">Le worker tourne côté serveur en production; l’aperçu Replit n’envoie aucun e-mail automatique.</span>
+            </span>
+          </label>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-4 space-y-3">
+              <label className="flex items-center gap-2 text-sm text-white font-medium">
+                <input
+                  type="checkbox"
+                  checked={form.paymentFollowupsEnabled}
+                  disabled={!form.enabled}
+                  onChange={event => update("paymentFollowupsEnabled", event.target.checked)}
+                  className="h-4 w-4 accent-violet-500"
+                />
+                Relances de recharge
+              </label>
+              <p className="text-[11px] leading-relaxed text-zinc-500">Une relance est envoyée après un échec confirmé ou après le délai choisi si le paiement est toujours en attente.</p>
+              <label className="block text-xs text-zinc-400">
+                Délai avant relance d’un paiement en attente
+                <span className="mt-1.5 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={72}
+                    value={form.paymentFollowupHours}
+                    disabled={!form.enabled || !form.paymentFollowupsEnabled}
+                    onChange={event => update("paymentFollowupHours", Math.max(1, Math.min(72, Number(event.target.value) || 1)))}
+                    className="w-24 rounded-lg border border-zinc-600/50 bg-zinc-900 px-3 py-2 text-sm text-white"
+                  />
+                  <span>heures</span>
+                </span>
+              </label>
+            </div>
+
+            <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-4 space-y-3">
+              <label className="flex items-center gap-2 text-sm text-white font-medium">
+                <input
+                  type="checkbox"
+                  checked={form.monthlyCampaignsEnabled}
+                  disabled={!form.enabled}
+                  onChange={event => update("monthlyCampaignsEnabled", event.target.checked)}
+                  className="h-4 w-4 accent-violet-500"
+                />
+                Campagne promotionnelle mensuelle
+              </label>
+              <p className="text-[11px] leading-relaxed text-zinc-500">Amoin prépare une campagne chaque mois et la distribue par lots quotidiens jusqu’à traiter les destinataires éligibles.</p>
+              <label className="block text-xs text-zinc-400">
+                Destinataires maximum par jour
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={form.monthlyDailyLimit}
+                  disabled={!form.enabled || !form.monthlyCampaignsEnabled}
+                  onChange={event => update("monthlyDailyLimit", Math.max(1, Math.min(500, Number(event.target.value) || 1)))}
+                  className="mt-1.5 block w-28 rounded-lg border border-zinc-600/50 bg-zinc-900 px-3 py-2 text-sm text-white"
+                />
+              </label>
+            </div>
+          </div>
+
+          <label className="block text-xs text-zinc-400">
+            Thème que Groq doit développer
+            <textarea
+              value={form.monthlyTopic}
+              disabled={!form.enabled || !form.monthlyCampaignsEnabled}
+              onChange={event => update("monthlyTopic", event.target.value.slice(0, 500))}
+              maxLength={500}
+              rows={3}
+              className="mt-1.5 block w-full resize-y rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60 disabled:opacity-50"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-700/40 pt-4">
+            <p className="text-[11px] text-zinc-500">
+              Dernière campagne : {data.lastCampaignMonth ?? "aucune"}
+            </p>
+            <button
+              type="button"
+              onClick={() => saveMutation.mutate()}
+              disabled={saveMutation.isPending || !form.monthlyTopic.trim()}
+              className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Settings className="w-4 h-4" />}
+              Enregistrer les réglages
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function AdminEmails() {
   return (
     <AdminGuard>
@@ -886,6 +1110,7 @@ export default function AdminEmails() {
           </div>
 
           <EmailProviderWarning />
+          <AmoinControlPanel />
           <StatsSection />
           <ComposeForm />
           <CampaignsList />

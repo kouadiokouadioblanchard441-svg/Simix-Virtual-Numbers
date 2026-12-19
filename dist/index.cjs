@@ -15245,11 +15245,11 @@ var require_mime_types = __commonJS({
       }
       return exts[0];
     }
-    function lookup(path6) {
-      if (!path6 || typeof path6 !== "string") {
+    function lookup(path7) {
+      if (!path7 || typeof path7 !== "string") {
         return false;
       }
-      var extension2 = extname("x." + path6).toLowerCase().slice(1);
+      var extension2 = extname("x." + path7).toLowerCase().slice(1);
       if (!extension2) {
         return false;
       }
@@ -18750,8 +18750,8 @@ var require_escape_html = __commonJS({
   "node_modules/.pnpm/escape-html@1.0.3/node_modules/escape-html/index.js"(exports2, module2) {
     "use strict";
     var matchHtmlRegExp = /["'&<>]/;
-    module2.exports = escapeHtml3;
-    function escapeHtml3(string4) {
+    module2.exports = escapeHtml4;
+    function escapeHtml4(string4) {
       var str = "" + string4;
       var match2 = matchHtmlRegExp.exec(str);
       if (!match2) {
@@ -18882,13 +18882,13 @@ var require_finalhandler = __commonJS({
     "use strict";
     var debug = require_src()("finalhandler");
     var encodeUrl = require_encodeurl();
-    var escapeHtml3 = require_escape_html();
+    var escapeHtml4 = require_escape_html();
     var onFinished = require_on_finished();
     var parseUrl = require_parseurl();
     var statuses = require_statuses();
     var isFinished = onFinished.isFinished;
     function createHtmlDocument(message) {
-      var body = escapeHtml3(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;");
+      var body = escapeHtml4(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;");
       return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Error</title>\n</head>\n<body>\n<pre>' + body + "</pre>\n</body>\n</html>\n";
     }
     module2.exports = finalhandler;
@@ -19008,13 +19008,13 @@ var require_view = __commonJS({
   "node_modules/.pnpm/express@5.3.0/node_modules/express/lib/view.js"(exports2, module2) {
     "use strict";
     var debug = require_src()("express:view");
-    var path6 = require("node:path");
+    var path7 = require("node:path");
     var fs6 = require("node:fs");
-    var dirname = path6.dirname;
-    var basename3 = path6.basename;
-    var extname = path6.extname;
-    var join = path6.join;
-    var resolve = path6.resolve;
+    var dirname = path7.dirname;
+    var basename3 = path7.basename;
+    var extname = path7.extname;
+    var join = path7.join;
+    var resolve = path7.resolve;
     module2.exports = View2;
     function View2(name2, options) {
       var opts = options || {};
@@ -19043,17 +19043,17 @@ var require_view = __commonJS({
       this.path = this.lookup(fileName);
     }
     View2.prototype.lookup = function lookup(name2) {
-      var path7;
+      var path8;
       var roots = [].concat(this.root);
       debug('lookup "%s"', name2);
-      for (var i2 = 0; i2 < roots.length && !path7; i2++) {
+      for (var i2 = 0; i2 < roots.length && !path8; i2++) {
         var root = roots[i2];
         var loc = resolve(root, name2);
         var dir = dirname(loc);
         var file2 = basename3(loc);
-        path7 = this.resolve(dir, file2);
+        path8 = this.resolve(dir, file2);
       }
-      return path7;
+      return path8;
     };
     View2.prototype.render = function render2(options, callback) {
       var sync = true;
@@ -19075,21 +19075,21 @@ var require_view = __commonJS({
     };
     View2.prototype.resolve = function resolve2(dir, file2) {
       var ext = this.ext;
-      var path7 = join(dir, file2);
-      var stat2 = tryStat(path7);
+      var path8 = join(dir, file2);
+      var stat2 = tryStat(path8);
       if (stat2 && stat2.isFile()) {
-        return path7;
+        return path8;
       }
-      path7 = join(dir, basename3(file2, ext), "index" + ext);
-      stat2 = tryStat(path7);
+      path8 = join(dir, basename3(file2, ext), "index" + ext);
+      stat2 = tryStat(path8);
       if (stat2 && stat2.isFile()) {
-        return path7;
+        return path8;
       }
     };
-    function tryStat(path7) {
-      debug('stat "%s"', path7);
+    function tryStat(path8) {
+      debug('stat "%s"', path8);
       try {
-        return fs6.statSync(path7);
+        return fs6.statSync(path8);
       } catch (e2) {
         return void 0;
       }
@@ -20217,15 +20217,15 @@ function parse(str, options = {}) {
   let index2 = 0;
   function consumeUntil(end) {
     const output2 = [];
-    let path6 = "";
+    let path7 = "";
     function writePath() {
-      if (!path6)
+      if (!path7)
         return;
       output2.push({
         type: "text",
-        value: encodePath(path6)
+        value: encodePath(path7)
       });
-      path6 = "";
+      path7 = "";
     }
     while (index2 < chars.length) {
       const char2 = chars[index2++];
@@ -20237,7 +20237,7 @@ function parse(str, options = {}) {
         if (index2 === chars.length) {
           throw new PathError(`Unexpected end after \\ at index ${index2}`, str);
         }
-        path6 += chars[index2++];
+        path7 += chars[index2++];
         continue;
       }
       if (char2 === ":" || char2 === "*") {
@@ -20281,7 +20281,7 @@ function parse(str, options = {}) {
       if ("}()[]+?!".includes(char2)) {
         throw new PathError(`Unexpected ${char2} at index ${index2 - 1}`, str);
       }
-      path6 += char2;
+      path7 += char2;
     }
     if (end) {
       throw new PathError(`Unexpected end at index ${index2}, expected ${end}`, str);
@@ -20294,17 +20294,17 @@ function parse(str, options = {}) {
     originalPath: str
   };
 }
-function compile(path6, options = {}) {
+function compile(path7, options = {}) {
   const { encode: encode3 = encodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
-  const data = typeof path6 === "object" ? path6 : parse(path6, options);
+  const data = typeof path7 === "object" ? path7 : parse(path7, options);
   const fn = tokensToFunction(data.tokens, delimiter, encode3);
-  return function path7(params = {}) {
+  return function path8(params = {}) {
     const missing = [];
-    const path8 = fn(params, missing);
+    const path9 = fn(params, missing);
     if (missing.length) {
       throw new TypeError(`Missing parameters: ${missing.join(", ")}`);
     }
-    return path8;
+    return path9;
   };
 }
 function tokensToFunction(tokens, delimiter, encode3) {
@@ -20369,9 +20369,9 @@ function tokenToFunction(token, delimiter, encode3) {
     return encodeValue(value);
   };
 }
-function match(path6, options = {}) {
+function match(path7, options = {}) {
   const { decode: decode4 = decodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
-  const { regexp, keys } = pathToRegexp(path6, options);
+  const { regexp, keys } = pathToRegexp(path7, options);
   const decoders = keys.map((key) => {
     if (decode4 === false)
       return NOOP_VALUE;
@@ -20383,7 +20383,7 @@ function match(path6, options = {}) {
     const m2 = regexp.exec(input2);
     if (!m2)
       return false;
-    const path7 = m2[0];
+    const path8 = m2[0];
     const params = /* @__PURE__ */ Object.create(null);
     for (let i2 = 1; i2 < m2.length; i2++) {
       if (m2[i2] === void 0)
@@ -20392,21 +20392,21 @@ function match(path6, options = {}) {
       const decoder = decoders[i2 - 1];
       params[key.name] = decoder(m2[i2]);
     }
-    return { path: path7, params };
+    return { path: path8, params };
   };
 }
-function pathToRegexp(path6, options = {}) {
+function pathToRegexp(path7, options = {}) {
   const { delimiter = DEFAULT_DELIMITER, end = true, sensitive = false, trailing = true } = options;
   const keys = [];
   let source = "";
   let combinations = 0;
-  function process2(path7) {
-    if (Array.isArray(path7)) {
-      for (const p of path7)
+  function process2(path8) {
+    if (Array.isArray(path8)) {
+      for (const p of path8)
         process2(p);
       return;
     }
-    const data = typeof path7 === "object" ? path7 : parse(path7, options);
+    const data = typeof path8 === "object" ? path8 : parse(path8, options);
     flatten(data.tokens, 0, [], (tokens) => {
       if (combinations >= 256) {
         throw new PathError("Too many path combinations", data.originalPath);
@@ -20417,7 +20417,7 @@ function pathToRegexp(path6, options = {}) {
       combinations++;
     });
   }
-  process2(path6);
+  process2(path7);
   let pattern = `^(?:${source})`;
   pattern += end ? "$" : "(?=" + escape2(delimiter) + "|$)";
   return { regexp: new RegExp(pattern, sensitive ? "" : "i"), keys };
@@ -20593,18 +20593,18 @@ var require_layer = __commonJS({
     var TRAILING_SLASH_REGEXP = /\/+$/;
     var MATCHING_GROUP_REGEXP = /\((?:\?<(.*?)>)?(?!\?)/g;
     module2.exports = Layer;
-    function Layer(path6, options, fn) {
+    function Layer(path7, options, fn) {
       if (!(this instanceof Layer)) {
-        return new Layer(path6, options, fn);
+        return new Layer(path7, options, fn);
       }
-      debug("new %o", path6);
+      debug("new %o", path7);
       const opts = options || {};
       this.handle = fn;
       this.keys = [];
       this.name = fn.name || "<anonymous>";
       this.params = void 0;
       this.path = void 0;
-      this.slash = path6 === "/" && opts.end === false;
+      this.slash = path7 === "/" && opts.end === false;
       function matcher(_path) {
         if (_path instanceof RegExp) {
           const keys = [];
@@ -20643,7 +20643,7 @@ var require_layer = __commonJS({
           decode: decodeParam
         });
       }
-      this.matchers = Array.isArray(path6) ? path6.map(matcher) : [matcher(path6)];
+      this.matchers = Array.isArray(path7) ? path7.map(matcher) : [matcher(path7)];
     }
     Layer.prototype.handleError = function handleError(error62, req, res, next) {
       const fn = this.handle;
@@ -20683,9 +20683,9 @@ var require_layer = __commonJS({
         next(err);
       }
     };
-    Layer.prototype.match = function match2(path6) {
+    Layer.prototype.match = function match2(path7) {
       let match3;
-      if (path6 != null) {
+      if (path7 != null) {
         if (this.slash) {
           this.params = {};
           this.path = "";
@@ -20693,7 +20693,7 @@ var require_layer = __commonJS({
         }
         let i2 = 0;
         while (!match3 && i2 < this.matchers.length) {
-          match3 = this.matchers[i2](path6);
+          match3 = this.matchers[i2](path7);
           i2++;
         }
       }
@@ -20721,13 +20721,13 @@ var require_layer = __commonJS({
         throw err;
       }
     }
-    function loosen(path6) {
-      if (path6 instanceof RegExp || path6 === "/") {
-        return path6;
+    function loosen(path7) {
+      if (path7 instanceof RegExp || path7 === "/") {
+        return path7;
       }
-      return Array.isArray(path6) ? path6.map(function(p) {
+      return Array.isArray(path7) ? path7.map(function(p) {
         return loosen(p);
-      }) : String(path6).replace(TRAILING_SLASH_REGEXP, "");
+      }) : String(path7).replace(TRAILING_SLASH_REGEXP, "");
     }
   }
 });
@@ -20743,9 +20743,9 @@ var require_route = __commonJS({
     var flatten2 = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
     module2.exports = Route;
-    function Route(path6) {
-      debug("new %o", path6);
-      this.path = path6;
+    function Route(path7) {
+      debug("new %o", path7);
+      this.path = path7;
       this.stack = [];
       this.methods = /* @__PURE__ */ Object.create(null);
     }
@@ -20866,27 +20866,27 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten2 = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module2.exports = Router36;
+    module2.exports = Router37;
     module2.exports.Route = Route;
-    function Router36(options) {
-      if (!(this instanceof Router36)) {
-        return new Router36(options);
+    function Router37(options) {
+      if (!(this instanceof Router37)) {
+        return new Router37(options);
       }
       const opts = options || {};
-      function router36(req, res, next) {
-        router36.handle(req, res, next);
+      function router37(req, res, next) {
+        router37.handle(req, res, next);
       }
-      Object.setPrototypeOf(router36, this);
-      router36.caseSensitive = opts.caseSensitive;
-      router36.mergeParams = opts.mergeParams;
-      router36.params = {};
-      router36.strict = opts.strict;
-      router36.stack = [];
-      return router36;
+      Object.setPrototypeOf(router37, this);
+      router37.caseSensitive = opts.caseSensitive;
+      router37.mergeParams = opts.mergeParams;
+      router37.params = {};
+      router37.strict = opts.strict;
+      router37.stack = [];
+      return router37;
     }
-    Router36.prototype = function() {
+    Router37.prototype = function() {
     };
-    Router36.prototype.param = function param2(name2, fn) {
+    Router37.prototype.param = function param2(name2, fn) {
       if (!name2) {
         throw new TypeError("argument name is required");
       }
@@ -20906,7 +20906,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router36.prototype.handle = function handle(req, res, callback) {
+    Router37.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -20953,8 +20953,8 @@ var require_router = __commonJS({
         if (++sync > 100) {
           return setImmediate(next, err);
         }
-        const path6 = getPathname(req);
-        if (path6 == null) {
+        const path7 = getPathname(req);
+        if (path7 == null) {
           return done(layerError);
         }
         let layer;
@@ -20962,7 +20962,7 @@ var require_router = __commonJS({
         let route;
         while (match2 !== true && idx < stack.length) {
           layer = stack[idx++];
-          match2 = matchLayer(layer, path6);
+          match2 = matchLayer(layer, path7);
           route = layer.route;
           if (typeof match2 !== "boolean") {
             layerError = layerError || match2;
@@ -21000,18 +21000,18 @@ var require_router = __commonJS({
           } else if (route) {
             layer.handleRequest(req, res, next);
           } else {
-            trimPrefix(layer, layerError, layerPath, path6);
+            trimPrefix(layer, layerError, layerPath, path7);
           }
           sync = 0;
         });
       }
-      function trimPrefix(layer, layerError, layerPath, path6) {
+      function trimPrefix(layer, layerError, layerPath, path7) {
         if (layerPath.length !== 0) {
-          if (layerPath !== path6.substring(0, layerPath.length)) {
+          if (layerPath !== path7.substring(0, layerPath.length)) {
             next(layerError);
             return;
           }
-          const c = path6[layerPath.length];
+          const c = path7[layerPath.length];
           if (c && c !== "/") {
             next(layerError);
             return;
@@ -21033,9 +21033,9 @@ var require_router = __commonJS({
         }
       }
     };
-    Router36.prototype.use = function use(handler) {
+    Router37.prototype.use = function use(handler) {
       let offset = 0;
-      let path6 = "/";
+      let path7 = "/";
       if (typeof handler !== "function") {
         let arg = handler;
         while (Array.isArray(arg) && arg.length !== 0) {
@@ -21043,7 +21043,7 @@ var require_router = __commonJS({
         }
         if (typeof arg !== "function") {
           offset = 1;
-          path6 = handler;
+          path7 = handler;
         }
       }
       const callbacks = flatten2.call(slice.call(arguments, offset), Infinity);
@@ -21055,8 +21055,8 @@ var require_router = __commonJS({
         if (typeof fn !== "function") {
           throw new TypeError("argument handler must be a function");
         }
-        debug("use %o %s", path6, fn.name || "<anonymous>");
-        const layer = new Layer(path6, {
+        debug("use %o %s", path7, fn.name || "<anonymous>");
+        const layer = new Layer(path7, {
           sensitive: this.caseSensitive,
           strict: false,
           end: false
@@ -21066,9 +21066,9 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router36.prototype.route = function route(path6) {
-      const route2 = new Route(path6);
-      const layer = new Layer(path6, {
+    Router37.prototype.route = function route(path7) {
+      const route2 = new Route(path7);
+      const layer = new Layer(path7, {
         sensitive: this.caseSensitive,
         strict: this.strict,
         end: true
@@ -21081,8 +21081,8 @@ var require_router = __commonJS({
       return route2;
     };
     methods.concat("all").forEach(function(method) {
-      Router36.prototype[method] = function(path6) {
-        const route = this.route(path6);
+      Router37.prototype[method] = function(path7) {
+        const route = this.route(path7);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
       };
@@ -21111,9 +21111,9 @@ var require_router = __commonJS({
       const fqdnIndex = url3.substring(0, pathLength).indexOf("://");
       return fqdnIndex !== -1 ? url3.substring(0, url3.indexOf("/", 3 + fqdnIndex)) : void 0;
     }
-    function matchLayer(layer, path6) {
+    function matchLayer(layer, path7) {
       try {
-        return layer.match(path6);
+        return layer.match(path7);
       } catch (err) {
         return err;
       }
@@ -21264,13 +21264,13 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = require("node:path").resolve;
     var once = require_once();
-    var Router36 = require_router();
+    var Router37 = require_router();
     var slice = Array.prototype.slice;
     var flatten2 = Array.prototype.flat;
     var app2 = exports2 = module2.exports = {};
     var trustProxyDefaultSymbol = "@@symbol:trust_proxy_default";
     app2.init = function init() {
-      var router36 = null;
+      var router37 = null;
       this.cache = /* @__PURE__ */ Object.create(null);
       this.engines = /* @__PURE__ */ Object.create(null);
       this.settings = /* @__PURE__ */ Object.create(null);
@@ -21279,13 +21279,13 @@ var require_application = __commonJS({
         configurable: true,
         enumerable: true,
         get: function getrouter() {
-          if (router36 === null) {
-            router36 = new Router36({
+          if (router37 === null) {
+            router37 = new Router37({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
           }
-          return router36;
+          return router37;
         }
       });
     };
@@ -21341,7 +21341,7 @@ var require_application = __commonJS({
     };
     app2.use = function use(fn) {
       var offset = 0;
-      var path6 = "/";
+      var path7 = "/";
       if (typeof fn !== "function") {
         var arg = fn;
         while (Array.isArray(arg) && arg.length !== 0) {
@@ -21349,22 +21349,22 @@ var require_application = __commonJS({
         }
         if (typeof arg !== "function") {
           offset = 1;
-          path6 = fn;
+          path7 = fn;
         }
       }
       var fns = flatten2.call(slice.call(arguments, offset), Infinity);
       if (fns.length === 0) {
         throw new TypeError("app.use() requires a middleware function");
       }
-      var router36 = this.router;
+      var router37 = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router36.use(path6, fn2);
+          return router37.use(path7, fn2);
         }
-        debug(".use app under %s", path6);
-        fn2.mountpath = path6;
+        debug(".use app under %s", path7);
+        fn2.mountpath = path7;
         fn2.parent = this;
-        router36.use(path6, function mounted_app(req, res, next) {
+        router37.use(path7, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -21376,8 +21376,8 @@ var require_application = __commonJS({
       }, this);
       return this;
     };
-    app2.route = function route(path6) {
-      return this.router.route(path6);
+    app2.route = function route(path7) {
+      return this.router.route(path7);
     };
     app2.engine = function engine(ext, fn) {
       if (typeof fn !== "function") {
@@ -21420,7 +21420,7 @@ var require_application = __commonJS({
       }
       return this;
     };
-    app2.path = function path6() {
+    app2.path = function path7() {
       return this.parent ? this.parent.path() + this.mountpath : "";
     };
     app2.enabled = function enabled(setting) {
@@ -21436,17 +21436,17 @@ var require_application = __commonJS({
       return this.set(setting, false);
     };
     methods.forEach(function(method) {
-      app2[method] = function(path6) {
+      app2[method] = function(path7) {
         if (method === "get" && arguments.length === 1) {
-          return this.set(path6);
+          return this.set(path7);
         }
-        var route = this.route(path6);
+        var route = this.route(path7);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
       };
     });
-    app2.all = function all(path6) {
-      var route = this.route(path6);
+    app2.all = function all(path7) {
+      var route = this.route(path7);
       var args = slice.call(arguments, 1);
       for (var i2 = 0; i2 < methods.length; i2++) {
         route[methods[i2]].apply(route, args);
@@ -22292,7 +22292,7 @@ var require_request = __commonJS({
       var subdomains2 = !isIP2(hostname3) ? hostname3.split(".").reverse() : [hostname3];
       return subdomains2.slice(offset);
     });
-    defineGetter(req, "path", function path6() {
+    defineGetter(req, "path", function path7() {
       return parse5(this).pathname;
     });
     defineGetter(req, "host", function host() {
@@ -22822,7 +22822,7 @@ var require_send = __commonJS({
     var createError = require_http_errors();
     var debug = require_src()("send");
     var encodeUrl = require_encodeurl();
-    var escapeHtml3 = require_escape_html();
+    var escapeHtml4 = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
     var fs6 = require("fs");
@@ -22830,27 +22830,27 @@ var require_send = __commonJS({
     var ms = require_ms();
     var onFinished = require_on_finished();
     var parseRange = require_range_parser();
-    var path6 = require("path");
+    var path7 = require("path");
     var statuses = require_statuses();
     var Stream3 = require("stream");
     var util2 = require("util");
-    var extname = path6.extname;
-    var join = path6.join;
-    var normalize4 = path6.normalize;
-    var resolve = path6.resolve;
-    var sep = path6.sep;
+    var extname = path7.extname;
+    var join = path7.join;
+    var normalize4 = path7.normalize;
+    var resolve = path7.resolve;
+    var sep = path7.sep;
     var BYTES_RANGE_REGEXP = /^ *bytes=/;
     var MAX_MAXAGE = 60 * 60 * 24 * 365 * 1e3;
     var UP_PATH_REGEXP = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
     module2.exports = send;
-    function send(req, path7, options) {
-      return new SendStream(req, path7, options);
+    function send(req, path8, options) {
+      return new SendStream(req, path8, options);
     }
-    function SendStream(req, path7, options) {
+    function SendStream(req, path8, options) {
       Stream3.call(this);
       var opts = options || {};
       this.options = opts;
-      this.path = path7;
+      this.path = path8;
       this.req = req;
       this._acceptRanges = opts.acceptRanges !== void 0 ? Boolean(opts.acceptRanges) : true;
       this._cacheControl = opts.cacheControl !== void 0 ? Boolean(opts.cacheControl) : true;
@@ -22875,7 +22875,7 @@ var require_send = __commonJS({
       }
       var res = this.res;
       var msg = statuses.message[status] || String(status);
-      var doc = createHtmlDocument("Error", escapeHtml3(msg));
+      var doc = createHtmlDocument("Error", escapeHtml4(msg));
       clearHeaders(res);
       if (err && err.headers) {
         setHeaders(res, err.headers);
@@ -22964,10 +22964,10 @@ var require_send = __commonJS({
       var lastModified = this.res.getHeader("Last-Modified");
       return parseHttpDate(lastModified) <= parseHttpDate(ifRange);
     };
-    SendStream.prototype.redirect = function redirect(path7) {
+    SendStream.prototype.redirect = function redirect(path8) {
       var res = this.res;
       if (hasListeners(this, "directory")) {
-        this.emit("directory", res, path7);
+        this.emit("directory", res, path8);
         return;
       }
       if (this.hasTrailingSlash()) {
@@ -22975,7 +22975,7 @@ var require_send = __commonJS({
         return;
       }
       var loc = encodeUrl(collapseLeadingSlashes(this.path + "/"));
-      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
+      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml4(loc));
       res.statusCode = 301;
       res.setHeader("Content-Type", "text/html; charset=UTF-8");
       res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -22987,38 +22987,38 @@ var require_send = __commonJS({
     SendStream.prototype.pipe = function pipe2(res) {
       var root = this._root;
       this.res = res;
-      var path7 = decode4(this.path);
-      if (path7 === -1) {
+      var path8 = decode4(this.path);
+      if (path8 === -1) {
         this.error(400);
         return res;
       }
-      if (~path7.indexOf("\0")) {
+      if (~path8.indexOf("\0")) {
         this.error(400);
         return res;
       }
       var parts;
       if (root !== null) {
-        if (path7) {
-          path7 = normalize4("." + sep + path7);
+        if (path8) {
+          path8 = normalize4("." + sep + path8);
         }
-        if (UP_PATH_REGEXP.test(path7)) {
-          debug('malicious path "%s"', path7);
+        if (UP_PATH_REGEXP.test(path8)) {
+          debug('malicious path "%s"', path8);
           this.error(403);
           return res;
         }
-        parts = path7.split(sep);
-        path7 = normalize4(join(root, path7));
+        parts = path8.split(sep);
+        path8 = normalize4(join(root, path8));
       } else {
-        if (UP_PATH_REGEXP.test(path7)) {
-          debug('malicious path "%s"', path7);
+        if (UP_PATH_REGEXP.test(path8)) {
+          debug('malicious path "%s"', path8);
           this.error(403);
           return res;
         }
-        parts = normalize4(path7).split(sep);
-        path7 = resolve(path7);
+        parts = normalize4(path8).split(sep);
+        path8 = resolve(path8);
       }
       if (containsDotFile(parts)) {
-        debug('%s dotfile "%s"', this._dotfiles, path7);
+        debug('%s dotfile "%s"', this._dotfiles, path8);
         switch (this._dotfiles) {
           case "allow":
             break;
@@ -23032,13 +23032,13 @@ var require_send = __commonJS({
         }
       }
       if (this._index.length && this.hasTrailingSlash()) {
-        this.sendIndex(path7);
+        this.sendIndex(path8);
         return res;
       }
-      this.sendFile(path7);
+      this.sendFile(path8);
       return res;
     };
-    SendStream.prototype.send = function send2(path7, stat2) {
+    SendStream.prototype.send = function send2(path8, stat2) {
       var len = stat2.size;
       var options = this.options;
       var opts = {};
@@ -23050,9 +23050,9 @@ var require_send = __commonJS({
         this.headersAlreadySent();
         return;
       }
-      debug('pipe "%s"', path7);
-      this.setHeader(path7, stat2);
-      this.type(path7);
+      debug('pipe "%s"', path8);
+      this.setHeader(path8, stat2);
+      this.type(path8);
       if (this.isConditionalGET()) {
         if (this.isPreconditionFailure()) {
           this.error(412);
@@ -23101,28 +23101,28 @@ var require_send = __commonJS({
         res.end();
         return;
       }
-      this.stream(path7, opts);
+      this.stream(path8, opts);
     };
-    SendStream.prototype.sendFile = function sendFile(path7) {
+    SendStream.prototype.sendFile = function sendFile(path8) {
       var i2 = 0;
       var self2 = this;
-      debug('stat "%s"', path7);
-      fs6.stat(path7, function onstat(err, stat2) {
-        var pathEndsWithSep = path7[path7.length - 1] === sep;
-        if (err && err.code === "ENOENT" && !extname(path7) && !pathEndsWithSep) {
+      debug('stat "%s"', path8);
+      fs6.stat(path8, function onstat(err, stat2) {
+        var pathEndsWithSep = path8[path8.length - 1] === sep;
+        if (err && err.code === "ENOENT" && !extname(path8) && !pathEndsWithSep) {
           return next(err);
         }
         if (err) return self2.onStatError(err);
-        if (stat2.isDirectory()) return self2.redirect(path7);
+        if (stat2.isDirectory()) return self2.redirect(path8);
         if (pathEndsWithSep) return self2.error(404);
-        self2.emit("file", path7, stat2);
-        self2.send(path7, stat2);
+        self2.emit("file", path8, stat2);
+        self2.send(path8, stat2);
       });
       function next(err) {
         if (self2._extensions.length <= i2) {
           return err ? self2.onStatError(err) : self2.error(404);
         }
-        var p = path7 + "." + self2._extensions[i2++];
+        var p = path8 + "." + self2._extensions[i2++];
         debug('stat "%s"', p);
         fs6.stat(p, function(err2, stat2) {
           if (err2) return next(err2);
@@ -23132,7 +23132,7 @@ var require_send = __commonJS({
         });
       }
     };
-    SendStream.prototype.sendIndex = function sendIndex(path7) {
+    SendStream.prototype.sendIndex = function sendIndex(path8) {
       var i2 = -1;
       var self2 = this;
       function next(err) {
@@ -23140,7 +23140,7 @@ var require_send = __commonJS({
           if (err) return self2.onStatError(err);
           return self2.error(404);
         }
-        var p = join(path7, self2._index[i2]);
+        var p = join(path8, self2._index[i2]);
         debug('stat "%s"', p);
         fs6.stat(p, function(err2, stat2) {
           if (err2) return next(err2);
@@ -23151,10 +23151,10 @@ var require_send = __commonJS({
       }
       next();
     };
-    SendStream.prototype.stream = function stream(path7, options) {
+    SendStream.prototype.stream = function stream(path8, options) {
       var self2 = this;
       var res = this.res;
-      var stream2 = fs6.createReadStream(path7, options);
+      var stream2 = fs6.createReadStream(path8, options);
       this.emit("stream", stream2);
       stream2.pipe(res);
       function cleanup() {
@@ -23169,17 +23169,17 @@ var require_send = __commonJS({
         self2.emit("end");
       });
     };
-    SendStream.prototype.type = function type(path7) {
+    SendStream.prototype.type = function type(path8) {
       var res = this.res;
       if (res.getHeader("Content-Type")) return;
-      var ext = extname(path7);
+      var ext = extname(path8);
       var type2 = mime3.contentType(ext) || "application/octet-stream";
       debug("content-type %s", type2);
       res.setHeader("Content-Type", type2);
     };
-    SendStream.prototype.setHeader = function setHeader(path7, stat2) {
+    SendStream.prototype.setHeader = function setHeader(path8, stat2) {
       var res = this.res;
-      this.emit("headers", res, path7, stat2);
+      this.emit("headers", res, path8, stat2);
       if (this._acceptRanges && !res.getHeader("Accept-Ranges")) {
         debug("accept ranges");
         res.setHeader("Accept-Ranges", "bytes");
@@ -23237,9 +23237,9 @@ var require_send = __commonJS({
       }
       return err instanceof Error ? createError(status, err, { expose: false }) : createError(status, err);
     }
-    function decode4(path7) {
+    function decode4(path8) {
       try {
-        return decodeURIComponent(path7);
+        return decodeURIComponent(path8);
       } catch (err) {
         return -1;
       }
@@ -23379,11 +23379,11 @@ var require_response = __commonJS({
     var createError = require_http_errors();
     var deprecate3 = require_depd()("express");
     var encodeUrl = require_encodeurl();
-    var escapeHtml3 = require_escape_html();
+    var escapeHtml4 = require_escape_html();
     var http3 = require("node:http");
     var onFinished = require_on_finished();
     var mime3 = require_mime_types();
-    var path6 = require("node:path");
+    var path7 = require("node:path");
     var pathIsAbsolute = require("node:path").isAbsolute;
     var statuses = require_statuses();
     var sign = require_cookie_signature().sign;
@@ -23392,9 +23392,9 @@ var require_response = __commonJS({
     var setCharset = require_utils3().setCharset;
     var cookie = require_cookie();
     var send = require_send();
-    var extname = path6.extname;
-    var resolve = path6.resolve;
-    var basename3 = path6.basename;
+    var extname = path7.extname;
+    var resolve = path7.resolve;
+    var basename3 = path7.basename;
     var vary = require_vary();
     var { Buffer: Buffer4 } = require("node:buffer");
     var res = Object.create(http3.ServerResponse.prototype);
@@ -23538,26 +23538,26 @@ var require_response = __commonJS({
       this.type("txt");
       return this.send(body);
     };
-    res.sendFile = function sendFile(path7, options, callback) {
+    res.sendFile = function sendFile(path8, options, callback) {
       var done = callback;
       var req = this.req;
       var res2 = this;
       var next = req.next;
       var opts = options || {};
-      if (!path7) {
+      if (!path8) {
         throw new TypeError("path argument is required to res.sendFile");
       }
-      if (typeof path7 !== "string") {
+      if (typeof path8 !== "string") {
         throw new TypeError("path must be a string to res.sendFile");
       }
       if (typeof options === "function") {
         done = options;
         opts = {};
       }
-      if (!opts.root && !pathIsAbsolute(path7)) {
+      if (!opts.root && !pathIsAbsolute(path8)) {
         throw new TypeError("path must be absolute or specify root to res.sendFile");
       }
-      var pathname = encodeURI(path7);
+      var pathname = encodeURI(path8);
       opts.etag = this.app.enabled("etag");
       var file2 = send(req, pathname, opts);
       sendfile(res2, file2, opts, function(err) {
@@ -23568,7 +23568,7 @@ var require_response = __commonJS({
         }
       });
     };
-    res.download = function download(path7, filename, options, callback) {
+    res.download = function download(path8, filename, options, callback) {
       var done = callback;
       var name2 = filename;
       var opts = options || null;
@@ -23585,7 +23585,7 @@ var require_response = __commonJS({
         opts = filename;
       }
       var headers = {
-        "Content-Disposition": contentDisposition.create(basename3(name2 || path7))
+        "Content-Disposition": contentDisposition.create(basename3(name2 || path8))
       };
       if (opts && opts.headers) {
         var keys = Object.keys(opts.headers);
@@ -23598,7 +23598,7 @@ var require_response = __commonJS({
       }
       opts = Object.create(opts);
       opts.headers = headers;
-      var fullPath = !opts.root ? resolve(path7) : path7;
+      var fullPath = !opts.root ? resolve(path8) : path8;
       return this.sendFile(fullPath, opts, done);
     };
     res.contentType = res.type = function contentType(type) {
@@ -23718,7 +23718,7 @@ var require_response = __commonJS({
           body = statuses.message[status] + ". Redirecting to " + address;
         },
         html: function() {
-          var u = escapeHtml3(address);
+          var u = escapeHtml4(address);
           body = "<!DOCTYPE html><head><title>" + statuses.message[status] + "</title></head><body><p>" + statuses.message[status] + ". Redirecting to " + u + "</p></body>";
         },
         default: function() {
@@ -23846,7 +23846,7 @@ var require_serve_static = __commonJS({
   "node_modules/.pnpm/serve-static@2.2.1/node_modules/serve-static/index.js"(exports2, module2) {
     "use strict";
     var encodeUrl = require_encodeurl();
-    var escapeHtml3 = require_escape_html();
+    var escapeHtml4 = require_escape_html();
     var parseUrl = require_parseurl();
     var resolve = require("path").resolve;
     var send = require_send();
@@ -23882,11 +23882,11 @@ var require_serve_static = __commonJS({
         }
         var forwardError = !fallthrough;
         var originalUrl = parseUrl.original(req);
-        var path6 = parseUrl(req).pathname;
-        if (path6 === "/" && originalUrl.pathname.substr(-1) !== "/") {
-          path6 = "";
+        var path7 = parseUrl(req).pathname;
+        if (path7 === "/" && originalUrl.pathname.substr(-1) !== "/") {
+          path7 = "";
         }
-        var stream = send(req, path6, opts);
+        var stream = send(req, path7, opts);
         stream.on("directory", onDirectory);
         if (setHeaders) {
           stream.on("headers", setHeaders);
@@ -23932,7 +23932,7 @@ var require_serve_static = __commonJS({
         originalUrl.path = null;
         originalUrl.pathname = collapseLeadingSlashes(originalUrl.pathname + "/");
         var loc = encodeUrl(url3.format(originalUrl));
-        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
+        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml4(loc));
         res.statusCode = 301;
         res.setHeader("Content-Type", "text/html; charset=UTF-8");
         res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -23953,7 +23953,7 @@ var require_express = __commonJS({
     var EventEmitter3 = require("node:events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router36 = require_router();
+    var Router37 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -23975,8 +23975,8 @@ var require_express = __commonJS({
     exports2.application = proto;
     exports2.request = req;
     exports2.response = res;
-    exports2.Route = Router36.Route;
-    exports2.Router = Router36;
+    exports2.Route = Router37.Route;
+    exports2.Router = Router37;
     exports2.json = bodyParser.json;
     exports2.raw = bodyParser.raw;
     exports2.static = require_serve_static();
@@ -26031,8 +26031,8 @@ var require_req = __commonJS({
       if (req.originalUrl) {
         _req.url = req.originalUrl;
       } else {
-        const path6 = req.path;
-        _req.url = typeof path6 === "string" ? path6 : req.url ? req.url.path || req.url : void 0;
+        const path7 = req.path;
+        _req.url = typeof path7 === "string" ? path7 : req.url ? req.url.path || req.url : void 0;
       }
       if (req.query) {
         _req.query = req.query;
@@ -26197,14 +26197,14 @@ var require_redact = __commonJS({
       }
       return obj;
     }
-    function parsePath(path6) {
+    function parsePath(path7) {
       const parts = [];
       let current = "";
       let inBrackets = false;
       let inQuotes = false;
       let quoteChar = "";
-      for (let i2 = 0; i2 < path6.length; i2++) {
-        const char2 = path6[i2];
+      for (let i2 = 0; i2 < path7.length; i2++) {
+        const char2 = path7[i2];
         if (!inBrackets && char2 === ".") {
           if (current) {
             parts.push(current);
@@ -26335,10 +26335,10 @@ var require_redact = __commonJS({
       return current;
     }
     function redactPaths(obj, paths, censor, remove = false) {
-      for (const path6 of paths) {
-        const parts = parsePath(path6);
+      for (const path7 of paths) {
+        const parts = parsePath(path7);
         if (parts.includes("*")) {
-          redactWildcardPath(obj, parts, censor, path6, remove);
+          redactWildcardPath(obj, parts, censor, path7, remove);
         } else {
           if (remove) {
             removeKey(obj, parts);
@@ -26423,8 +26423,8 @@ var require_redact = __commonJS({
           }
         } else {
           if (afterWildcard.includes("*")) {
-            const wrappedCensor = typeof censor === "function" ? (value, path6) => {
-              const fullPath = [...pathArray.slice(0, pathLength), ...path6];
+            const wrappedCensor = typeof censor === "function" ? (value, path7) => {
+              const fullPath = [...pathArray.slice(0, pathLength), ...path7];
               return censor(value, fullPath);
             } : censor;
             redactWildcardPath(current, afterWildcard, wrappedCensor, originalPath, remove);
@@ -26459,8 +26459,8 @@ var require_redact = __commonJS({
         return null;
       }
       const pathStructure = /* @__PURE__ */ new Map();
-      for (const path6 of pathsToClone) {
-        const parts = parsePath(path6);
+      for (const path7 of pathsToClone) {
+        const parts = parsePath(path7);
         let current = pathStructure;
         for (let i2 = 0; i2 < parts.length; i2++) {
           const part = parts[i2];
@@ -26512,24 +26512,24 @@ var require_redact = __commonJS({
       }
       return cloneSelectively(obj, pathStructure);
     }
-    function validatePath(path6) {
-      if (typeof path6 !== "string") {
+    function validatePath(path7) {
+      if (typeof path7 !== "string") {
         throw new Error("Paths must be (non-empty) strings");
       }
-      if (path6 === "") {
+      if (path7 === "") {
         throw new Error("Invalid redaction path ()");
       }
-      if (path6.includes("..")) {
-        throw new Error(`Invalid redaction path (${path6})`);
+      if (path7.includes("..")) {
+        throw new Error(`Invalid redaction path (${path7})`);
       }
-      if (path6.includes(",")) {
-        throw new Error(`Invalid redaction path (${path6})`);
+      if (path7.includes(",")) {
+        throw new Error(`Invalid redaction path (${path7})`);
       }
       let bracketCount = 0;
       let inQuotes = false;
       let quoteChar = "";
-      for (let i2 = 0; i2 < path6.length; i2++) {
-        const char2 = path6[i2];
+      for (let i2 = 0; i2 < path7.length; i2++) {
+        const char2 = path7[i2];
         if ((char2 === '"' || char2 === "'") && bracketCount > 0) {
           if (!inQuotes) {
             inQuotes = true;
@@ -26543,20 +26543,20 @@ var require_redact = __commonJS({
         } else if (char2 === "]" && !inQuotes) {
           bracketCount--;
           if (bracketCount < 0) {
-            throw new Error(`Invalid redaction path (${path6})`);
+            throw new Error(`Invalid redaction path (${path7})`);
           }
         }
       }
       if (bracketCount !== 0) {
-        throw new Error(`Invalid redaction path (${path6})`);
+        throw new Error(`Invalid redaction path (${path7})`);
       }
     }
     function validatePaths(paths) {
       if (!Array.isArray(paths)) {
         throw new TypeError("paths must be an array");
       }
-      for (const path6 of paths) {
-        validatePath(path6);
+      for (const path7 of paths) {
+        validatePath(path7);
       }
     }
     function slowRedact(options = {}) {
@@ -26724,8 +26724,8 @@ var require_redaction = __commonJS({
         if (shape[k] === null) {
           o[k] = (value) => topCensor(value, [k]);
         } else {
-          const wrappedCensor = typeof censor === "function" ? (value, path6) => {
-            return censor(value, [k, ...path6]);
+          const wrappedCensor = typeof censor === "function" ? (value, path7) => {
+            return censor(value, [k, ...path7]);
           } : censor;
           o[k] = Redact({
             paths: shape[k],
@@ -26946,7 +26946,7 @@ var require_sonic_boom = __commonJS({
     var fs6 = require("fs");
     var EventEmitter3 = require("events");
     var inherits = require("util").inherits;
-    var path6 = require("path");
+    var path7 = require("path");
     var sleep = require_atomic_sleep();
     var assert2 = require("assert");
     var BUSY_WRITE_TIMEOUT = 100;
@@ -27000,7 +27000,7 @@ var require_sonic_boom = __commonJS({
       const mode = sonic.mode;
       if (sonic.sync) {
         try {
-          if (sonic.mkdir) fs6.mkdirSync(path6.dirname(file2), { recursive: true });
+          if (sonic.mkdir) fs6.mkdirSync(path7.dirname(file2), { recursive: true });
           const fd = fs6.openSync(file2, flags, mode);
           fileOpened(null, fd);
         } catch (err) {
@@ -27008,7 +27008,7 @@ var require_sonic_boom = __commonJS({
           throw err;
         }
       } else if (sonic.mkdir) {
-        fs6.mkdir(path6.dirname(file2), { recursive: true }, (err) => {
+        fs6.mkdir(path7.dirname(file2), { recursive: true }, (err) => {
           if (err) return fileOpened(err);
           fs6.open(file2, flags, mode, fileOpened);
         });
@@ -29868,9 +29868,9 @@ var require_pino = __commonJS({
   "node_modules/.pnpm/pino@9.14.0/node_modules/pino/pino.js"(exports2, module2) {
     function pinoBundlerAbsolutePath(p) {
       try {
-        const path6 = require("path");
+        const path7 = require("path");
         const outputDir = "/home/runner/workspace/dist";
-        return path6.resolve(outputDir, p.replace(/^\.\//, ""));
+        return path7.resolve(outputDir, p.replace(/^\.\//, ""));
       } catch (e2) {
         const f3 = new Function("p", "return new URL(p, import.meta.url).pathname");
         return f3(p);
@@ -33735,7 +33735,7 @@ var require_split2 = __commonJS({
 var require_helper = __commonJS({
   "node_modules/.pnpm/pgpass@1.0.5/node_modules/pgpass/lib/helper.js"(exports2, module2) {
     "use strict";
-    var path6 = require("path");
+    var path7 = require("path");
     var Stream3 = require("stream").Stream;
     var split = require_split2();
     var util2 = require("util");
@@ -33774,7 +33774,7 @@ var require_helper = __commonJS({
     };
     module2.exports.getFileName = function(rawEnv) {
       var env = rawEnv || process.env;
-      var file2 = env.PGPASSFILE || (isWin ? path6.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path6.join(env.HOME || "./", ".pgpass"));
+      var file2 = env.PGPASSFILE || (isWin ? path7.join(env.APPDATA || "./", "postgresql", "pgpass.conf") : path7.join(env.HOME || "./", ".pgpass"));
       return file2;
     };
     module2.exports.usePgPass = function(stats, fname) {
@@ -33906,7 +33906,7 @@ var require_helper = __commonJS({
 var require_lib4 = __commonJS({
   "node_modules/.pnpm/pgpass@1.0.5/node_modules/pgpass/lib/index.js"(exports2, module2) {
     "use strict";
-    var path6 = require("path");
+    var path7 = require("path");
     var fs6 = require("fs");
     var helper = require_helper();
     module2.exports = function(connInfo, cb) {
@@ -36994,7 +36994,7 @@ var init_selection_proxy = __esm({
 function mapResultRow(columns, row, joinsNotNullableMap) {
   const nullifyMap = {};
   const result = columns.reduce(
-    (result2, { path: path6, field }, columnIndex) => {
+    (result2, { path: path7, field }, columnIndex) => {
       let decoder;
       if (is(field, Column)) {
         decoder = field;
@@ -37006,8 +37006,8 @@ function mapResultRow(columns, row, joinsNotNullableMap) {
         decoder = field.sql.decoder;
       }
       let node2 = result2;
-      for (const [pathChunkIndex, pathChunk] of path6.entries()) {
-        if (pathChunkIndex < path6.length - 1) {
+      for (const [pathChunkIndex, pathChunk] of path7.entries()) {
+        if (pathChunkIndex < path7.length - 1) {
           if (!(pathChunk in node2)) {
             node2[pathChunk] = {};
           }
@@ -37015,8 +37015,8 @@ function mapResultRow(columns, row, joinsNotNullableMap) {
         } else {
           const rawValue = row[columnIndex];
           const value = node2[pathChunk] = rawValue === null ? null : decoder.mapFromDriverValue(rawValue);
-          if (joinsNotNullableMap && is(field, Column) && path6.length === 2) {
-            const objectName = path6[0];
+          if (joinsNotNullableMap && is(field, Column) && path7.length === 2) {
+            const objectName = path7[0];
             if (!(objectName in nullifyMap)) {
               nullifyMap[objectName] = value === null ? getTableName(field.table) : false;
             } else if (typeof nullifyMap[objectName] === "string" && nullifyMap[objectName] !== getTableName(field.table)) {
@@ -44671,6 +44671,21 @@ var init_email_campaigns = __esm({
   }
 });
 
+// lib/db/src/schema/email_marketing_preferences.ts
+var emailMarketingPreferencesTable;
+var init_email_marketing_preferences = __esm({
+  "lib/db/src/schema/email_marketing_preferences.ts"() {
+    "use strict";
+    init_pg_core();
+    init_users();
+    emailMarketingPreferencesTable = pgTable("email_marketing_preferences", {
+      userId: uuid3("user_id").primaryKey().references(() => usersTable.id, { onDelete: "cascade" }),
+      unsubscribedAt: timestamp("unsubscribed_at", { withTimezone: true }),
+      updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => /* @__PURE__ */ new Date())
+    });
+  }
+});
+
 // lib/db/src/schema/banners.ts
 var bannersTable;
 var init_banners = __esm({
@@ -45214,6 +45229,7 @@ __export(schema_exports, {
   currenciesTable: () => currenciesTable,
   emailCampaignsTable: () => emailCampaignsTable,
   emailLogsTable: () => emailLogsTable,
+  emailMarketingPreferencesTable: () => emailMarketingPreferencesTable,
   emailOtpTable: () => emailOtpTable,
   emailProvidersTable: () => emailProvidersTable,
   emailQueueTable: () => emailQueueTable,
@@ -45272,6 +45288,7 @@ var init_schema2 = __esm({
     init_footer();
     init_notifications();
     init_email_campaigns();
+    init_email_marketing_preferences();
     init_banners();
     init_worker_leader_lock();
     init_email_otp();
@@ -45311,6 +45328,7 @@ __export(src_exports, {
   db: () => db,
   emailCampaignsTable: () => emailCampaignsTable,
   emailLogsTable: () => emailLogsTable,
+  emailMarketingPreferencesTable: () => emailMarketingPreferencesTable,
   emailOtpTable: () => emailOtpTable,
   emailProvidersTable: () => emailProvidersTable,
   emailQueueTable: () => emailQueueTable,
@@ -46241,14 +46259,14 @@ var require_url_state_machine = __commonJS({
       return url3.replace(/\u0009|\u000A|\u000D/g, "");
     }
     function shortenPath(url3) {
-      const path6 = url3.path;
-      if (path6.length === 0) {
+      const path7 = url3.path;
+      if (path7.length === 0) {
         return;
       }
-      if (url3.scheme === "file" && path6.length === 1 && isNormalizedWindowsDriveLetter(path6[0])) {
+      if (url3.scheme === "file" && path7.length === 1 && isNormalizedWindowsDriveLetter(path7[0])) {
         return;
       }
-      path6.pop();
+      path7.pop();
     }
     function includesCredentials(url3) {
       return url3.username !== "" || url3.password !== "";
@@ -54679,12 +54697,12 @@ var require_jwa = __commonJS({
       };
     }
     var bufferEqual;
-    var timingSafeEqual3 = "timingSafeEqual" in crypto7 ? function timingSafeEqual4(a, b) {
+    var timingSafeEqual4 = "timingSafeEqual" in crypto7 ? function timingSafeEqual5(a, b) {
       if (a.byteLength !== b.byteLength) {
         return false;
       }
       return crypto7.timingSafeEqual(a, b);
-    } : function timingSafeEqual4(a, b) {
+    } : function timingSafeEqual5(a, b) {
       if (!bufferEqual) {
         bufferEqual = require_buffer_equal_constant_time();
       }
@@ -54693,7 +54711,7 @@ var require_jwa = __commonJS({
     function createHmacVerifier(bits) {
       return function verify(thing, signature, secret) {
         var computedSig = createHmacSigner(bits)(thing, secret);
-        return timingSafeEqual3(Buffer4.from(signature), Buffer4.from(computedSig));
+        return timingSafeEqual4(Buffer4.from(signature), Buffer4.from(computedSig));
       };
     }
     function createKeySigner(bits) {
@@ -55061,7 +55079,7 @@ var require_src6 = __commonJS({
     var fs6 = require("fs");
     var gaxios_1 = require_src3();
     var jws = require_jws();
-    var path6 = require("path");
+    var path7 = require("path");
     var util_1 = require("util");
     var readFile = fs6.readFile ? (0, util_1.promisify)(fs6.readFile) : async () => {
       throw new ErrorWithCode("use key rather than keyFile.", "MISSING_CREDENTIALS");
@@ -55149,7 +55167,7 @@ var require_src6 = __commonJS({
        * @returns an object with privateKey and clientEmail properties
        */
       async getCredentials(keyFile) {
-        const ext = path6.extname(keyFile);
+        const ext = path7.extname(keyFile);
         switch (ext) {
           case ".json": {
             const key = await readFile(keyFile, "utf8");
@@ -57844,7 +57862,7 @@ var require_googleauth = __commonJS({
     var fs6 = require("fs");
     var gcpMetadata = require_src5();
     var os = require("os");
-    var path6 = require("path");
+    var path7 = require("path");
     var crypto_1 = require_crypto3();
     var transporters_1 = require_transporters();
     var computeclient_1 = require_computeclient();
@@ -58105,11 +58123,11 @@ var require_googleauth = __commonJS({
         } else {
           const home = process.env["HOME"];
           if (home) {
-            location = path6.join(home, ".config");
+            location = path7.join(home, ".config");
           }
         }
         if (location) {
-          location = path6.join(location, "gcloud", "application_default_credentials.json");
+          location = path7.join(location, "gcloud", "application_default_credentials.json");
           if (!fs6.existsSync(location)) {
             location = null;
           }
@@ -58527,7 +58545,7 @@ var require_googleauth = __commonJS({
       if (this.jsonContent) {
         return this._cacheClientFromJSON(this.jsonContent, this.clientOptions);
       } else if (this.keyFilename) {
-        const filePath = path6.resolve(this.keyFilename);
+        const filePath = path7.resolve(this.keyFilename);
         const stream = fs6.createReadStream(filePath);
         return await this.fromStreamAsync(stream, this.clientOptions);
       } else if (this.apiKey) {
@@ -63705,11 +63723,11 @@ var require_Mime = __commonJS({
         }
       }
     };
-    Mime.prototype.getType = function(path6) {
-      path6 = String(path6);
-      let last = path6.replace(/^.*[/\\]/, "").toLowerCase();
+    Mime.prototype.getType = function(path7) {
+      path7 = String(path7);
+      let last = path7.replace(/^.*[/\\]/, "").toLowerCase();
       let ext = last.replace(/^.*\./, "").toLowerCase();
-      let hasPath = last.length < path6.length;
+      let hasPath = last.length < path7.length;
       let hasDot = ext.length < last.length - 1;
       return (hasDot || !hasPath) && this._types[ext] || null;
     };
@@ -65522,13 +65540,13 @@ var require_timing_safe_equal = __commonJS({
   "node_modules/.pnpm/standardwebhooks@1.1.1/node_modules/standardwebhooks/dist/timing_safe_equal.js"(exports2) {
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.timingSafeEqual = timingSafeEqual3;
+    exports2.timingSafeEqual = timingSafeEqual4;
     function assert2(expr, msg = "") {
       if (!expr) {
         throw new Error(msg);
       }
     }
-    function timingSafeEqual3(a, b) {
+    function timingSafeEqual4(a, b) {
       if (a.byteLength !== b.byteLength) {
         return false;
       }
@@ -70953,22 +70971,22 @@ var init_from = __esm({
     init_file();
     init_fetch_blob();
     ({ stat } = import_node_fs2.promises);
-    blobFromSync = (path6, type) => fromBlob((0, import_node_fs2.statSync)(path6), path6, type);
-    blobFrom = (path6, type) => stat(path6).then((stat2) => fromBlob(stat2, path6, type));
-    fileFrom = (path6, type) => stat(path6).then((stat2) => fromFile(stat2, path6, type));
-    fileFromSync = (path6, type) => fromFile((0, import_node_fs2.statSync)(path6), path6, type);
-    fromBlob = (stat2, path6, type = "") => new fetch_blob_default([new BlobDataItem({
-      path: path6,
+    blobFromSync = (path7, type) => fromBlob((0, import_node_fs2.statSync)(path7), path7, type);
+    blobFrom = (path7, type) => stat(path7).then((stat2) => fromBlob(stat2, path7, type));
+    fileFrom = (path7, type) => stat(path7).then((stat2) => fromFile(stat2, path7, type));
+    fileFromSync = (path7, type) => fromFile((0, import_node_fs2.statSync)(path7), path7, type);
+    fromBlob = (stat2, path7, type = "") => new fetch_blob_default([new BlobDataItem({
+      path: path7,
       size: stat2.size,
       lastModified: stat2.mtimeMs,
       start: 0
     })], { type });
-    fromFile = (stat2, path6, type = "") => new file_default([new BlobDataItem({
-      path: path6,
+    fromFile = (stat2, path7, type = "") => new file_default([new BlobDataItem({
+      path: path7,
       size: stat2.size,
       lastModified: stat2.mtimeMs,
       start: 0
-    })], (0, import_node_path.basename)(path6), { type, lastModified: stat2.mtimeMs });
+    })], (0, import_node_path.basename)(path7), { type, lastModified: stat2.mtimeMs });
     BlobDataItem = class _BlobDataItem {
       #path;
       #start;
@@ -74066,7 +74084,7 @@ var require_util4 = __commonJS({
     exports2.getWellKnownCertificateConfigFileLocation = getWellKnownCertificateConfigFileLocation;
     var fs6 = require("fs");
     var os = require("os");
-    var path6 = require("path");
+    var path7 = require("path");
     var WELL_KNOWN_CERTIFICATE_CONFIG_FILE = "certificate_config.json";
     var CLOUDSDK_CONFIG_DIRECTORY = "gcloud";
     function snakeToCamel(str) {
@@ -74159,8 +74177,8 @@ var require_util4 = __commonJS({
       }
     }
     function getWellKnownCertificateConfigFileLocation() {
-      const configDir = process.env.CLOUDSDK_CONFIG || (_isWindows() ? path6.join(process.env.APPDATA || "", CLOUDSDK_CONFIG_DIRECTORY) : path6.join(process.env.HOME || "", ".config", CLOUDSDK_CONFIG_DIRECTORY));
-      return path6.join(configDir, WELL_KNOWN_CERTIFICATE_CONFIG_FILE);
+      const configDir = process.env.CLOUDSDK_CONFIG || (_isWindows() ? path7.join(process.env.APPDATA || "", CLOUDSDK_CONFIG_DIRECTORY) : path7.join(process.env.HOME || "", ".config", CLOUDSDK_CONFIG_DIRECTORY));
+      return path7.join(configDir, WELL_KNOWN_CERTIFICATE_CONFIG_FILE);
     }
     function _isWindows() {
       return os.platform().startsWith("win");
@@ -75565,7 +75583,7 @@ var require_getCredentials = __commonJS({
     "use strict";
     Object.defineProperty(exports2, "__esModule", { value: true });
     exports2.getCredentials = getCredentials;
-    var path6 = require("path");
+    var path7 = require("path");
     var fs6 = require("fs");
     var util_1 = require("util");
     var errorWithCode_1 = require_errorWithCode();
@@ -75637,7 +75655,7 @@ var require_getCredentials = __commonJS({
        * @returns An instance of a class that implements ICredentialsProvider.
        */
       static create(keyFilePath) {
-        const keyFileExtension = path6.extname(keyFilePath);
+        const keyFileExtension = path7.extname(keyFilePath);
         switch (keyFileExtension) {
           case ExtensionFiles.JSON:
             return new JsonCredentialsProvider(keyFilePath);
@@ -78723,7 +78741,7 @@ var require_googleauth2 = __commonJS({
     var gaxios_1 = require_src13();
     var gcpMetadata = require_src15();
     var os = require("os");
-    var path6 = require("path");
+    var path7 = require("path");
     var crypto_1 = require_crypto6();
     var computeclient_1 = require_computeclient2();
     var idtokenclient_1 = require_idtokenclient2();
@@ -79009,11 +79027,11 @@ var require_googleauth2 = __commonJS({
         } else {
           const home = process.env["HOME"];
           if (home) {
-            location = path6.join(home, ".config");
+            location = path7.join(home, ".config");
           }
         }
         if (location) {
-          location = path6.join(location, "gcloud", "application_default_credentials.json");
+          location = path7.join(location, "gcloud", "application_default_credentials.json");
           if (!fs6.existsSync(location)) {
             location = null;
           }
@@ -79357,7 +79375,7 @@ var require_googleauth2 = __commonJS({
         if (this.jsonContent) {
           return this._cacheClientFromJSON(this.jsonContent, this.clientOptions);
         } else if (this.keyFilename) {
-          const filePath = path6.resolve(this.keyFilename);
+          const filePath = path7.resolve(this.keyFilename);
           const stream = fs6.createReadStream(filePath);
           return await this.fromStreamAsync(stream, this.clientOptions);
         } else if (this.apiKey) {
@@ -79943,7 +79961,7 @@ var init_fivesim = __esm({
         this.apiKey = apiKey;
       }
       /* ── Private request helper ── */
-      async request(path6, method = "GET", auth = true, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
+      async request(path7, method = "GET", auth = true, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         const headers = { Accept: "application/json" };
@@ -79951,7 +79969,7 @@ var init_fivesim = __esm({
         if (body) headers["Content-Type"] = "application/json";
         let res;
         try {
-          res = await fetch(`${BASE_URL}${path6}`, {
+          res = await fetch(`${BASE_URL}${path7}`, {
             method,
             headers,
             signal: controller.signal,
@@ -79962,7 +79980,7 @@ var init_fivesim = __esm({
         }
         if (!res.ok) {
           const responseBody = await res.text().catch(() => res.statusText);
-          throw new FiveSimError(res.status, responseBody, path6);
+          throw new FiveSimError(res.status, responseBody, path7);
         }
         return res.json();
       }
@@ -80188,11 +80206,11 @@ var init_fivesim = __esm({
       }
     };
     FiveSimError = class extends Error {
-      constructor(status, body, path6) {
-        super(`5sim API ${status} on ${path6}: ${body}`);
+      constructor(status, body, path7) {
+        super(`5sim API ${status} on ${path7}: ${body}`);
         this.status = status;
         this.body = body;
-        this.path = path6;
+        this.path = path7;
         this.name = "FiveSimError";
       }
       status;
@@ -83270,7 +83288,7 @@ var require_reporter = __commonJS({
       if (state.obj !== null)
         state.obj[key] = value;
     };
-    Reporter.prototype.path = function path6() {
+    Reporter.prototype.path = function path7() {
       return this._reporterState.path.join("/");
     };
     Reporter.prototype.enterObject = function enterObject() {
@@ -83311,8 +83329,8 @@ var require_reporter = __commonJS({
         errors: state.errors
       };
     };
-    function ReporterError(path6, msg) {
-      this.path = path6;
+    function ReporterError(path7, msg) {
+      this.path = path7;
       this.rethrow(msg);
     }
     inherits(ReporterError, Error);
@@ -85935,8 +85953,8 @@ var init_clapay = __esm({
         this.requestTimeoutMs = Math.min(3e4, Math.max(500, requestTimeoutMs));
         this.baseUrl = baseUrl.replace(/\/$/, "").replace(/\/nowallet\/api$/, "");
       }
-      buildUrl(path6, params) {
-        const encoded = path6.split("/").map((seg) => encodeURIComponent(decodeURIComponent(seg))).join("/");
+      buildUrl(path7, params) {
+        const encoded = path7.split("/").map((seg) => encodeURIComponent(decodeURIComponent(seg))).join("/");
         const url3 = new URL(`${this.baseUrl}${encoded}`);
         if (params) {
           for (const [k, v] of Object.entries(params)) {
@@ -85945,9 +85963,9 @@ var init_clapay = __esm({
         }
         return url3.toString();
       }
-      async request(path6, method = "GET", body, params) {
-        const url3 = this.buildUrl(path6, params);
-        logger.debug({ method, path: path6 }, "[Clapay] \u2192 outgoing request");
+      async request(path7, method = "GET", body, params) {
+        const url3 = this.buildUrl(path7, params);
+        logger.debug({ method, path: path7 }, "[Clapay] \u2192 outgoing request");
         const start2 = Date.now();
         const res = await fetch(url3, {
           method,
@@ -85970,14 +85988,14 @@ var init_clapay = __esm({
         if (!res.ok) {
           const errData = typeof json3 === "object" && json3 !== null ? json3 : {};
           const errMsg = String(errData.message ?? errData.error ?? text2).slice(0, 200);
-          logger.error({ method, path: path6, status: res.status, elapsed, errMsg }, "[Clapay] \u2717 HTTP error");
+          logger.error({ method, path: path7, status: res.status, elapsed, errMsg }, "[Clapay] \u2717 HTTP error");
           const err = new Error(`Clapay ${res.status}: ${errMsg}`);
           err.code = String(res.status);
           throw err;
         }
-        logger.info({ method, path: path6, status: res.status, elapsed }, "[Clapay] \u2713 request complete");
+        logger.info({ method, path: path7, status: res.status, elapsed }, "[Clapay] \u2713 request complete");
         if (elapsed > 5e3) {
-          logger.warn({ method, path: path6, elapsed }, "[Clapay] slow response");
+          logger.warn({ method, path: path7, elapsed }, "[Clapay] slow response");
         }
         return json3;
       }
@@ -86426,10 +86444,10 @@ var init_feexpay = __esm({
           { method: "GET" }
         );
       }
-      async request(path6, init) {
+      async request(path7, init) {
         let response;
         try {
-          response = await fetch(`${this.baseUrl}${path6}`, {
+          response = await fetch(`${this.baseUrl}${path7}`, {
             ...init,
             headers: {
               Authorization: `Bearer ${this.apiKey}`,
@@ -86726,11 +86744,11 @@ var init_banffpay = __esm({
           throw error62;
         }
       }
-      async request(path6, init = {}, retryUnauthorized = false, includeWalletId = false) {
+      async request(path7, init = {}, retryUnauthorized = false, includeWalletId = false) {
         const token = await this.authenticate();
         let response;
         try {
-          response = await fetch(`${this.baseUrl}${path6}`, {
+          response = await fetch(`${this.baseUrl}${path7}`, {
             ...init,
             headers: {
               "X-ClientId": this.credentials.clientId,
@@ -86751,7 +86769,7 @@ var init_banffpay = __esm({
           const current = tokenCache.get(this.cacheKey);
           if (current) current.expiresAt = 0;
           await this.authenticate(true);
-          return this.request(path6, init, false, includeWalletId);
+          return this.request(path7, init, false, includeWalletId);
         }
         if (!response.ok) {
           throw new BanffPayError(`BanffPay request failed (HTTP ${response.status})`, response.status);
@@ -88009,7 +88027,7 @@ var init_fivesim_sync = __esm({
 });
 
 // artifacts/api-server/src/index.ts
-var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
 
 // node_modules/.pnpm/drizzle-orm@0.45.2_@types+pg@8.18.0_pg@8.20.0/node_modules/drizzle-orm/migrator.js
 var import_node_crypto = __toESM(require("node:crypto"), 1);
@@ -88050,7 +88068,7 @@ async function migrate(db2, config2) {
 }
 
 // artifacts/api-server/src/app.ts
-var import_express37 = __toESM(require_express2(), 1);
+var import_express38 = __toESM(require_express2(), 1);
 var import_compression = __toESM(require_compression(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 var import_cookie_parser = __toESM(require_cookie_parser(), 1);
@@ -88603,7 +88621,7 @@ var import_path3 = __toESM(require("path"), 1);
 var import_fs4 = require("fs");
 
 // artifacts/api-server/src/routes/index.ts
-var import_express35 = __toESM(require_express2(), 1);
+var import_express36 = __toESM(require_express2(), 1);
 
 // artifacts/api-server/src/routes/health.ts
 var import_express = __toESM(require_express2(), 1);
@@ -89425,10 +89443,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path6) {
-  if (!path6)
+function getElementAtPath(obj, path7) {
+  if (!path7)
     return obj;
-  return path6.reduce((acc, key) => acc?.[key], obj);
+  return path7.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -89768,11 +89786,11 @@ function explicitlyAborted(x2, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path6, issues) {
+function prefixIssues(path7, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path6);
+    iss.path.unshift(path7);
     return iss;
   });
 }
@@ -90234,16 +90252,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path6 = []) => {
+  const processError = (error63, path7 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path7, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path7, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path7, ...issue2.path]);
       } else {
-        const fullpath = [...path6, ...issue2.path];
+        const fullpath = [...path7, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -90282,17 +90300,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path6 = []) => {
+  const processError = (error63, path7 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path6, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path7, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path7, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path6, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path7, ...issue2.path]);
       } else {
-        const fullpath = [...path6, ...issue2.path];
+        const fullpath = [...path7, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -90331,8 +90349,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path6 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path6) {
+  const path7 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path7) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -107470,13 +107488,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path6 = ref.slice(1).split("/").filter(Boolean);
-  if (path6.length === 0) {
+  const path7 = ref.slice(1).split("/").filter(Boolean);
+  if (path7.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path6[0] === defsKey) {
-    const key = path6[1] === void 0 ? void 0 : decodeJSONPointerSegment(path6[1]);
+  if (path7[0] === defsKey) {
+    const key = path7[1] === void 0 ? void 0 : decodeJSONPointerSegment(path7[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -110699,10 +110717,10 @@ var Acl = class extends AclRoleAccessorMethods {
   get(optionsOrCallback, cb) {
     const options = typeof optionsOrCallback === "object" ? optionsOrCallback : null;
     const callback = typeof optionsOrCallback === "function" ? optionsOrCallback : cb;
-    let path6 = "";
+    let path7 = "";
     const query = {};
     if (options) {
-      path6 = "/" + encodeURIComponent(options.entity);
+      path7 = "/" + encodeURIComponent(options.entity);
       if (options.generation) {
         query.generation = options.generation;
       }
@@ -110711,7 +110729,7 @@ var Acl = class extends AclRoleAccessorMethods {
       }
     }
     this.request({
-      uri: path6,
+      uri: path7,
       qs: query
     }, (err, resp) => {
       if (err) {
@@ -112361,10 +112379,10 @@ var URLSigner = class {
 `;
     }).join("");
   }
-  getCanonicalRequest(method, path6, query, headers, signedHeaders, contentSha256) {
+  getCanonicalRequest(method, path7, query, headers, signedHeaders, contentSha256) {
     return [
       method,
-      path6,
+      path7,
       query,
       headers,
       signedHeaders,
@@ -120622,7 +120640,7 @@ var ObjectStorageService = class {
     const pathsStr = process.env.PUBLIC_OBJECT_SEARCH_PATHS || "";
     const paths = Array.from(
       new Set(
-        pathsStr.split(",").map((path6) => path6.trim()).filter((path6) => path6.length > 0)
+        pathsStr.split(",").map((path7) => path7.trim()).filter((path7) => path7.length > 0)
       )
     );
     if (paths.length === 0) {
@@ -120746,11 +120764,11 @@ var ObjectStorageService = class {
     });
   }
 };
-function parseObjectPath(path6) {
-  if (!path6.startsWith("/")) {
-    path6 = `/${path6}`;
+function parseObjectPath(path7) {
+  if (!path7.startsWith("/")) {
+    path7 = `/${path7}`;
   }
-  const pathParts = path6.split("/");
+  const pathParts = path7.split("/");
   if (pathParts.length < 3) {
     throw new Error("Invalid path: must contain at least a bucket name");
   }
@@ -128092,9 +128110,9 @@ function buildRecipientsQuery(options) {
 }
 var DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
 function stripIgnoredCharacters(requestPath) {
-  let path6 = requestPath.replace(/[\t\n\r]/g, "");
-  while (path6.length > 0 && path6.charCodeAt(path6.length - 1) <= 32) path6 = path6.slice(0, -1);
-  return path6;
+  let path7 = requestPath.replace(/[\t\n\r]/g, "");
+  while (path7.length > 0 && path7.charCodeAt(path7.length - 1) <= 32) path7 = path7.slice(0, -1);
+  return path7;
 }
 function hasDotSegment(requestPath) {
   const [pathname] = stripIgnoredCharacters(requestPath).split(/[?#]/);
@@ -128500,8 +128518,8 @@ var Receiving = class {
     const searchParams = new URLSearchParams();
     if (options.html_format !== void 0) searchParams.set("html_format", options.html_format);
     const queryString = searchParams.toString();
-    const path6 = queryString ? `/emails/receiving/${id}?${queryString}` : `/emails/receiving/${id}`;
-    return await this.resend.get(path6, requestOptions);
+    const path7 = queryString ? `/emails/receiving/${id}?${queryString}` : `/emails/receiving/${id}`;
+    return await this.resend.get(path7, requestOptions);
   }
   async list(options = {}, requestOptions = {}) {
     const url3 = buildPaginationUrl("/emails/receiving", options);
@@ -129328,16 +129346,16 @@ var Resend = class {
       "Content-Type": "application/json"
     });
   }
-  logError(error62, path6, status) {
+  logError(error62, path7, status) {
     if (!this.debug) return;
     console.error("[Resend API Error]:", {
       ...status !== void 0 && { status },
       error: error62,
-      path: path6
+      path: path7
     });
   }
-  async fetchRequest(path6, options = {}) {
-    if (hasDotSegment(path6)) return {
+  async fetchRequest(path7, options = {}) {
+    if (hasDotSegment(path7)) return {
       data: null,
       error: {
         message: "Path parameters cannot be `.` or `..`.",
@@ -129348,11 +129366,11 @@ var Resend = class {
     };
     const { signal } = options;
     try {
-      const response = await fetch(`${this.baseUrl}${path6}`, options);
+      const response = await fetch(`${this.baseUrl}${path7}`, options);
       if (!response.ok) try {
         const rawError = await response.text();
         const parsedError = JSON.parse(rawError);
-        this.logError(parsedError, path6, response.status);
+        this.logError(parsedError, path7, response.status);
         return {
           data: null,
           error: parsedError,
@@ -129366,7 +129384,7 @@ var Resend = class {
             statusCode: response.status,
             message: "Internal server error. We are unable to process your request right now, please try again later."
           };
-          this.logError(error63, path6, response.status);
+          this.logError(error63, path7, response.status);
           return {
             data: null,
             error: error63,
@@ -129383,14 +129401,14 @@ var Resend = class {
             ...error62,
             message: err.message
           };
-          this.logError(errorWithMessage, path6, response.status);
+          this.logError(errorWithMessage, path7, response.status);
           return {
             data: null,
             error: errorWithMessage,
             headers: Object.fromEntries(response.headers.entries())
           };
         }
-        this.logError(error62, path6, response.status);
+        this.logError(error62, path7, response.status);
         return {
           data: null,
           error: error62,
@@ -129408,7 +129426,7 @@ var Resend = class {
         statusCode: null,
         message: "Unable to fetch data. The request could not be resolved."
       };
-      this.logError(error62, path6);
+      this.logError(error62, path7);
       return {
         data: null,
         error: error62,
@@ -129416,7 +129434,7 @@ var Resend = class {
       };
     }
   }
-  async post(path6, entity, options = {}) {
+  async post(path7, entity, options = {}) {
     const headers = new Headers(this.headers);
     const isFormData = typeof FormData !== "undefined" && entity instanceof FormData;
     if (isFormData) headers.delete("Content-Type");
@@ -129428,9 +129446,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path6, requestOptions);
+    return this.fetchRequest(path7, requestOptions);
   }
-  async get(path6, options = {}) {
+  async get(path7, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value] of new Headers(options.headers).entries()) headers.set(key, value);
     const requestOptions = {
@@ -129438,9 +129456,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path6, requestOptions);
+    return this.fetchRequest(path7, requestOptions);
   }
-  async put(path6, entity, options = {}) {
+  async put(path7, entity, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value] of new Headers(options.headers).entries()) headers.set(key, value);
     const requestOptions = {
@@ -129449,9 +129467,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path6, requestOptions);
+    return this.fetchRequest(path7, requestOptions);
   }
-  async patch(path6, entity, options = {}) {
+  async patch(path7, entity, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value] of new Headers(options.headers).entries()) headers.set(key, value);
     const requestOptions = {
@@ -129460,9 +129478,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path6, requestOptions);
+    return this.fetchRequest(path7, requestOptions);
   }
-  async delete(path6, query, options = {}) {
+  async delete(path7, query, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value] of new Headers(options.headers).entries()) headers.set(key, value);
     const requestOptions = {
@@ -129471,7 +129489,7 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path6, requestOptions);
+    return this.fetchRequest(path7, requestOptions);
   }
 };
 
@@ -130456,6 +130474,10 @@ var EmailProviderManager = class {
         and(
           eq(emailQueueTable.status, "pending"),
           lte(emailQueueTable.nextRetryAt, /* @__PURE__ */ new Date()),
+          // Amoin campaigns are retried only by their own quota-aware
+          // dispatcher so the admin-configured daily recipient cap remains
+          // effective after provider quotas reset.
+          sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
           or(
             eq(emailQueueTable.retryable, true),
             lt(emailQueueTable.attempts, emailQueueTable.maxAttempts)
@@ -137103,13 +137125,13 @@ router11.post(
 router11.post("/wallet/clapay/webhook", async (req, res) => {
   const expectedSecret = getClapayWebhookSecret();
   if (expectedSecret) {
-    const { timingSafeEqual: timingSafeEqual3 } = require("node:crypto");
+    const { timingSafeEqual: timingSafeEqual4 } = require("node:crypto");
     const received = String(req.query["whs"] ?? "");
     let valid = false;
     try {
       const a = Buffer.from(received.padEnd(expectedSecret.length, "\0"));
       const b = Buffer.from(expectedSecret);
-      valid = a.length === b.length && timingSafeEqual3(a, b);
+      valid = a.length === b.length && timingSafeEqual4(a, b);
     } catch {
       valid = false;
     }
@@ -138169,17 +138191,17 @@ var HttpClient = class {
       });
     }
   }
-  buildUrl(path6, query) {
-    const url3 = new URL(path6, this.baseUrl);
+  buildUrl(path7, query) {
+    const url3 = new URL(path7, this.baseUrl);
     for (const [key, value] of Object.entries(query || {})) {
       if (value === void 0 || value === null || value === "") continue;
       url3.searchParams.set(key, String(value));
     }
     return url3;
   }
-  async request(path6, { method = "GET", query, body, apiKey = true, bearer = false, headers = {}, timeoutMs } = {}) {
+  async request(path7, { method = "GET", query, body, apiKey = true, bearer = false, headers = {}, timeoutMs } = {}) {
     if (apiKey) assertConfiguredApiKey(this.apiKey);
-    const url3 = this.buildUrl(path6, query);
+    const url3 = this.buildUrl(path7, query);
     const makeHeaders = async ({ forceRefreshJwt = false } = {}) => {
       let token = null;
       if (bearer) {
@@ -138209,13 +138231,13 @@ var HttpClient = class {
           throw new NetworkError("Payment API request timed out.", {
             type: "timeout",
             code: "REQUEST_TIMEOUT",
-            details: { path: path6, timeoutMs: timeoutMs ?? this.timeoutMs },
+            details: { path: path7, timeoutMs: timeoutMs ?? this.timeoutMs },
             cause: error62
           });
         }
         throw new NetworkError("Network error while calling payment API.", {
           code: "NETWORK_ERROR",
-          details: { path: path6 },
+          details: { path: path7 },
           cause: error62
         });
       } finally {
@@ -142342,10 +142364,10 @@ router16.post("/admin-auth/verify-token", async (req, res) => {
     res.status(401).json({ error: "Access denied" });
     return;
   }
-  const { timingSafeEqual: timingSafeEqual3 } = await import("node:crypto");
+  const { timingSafeEqual: timingSafeEqual4 } = await import("node:crypto");
   const a = Buffer.from(token);
   const b = Buffer.from(envToken);
-  const valid = a.length === b.length && timingSafeEqual3(a, b);
+  const valid = a.length === b.length && timingSafeEqual4(a, b);
   if (!valid) {
     await logAccess(ip, "token_verify_failed", false, void 0, {}, ua);
     logger.warn({ ip }, "Invalid admin access token attempt");
@@ -143081,14 +143103,738 @@ router18.get("/admin/emails/stats", requireAdmin5, async (_req, res) => {
 });
 var admin_emails_default = router18;
 
-// artifacts/api-server/src/routes/admin-fivesim.ts
+// artifacts/api-server/src/routes/amoin.ts
+var import_node_crypto17 = require("node:crypto");
 var import_express20 = __toESM(require_express2(), 1);
+init_drizzle_orm();
+init_src();
+
+// artifacts/api-server/src/lib/amoin-agent.ts
+var import_node_child_process = require("node:child_process");
+var import_node_crypto16 = require("node:crypto");
+var import_node_path2 = __toESM(require("node:path"), 1);
+init_drizzle_orm();
+init_src();
+init_logger2();
+
+// artifacts/api-server/src/lib/amoin-policy.ts
+function classifyPaymentFollowup(status, createdAt, now, delayHours) {
+  if (status === "failed") return "failed";
+  if (status !== "pending" || !Number.isFinite(createdAt.getTime())) return null;
+  const safeDelayHours = Number.isInteger(delayHours) ? Math.max(1, Math.min(delayHours, 72)) : 3;
+  const delayMs = safeDelayHours * 60 * 60 * 1e3;
+  return now.getTime() - createdAt.getTime() >= delayMs ? "pending_over_3h" : null;
+}
+function remainingCampaignDailyAllowance(dailyLimit, queuedToday) {
+  const safeLimit = Number.isInteger(dailyLimit) ? Math.max(1, Math.min(dailyLimit, 500)) : 10;
+  const safeQueued = Number.isInteger(queuedToday) ? Math.max(0, queuedToday) : 0;
+  return Math.max(0, safeLimit - safeQueued);
+}
+function paymentFollowupIdempotencyKey(transactionId) {
+  return `amoin-deposit-${transactionId}`;
+}
+function campaignRecipientIdempotencyKey(campaignId, userId) {
+  return `campaign-${campaignId}-${userId}`;
+}
+function campaignMonthKey(date6) {
+  return `${date6.getUTCFullYear()}-${String(date6.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// artifacts/api-server/src/lib/amoin-agent.ts
+var AMOIN_DEFAULTS = {
+  enabled: false,
+  paymentFollowupsEnabled: true,
+  paymentFollowupHours: 3,
+  monthlyCampaignsEnabled: false,
+  monthlyDailyLimit: 10,
+  monthlyTopic: "Pr\xE9senter les avantages des num\xE9ros virtuels et du parrainage Simix"
+};
+var AMOIN_SETTING_KEYS = {
+  enabled: "amoin_enabled",
+  paymentFollowupsEnabled: "amoin_payment_followups_enabled",
+  paymentFollowupHours: "amoin_payment_followup_hours",
+  monthlyCampaignsEnabled: "amoin_monthly_campaigns_enabled",
+  monthlyDailyLimit: "amoin_monthly_daily_limit",
+  monthlyTopic: "amoin_monthly_topic",
+  groqApiKeyEncrypted: "amoin_groq_api_key_enc",
+  groqApiKeyMasked: "amoin_groq_api_key_masked",
+  lastCampaignMonth: "amoin_last_monthly_campaign_month",
+  lastCampaignAttempt: "amoin_last_monthly_campaign_attempt_at"
+};
+var AMOIN_INTRODUCTION = "Je suis Amoin, l\u2019assistante IA du service des ressources humaines de Simix.";
+var AMOIN_SIGNATURE = "Amoin\nService des ressources humaines \u2014 Simix";
+var workerTimer = null;
+var cycleRunning = false;
+function parseBoolean(value, fallback) {
+  if (value === void 0) return fallback;
+  return value === "true";
+}
+async function loadSettings() {
+  const keys = [
+    AMOIN_SETTING_KEYS.enabled,
+    AMOIN_SETTING_KEYS.paymentFollowupsEnabled,
+    AMOIN_SETTING_KEYS.paymentFollowupHours,
+    AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
+    AMOIN_SETTING_KEYS.monthlyDailyLimit,
+    AMOIN_SETTING_KEYS.monthlyTopic
+  ];
+  const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, keys));
+  const values = new Map(rows.map((row) => [row.key, row.value]));
+  const intSetting = (key, fallback) => {
+    const parsed = Number(values.get(key));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  };
+  return {
+    enabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.enabled), AMOIN_DEFAULTS.enabled),
+    paymentFollowupsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.paymentFollowupsEnabled), AMOIN_DEFAULTS.paymentFollowupsEnabled),
+    paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
+    monthlyCampaignsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled), AMOIN_DEFAULTS.monthlyCampaignsEnabled),
+    monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
+    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).trim().slice(0, 500)
+  };
+}
+async function loadGroqConfig() {
+  if (!process.env["ENCRYPTION_KEY"]) return null;
+  const [keyRow, modelRow] = await Promise.all([
+    db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyEncrypted)).limit(1),
+    db.select({ value: aiSupportConfigTable.value }).from(aiSupportConfigTable).where(eq(aiSupportConfigTable.key, "groq_model")).limit(1)
+  ]);
+  const apiKey = decrypt(keyRow[0]?.value ?? "");
+  const model = modelRow[0]?.value?.trim() ?? "";
+  return apiKey && model ? { apiKey, model } : null;
+}
+function generateDraft(task, context, groq) {
+  const scriptPath = import_node_path2.default.join(process.cwd(), "scripts", "amoin", "agent.py");
+  const executable = process.env["AMOIN_PYTHON_EXECUTABLE"]?.trim() || "python3";
+  return new Promise((resolve, reject) => {
+    const child = (0, import_node_child_process.spawn)(executable, [scriptPath], {
+      cwd: process.cwd(),
+      // Do not pass the Node process environment (database URLs and secrets)
+      // into the Python copywriter. The Groq key travels only over stdin.
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", PYTHONUNBUFFERED: "1" },
+      stdio: ["pipe", "pipe", "ignore"]
+    });
+    let stdout = "";
+    let settled = false;
+    const timeout = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish(new Error("amoin_generation_timeout"));
+    }, 35e3);
+    const finish = (error62, draft) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error62) reject(error62);
+      else resolve(draft);
+    };
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      stdout += chunk;
+      if (stdout.length > 16e3) {
+        child.kill("SIGKILL");
+        finish(new Error("amoin_output_too_large"));
+      }
+    });
+    child.on("error", () => finish(new Error("amoin_python_unavailable")));
+    child.on("close", (code) => {
+      if (settled) return;
+      try {
+        const response = JSON.parse(stdout.trim());
+        if (code !== 0 || response.ok !== true || !response.subject || !response.body) {
+          finish(new Error("amoin_generation_failed"));
+          return;
+        }
+        finish(void 0, { subject: response.subject, body: response.body });
+      } catch {
+        finish(new Error("amoin_invalid_response"));
+      }
+    });
+    child.stdin.on("error", () => finish(new Error("amoin_input_failed")));
+    child.stdin.end(JSON.stringify({ task, context, api_key: groq.apiKey, model: groq.model }));
+  });
+}
+function escapeHtml2(value) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
+function firstNameForGreeting(value) {
+  return value?.trim().split(/\s+/)[0]?.replace(/[\r\n<>]/g, "").slice(0, 80) ?? "";
+}
+function greetingFor(name2) {
+  const firstName = firstNameForGreeting(name2);
+  return firstName ? `Bonjour ${firstName},` : "Bonjour,";
+}
+function buildAmoinEmailHtml(input2) {
+  const appUrl = getAppUrl();
+  const safeSubject = escapeHtml2(input2.subject);
+  const firstName = firstNameForGreeting(input2.firstName);
+  const greeting = firstName ? `Bonjour ${escapeHtml2(firstName)},` : "Bonjour,";
+  const safeBody = escapeHtml2(input2.body).replace(/\r?\n/g, "<br>");
+  const unsubscribe = input2.unsubscribeUrl ? `<p style="margin:22px 0 0;font-size:12px;line-height:1.5;color:#777;">Vous pouvez vous d\xE9sabonner des e-mails promotionnels <a href="${escapeHtml2(input2.unsubscribeUrl)}" style="color:#6d28d9;">ici</a>.</p>` : "";
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeSubject} \u2014 Simix</title></head><body style="margin:0;background:#f4f4f7;color:#222;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;background:#f4f4f7"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px"><tr><td style="padding:24px 28px;border-bottom:1px solid #eee"><a href="${escapeHtml2(appUrl)}" style="color:#6d28d9;text-decoration:none;font-weight:700">Simix</a></td></tr><tr><td style="padding:30px 28px"><h1 style="font-size:24px;line-height:1.3;margin:0 0 20px;color:#17171c">${safeSubject}</h1><p style="margin:0 0 16px">${greeting}</p><p style="margin:0 0 16px">${AMOIN_INTRODUCTION}</p><div style="font-size:16px;line-height:1.65">${safeBody}</div>${unsubscribe}<p style="margin:26px 0 0;color:#555;white-space:pre-line">${AMOIN_SIGNATURE}</p></td></tr></table></td></tr></table></body></html>`;
+}
+function createUnsubscribeToken(userId) {
+  const secret = process.env["SESSION_SECRET"];
+  if (!secret) throw new Error("amoin_unsubscribe_signing_unavailable");
+  return (0, import_node_crypto16.createHmac)("sha256", secret).update(`simix:amoin:unsubscribe:${userId}`).digest("hex");
+}
+function getUnsubscribeUrl(userId) {
+  const token = createUnsubscribeToken(userId);
+  const url3 = new URL("/api/amoin/unsubscribe", getAppUrl());
+  url3.searchParams.set("userId", userId);
+  url3.searchParams.set("token", token);
+  return url3.toString();
+}
+async function hasQueuedEmail(idempotencyKey) {
+  const [existing] = await db.select({ id: emailQueueTable.id }).from(emailQueueTable).where(eq(emailQueueTable.idempotencyKey, idempotencyKey)).limit(1);
+  return !!existing;
+}
+async function processPaymentFollowups(config2, groq) {
+  const now = /* @__PURE__ */ new Date();
+  const pendingBefore = new Date(now.getTime() - config2.paymentFollowupHours * 60 * 60 * 1e3);
+  const failedAfter = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1e3);
+  const candidates = await db.select({
+    transactionId: transactionsTable.id,
+    userId: usersTable.id,
+    fullName: usersTable.fullName,
+    email: usersTable.email,
+    status: transactionsTable.status,
+    createdAt: transactionsTable.createdAt
+  }).from(transactionsTable).innerJoin(usersTable, eq(transactionsTable.userId, usersTable.id)).where(and(
+    eq(transactionsTable.type, "recharge"),
+    ne(usersTable.status, "Bloqu\xE9"),
+    isNotNull(usersTable.email),
+    gte(transactionsTable.createdAt, failedAfter),
+    or(
+      eq(transactionsTable.status, "failed"),
+      and(eq(transactionsTable.status, "pending"), lte(transactionsTable.createdAt, pendingBefore))
+    )
+  )).orderBy(asc(transactionsTable.createdAt)).limit(50);
+  for (const candidate of candidates) {
+    const email3 = normalizeCampaignRecipientEmail(candidate.email);
+    if (!email3) continue;
+    const idempotencyKey = paymentFollowupIdempotencyKey(candidate.transactionId);
+    if (await hasQueuedEmail(idempotencyKey)) continue;
+    const [current] = await db.select({
+      status: transactionsTable.status,
+      createdAt: transactionsTable.createdAt,
+      email: usersTable.email,
+      fullName: usersTable.fullName,
+      userStatus: usersTable.status
+    }).from(transactionsTable).innerJoin(usersTable, eq(transactionsTable.userId, usersTable.id)).where(eq(transactionsTable.id, candidate.transactionId)).limit(1);
+    if (!current || current.userStatus === "Bloqu\xE9" || current.status === "completed") continue;
+    const paymentStatus = classifyPaymentFollowup(
+      current.status,
+      current.createdAt,
+      /* @__PURE__ */ new Date(),
+      config2.paymentFollowupHours
+    );
+    if (!paymentStatus) continue;
+    const currentEmail = normalizeCampaignRecipientEmail(current.email);
+    if (!currentEmail) continue;
+    try {
+      const draft = await generateDraft("payment_followup", {
+        payment_status: paymentStatus
+      }, groq);
+      await emailService.send({
+        from: await getFromEmail(),
+        to: currentEmail,
+        subject: draft.subject,
+        html: buildAmoinEmailHtml({ subject: draft.subject, body: draft.body, firstName: current.fullName }),
+        text: `${greetingFor(current.fullName)}
+
+${AMOIN_INTRODUCTION}
+
+${draft.body}
+
+${AMOIN_SIGNATURE}`,
+        idempotencyKey,
+        metadata: {
+          type: "amoin_payment_followup",
+          transactionId: candidate.transactionId,
+          userId: candidate.userId
+        }
+      });
+      logger.info({ transactionId: candidate.transactionId }, "[amoin] Payment follow-up queued");
+    } catch (error62) {
+      logger.warn({ transactionId: candidate.transactionId, reason: error62 instanceof Error ? error62.message : "unknown" }, "[amoin] Payment follow-up skipped");
+    }
+  }
+}
+async function createMonthlyCampaignIfDue(config2, groq) {
+  if (!config2.monthlyCampaignsEnabled) return;
+  const now = /* @__PURE__ */ new Date();
+  const monthKey = campaignMonthKey(now);
+  const [monthSetting] = await db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignMonth)).limit(1);
+  if (monthSetting?.value === monthKey) return;
+  const [attemptSetting] = await db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignAttempt)).limit(1);
+  const lastAttempt = attemptSetting?.value ? Date.parse(attemptSetting.value) : 0;
+  if (Number.isFinite(lastAttempt) && Date.now() - lastAttempt < 60 * 60 * 1e3) return;
+  await db.insert(systemSettingsTable).values({
+    key: AMOIN_SETTING_KEYS.lastCampaignAttempt,
+    value: now.toISOString(),
+    description: "Derni\xE8re tentative de g\xE9n\xE9ration de campagne Amoin"
+  }).onConflictDoUpdate({
+    target: systemSettingsTable.key,
+    set: { value: now.toISOString(), updatedAt: now }
+  });
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const existing = await db.select({ id: emailCampaignsTable.id }).from(emailCampaignsTable).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    gte(emailCampaignsTable.createdAt, monthStart),
+    lt(emailCampaignsTable.createdAt, nextMonth)
+  )).limit(1);
+  if (existing.length > 0) {
+    await db.insert(systemSettingsTable).values({
+      key: AMOIN_SETTING_KEYS.lastCampaignMonth,
+      value: monthKey,
+      description: "Dernier mois de campagne Amoin cr\xE9\xE9"
+    }).onConflictDoUpdate({
+      target: systemSettingsTable.key,
+      set: { value: monthKey, updatedAt: now }
+    });
+    return;
+  }
+  const draft = await generateDraft("monthly_campaign", {
+    topic: config2.monthlyTopic,
+    month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
+  }, groq);
+  const users = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id)).where(and(
+    ne(usersTable.status, "Bloqu\xE9"),
+    isNotNull(usersTable.email),
+    isNull(emailMarketingPreferencesTable.unsubscribedAt)
+  ));
+  const recipients = users.flatMap((user) => {
+    const email3 = normalizeCampaignRecipientEmail(user.email);
+    return email3 ? [{ id: user.id, email: email3, fullName: user.fullName }] : [];
+  });
+  const from = await getFromEmail();
+  const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: draft.body });
+  const createdAt = /* @__PURE__ */ new Date();
+  await db.transaction(async (tx) => {
+    const [campaign] = await tx.insert(emailCampaignsTable).values({
+      subject: draft.subject,
+      htmlContent,
+      textContent: draft.body,
+      templateType: "amoin_monthly",
+      recipientsType: "all",
+      status: recipients.length > 0 ? "pending" : "sent",
+      totalRecipients: recipients.length,
+      sentCount: 0,
+      failedCount: 0,
+      sentAt: recipients.length > 0 ? null : createdAt,
+      createdAt,
+      updatedAt: createdAt
+    }).returning({ id: emailCampaignsTable.id });
+    if (!campaign) throw new Error("amoin_campaign_insert_failed");
+    for (let index2 = 0; index2 < recipients.length; index2 += 200) {
+      const batch = recipients.slice(index2, index2 + 200);
+      await tx.insert(emailLogsTable).values(batch.map((recipient) => ({
+        campaignId: campaign.id,
+        userId: recipient.id,
+        email: recipient.email,
+        status: "pending"
+      })));
+    }
+    await tx.insert(systemSettingsTable).values({
+      key: AMOIN_SETTING_KEYS.lastCampaignMonth,
+      value: monthKey,
+      description: "Dernier mois de campagne Amoin cr\xE9\xE9"
+    }).onConflictDoUpdate({
+      target: systemSettingsTable.key,
+      set: { value: monthKey, updatedAt: createdAt }
+    });
+  });
+  logger.info({ monthKey, recipientCount: recipients.length }, "[amoin] Monthly campaign created");
+}
+async function dispatchMonthlyCampaignBatch(config2) {
+  const now = /* @__PURE__ */ new Date();
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const [campaign] = await db.select().from(emailCampaignsTable).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    inArray(emailCampaignsTable.status, ["pending", "sending"])
+  )).orderBy(asc(emailCampaignsTable.createdAt)).limit(1);
+  if (!campaign) return;
+  const [queuedTodayRow] = await db.select({ total: count() }).from(emailQueueTable).where(and(
+    gte(emailQueueTable.createdAt, dayStart),
+    sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
+    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`
+  ));
+  const [retriedEarlierRow] = await db.select({ total: sql`count(distinct ${emailSendLogsTable.queueId})::int` }).from(emailSendLogsTable).innerJoin(emailQueueTable, eq(emailSendLogsTable.queueId, emailQueueTable.id)).where(and(
+    gte(emailSendLogsTable.attemptedAt, dayStart),
+    lt(emailQueueTable.createdAt, dayStart),
+    sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
+    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`
+  ));
+  const sentOrQueuedToday = Number(queuedTodayRow?.total ?? 0) + Number(retriedEarlierRow?.total ?? 0);
+  const remaining = remainingCampaignDailyAllowance(config2.monthlyDailyLimit, sentOrQueuedToday);
+  if (remaining === 0) return;
+  const pendingLogs = await db.select({
+    logId: emailLogsTable.id,
+    userId: emailLogsTable.userId,
+    email: emailLogsTable.email,
+    fullName: usersTable.fullName,
+    currentEmail: usersTable.email,
+    unsubscribedAt: emailMarketingPreferencesTable.unsubscribedAt
+  }).from(emailLogsTable).leftJoin(usersTable, eq(emailLogsTable.userId, usersTable.id)).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, emailLogsTable.userId)).where(and(
+    eq(emailLogsTable.campaignId, campaign.id),
+    eq(emailLogsTable.status, "pending")
+  )).orderBy(asc(emailLogsTable.createdAt)).limit(Math.min(remaining * 5, 1e3));
+  const candidates = [];
+  for (const row of pendingLogs) {
+    if (row.unsubscribedAt || !row.userId || !normalizeCampaignRecipientEmail(row.currentEmail)) {
+      await db.update(emailLogsTable).set({
+        status: "failed",
+        error: row.unsubscribedAt ? "Destinataire d\xE9sinscrit avant l\u2019envoi" : "Adresse e-mail indisponible"
+      }).where(eq(emailLogsTable.id, row.logId));
+      continue;
+    }
+    candidates.push(row);
+  }
+  const idempotencyKeys = candidates.flatMap((row) => row.userId ? [campaignRecipientIdempotencyKey(campaign.id, row.userId)] : []);
+  const existingQueueRows = idempotencyKeys.length ? await db.select({
+    idempotencyKey: emailQueueTable.idempotencyKey,
+    status: emailQueueTable.status,
+    nextRetryAt: emailQueueTable.nextRetryAt,
+    sentAt: emailQueueTable.sentAt,
+    error: emailQueueTable.error
+  }).from(emailQueueTable).where(inArray(emailQueueTable.idempotencyKey, idempotencyKeys)) : [];
+  const queueByKey = new Map(existingQueueRows.map((row) => [row.idempotencyKey, row]));
+  const newRecipients = [];
+  const dueRetries = [];
+  for (const row of candidates) {
+    const userId = row.userId;
+    const queueItem = queueByKey.get(campaignRecipientIdempotencyKey(campaign.id, userId));
+    if (!queueItem) {
+      newRecipients.push(row);
+      continue;
+    }
+    if (queueItem.status === "sent") {
+      await db.update(emailLogsTable).set({ status: "sent", sentAt: queueItem.sentAt ?? /* @__PURE__ */ new Date(), error: null }).where(eq(emailLogsTable.id, row.logId));
+      continue;
+    }
+    if (queueItem.status === "failed" || queueItem.status === "cancelled") {
+      await db.update(emailLogsTable).set({ status: "failed", error: queueItem.error ?? "L\u2019envoi a \xE9chou\xE9" }).where(eq(emailLogsTable.id, row.logId));
+      continue;
+    }
+    if (queueItem.status === "pending" && (!queueItem.nextRetryAt || queueItem.nextRetryAt.getTime() <= now.getTime())) {
+      dueRetries.push(row);
+    }
+  }
+  const toDispatch = [...dueRetries, ...newRecipients].slice(0, remaining);
+  if (toDispatch.length === 0) {
+    await refreshCampaignProgress(campaign.id);
+    return;
+  }
+  const from = await getFromEmail();
+  for (let index2 = 0; index2 < toDispatch.length; index2 += 10) {
+    const batch = toDispatch.slice(index2, index2 + 10);
+    await Promise.all(batch.map(async (row) => {
+      const userId = row.userId;
+      try {
+        const unsubscribeUrl = getUnsubscribeUrl(userId);
+        await emailService.send({
+          from,
+          to: row.currentEmail,
+          subject: campaign.subject,
+          html: buildAmoinEmailHtml({
+            subject: campaign.subject,
+            body: campaign.textContent ?? "",
+            firstName: row.fullName,
+            unsubscribeUrl
+          }),
+          text: `${greetingFor(row.fullName)}
+
+${AMOIN_INTRODUCTION}
+
+${campaign.textContent ?? ""}
+
+D\xE9sabonnement : ${unsubscribeUrl}
+
+${AMOIN_SIGNATURE}`,
+          idempotencyKey: campaignRecipientIdempotencyKey(campaign.id, userId),
+          metadata: { type: "admin_campaign", campaignId: campaign.id, source: "amoin" }
+        });
+      } catch (error62) {
+        logger.warn({ campaignId: campaign.id, userId, reason: error62 instanceof Error ? error62.message : "unknown" }, "[amoin] Campaign recipient skipped");
+      }
+    }));
+  }
+  await refreshCampaignProgress(campaign.id);
+}
+async function runCycle() {
+  if (cycleRunning) return;
+  cycleRunning = true;
+  try {
+    const config2 = await loadSettings();
+    if (!config2.enabled) return;
+    const groq = await loadGroqConfig();
+    if (!groq) {
+      logger.warn("[amoin] Skipping this cycle: Groq key encryption or model configuration is missing");
+      return;
+    }
+    if (config2.paymentFollowupsEnabled) {
+      await processPaymentFollowups(config2, groq);
+    }
+    await createMonthlyCampaignIfDue(config2, groq);
+    if (config2.monthlyCampaignsEnabled) {
+      await dispatchMonthlyCampaignBatch(config2);
+    }
+  } catch (error62) {
+    logger.error({ reason: error62 instanceof Error ? error62.message : "unknown" }, "[amoin] Worker cycle failed");
+  } finally {
+    cycleRunning = false;
+  }
+}
+function startAmoinAgentWorker() {
+  if (workerTimer) return;
+  if (process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]) {
+    logger.info("[amoin] Background sending is disabled in the Replit preview");
+    return;
+  }
+  logger.info("[amoin] Autonomous email worker started (five-minute cycle)");
+  void runCycle();
+  workerTimer = setInterval(() => {
+    void runCycle();
+  }, 5 * 6e4);
+  workerTimer.unref?.();
+}
+async function getAmoinReadiness() {
+  const [groq, modelRows, maskedRows, activeProviders] = await Promise.all([
+    loadGroqConfig(),
+    db.select({ value: aiSupportConfigTable.value }).from(aiSupportConfigTable).where(eq(aiSupportConfigTable.key, "groq_model")).limit(1),
+    db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyMasked)).limit(1),
+    db.select({ id: emailProvidersTable.id }).from(emailProvidersTable).where(eq(emailProvidersTable.active, true)).limit(1)
+  ]);
+  const model = modelRows[0]?.value?.trim() ?? "";
+  return {
+    encryptionConfigured: Boolean(process.env["ENCRYPTION_KEY"]),
+    groqConfigured: !!groq,
+    groqModelConfigured: !!model,
+    groqApiKeyMasked: maskedRows[0]?.value ?? null,
+    emailConfigured: activeProviders.length > 0
+  };
+}
+async function getAmoinStats(paymentFollowupHours = AMOIN_DEFAULTS.paymentFollowupHours) {
+  const cutoff = new Date(Date.now() - paymentFollowupHours * 60 * 60 * 1e3);
+  const failedAfter = new Date(Date.now() - 7 * 24 * 60 * 60 * 1e3);
+  const [pending] = await db.select({ total: count() }).from(transactionsTable).where(and(
+    eq(transactionsTable.type, "recharge"),
+    eq(transactionsTable.status, "pending"),
+    lte(transactionsTable.createdAt, cutoff)
+  ));
+  const [failed] = await db.select({ total: count() }).from(transactionsTable).where(and(
+    eq(transactionsTable.type, "recharge"),
+    eq(transactionsTable.status, "failed"),
+    gte(transactionsTable.createdAt, failedAfter)
+  ));
+  const [active] = await db.select({ total: count() }).from(emailCampaignsTable).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    inArray(emailCampaignsTable.status, ["pending", "sending"])
+  ));
+  const [latest] = await db.select({ at: emailCampaignsTable.createdAt }).from(emailCampaignsTable).where(eq(emailCampaignsTable.templateType, "amoin_monthly")).orderBy(sql`${emailCampaignsTable.createdAt} DESC`).limit(1);
+  return {
+    stalePendingDeposits: Number(pending?.total ?? 0),
+    failedRecentDeposits: Number(failed?.total ?? 0),
+    activeCampaigns: Number(active?.total ?? 0),
+    latestCampaignAt: latest?.at ?? null
+  };
+}
+function getAmoinUnsubscribeToken(userId) {
+  return createUnsubscribeToken(userId);
+}
+async function unsubscribeFromAmoinMarketing(userId) {
+  const now = /* @__PURE__ */ new Date();
+  await db.insert(emailMarketingPreferencesTable).values({ userId, unsubscribedAt: now, updatedAt: now }).onConflictDoUpdate({
+    target: emailMarketingPreferencesTable.userId,
+    set: { unsubscribedAt: now, updatedAt: now }
+  });
+}
+
+// artifacts/api-server/src/routes/amoin.ts
+var router19 = (0, import_express20.Router)();
+var uuidSchema = external_exports.string().uuid();
+var tokenSchema = external_exports.string().regex(/^[a-f0-9]{64}$/i);
+var AmoinConfigBody = external_exports.object({
+  enabled: external_exports.boolean(),
+  paymentFollowupsEnabled: external_exports.boolean(),
+  paymentFollowupHours: external_exports.number().int().min(1).max(72),
+  monthlyCampaignsEnabled: external_exports.boolean(),
+  monthlyDailyLimit: external_exports.number().int().min(1).max(500),
+  monthlyTopic: external_exports.string().trim().min(8).max(500),
+  groqApiKey: external_exports.string().trim().max(500).optional()
+}).strict();
+function setNoIndexHeaders(res) {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  res.setHeader("Cache-Control", "no-store");
+  res.type("html");
+}
+function htmlPage(title, message, action) {
+  const safeTitle = title.replace(/[<>&"]/g, "");
+  const safeMessage = message.replace(/[<>&"]/g, "");
+  const safeAction = action?.replace(/[<>&"]/g, "");
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${safeTitle}</title></head><body style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;color:#222"><h1>${safeTitle}</h1><p>${safeMessage}</p>${safeAction ? `<p>${safeAction}</p>` : ""}</body></html>`;
+}
+function tokenIsValid(userId, token) {
+  try {
+    const expected = Buffer.from(getAmoinUnsubscribeToken(userId), "hex");
+    const supplied = Buffer.from(token, "hex");
+    return expected.length === supplied.length && (0, import_node_crypto17.timingSafeEqual)(expected, supplied);
+  } catch {
+    return false;
+  }
+}
+router19.get("/amoin/unsubscribe", async (req, res) => {
+  setNoIndexHeaders(res);
+  const parsed = external_exports.object({ userId: uuidSchema, token: tokenSchema }).safeParse(req.query);
+  if (!parsed.success || !tokenIsValid(parsed.data.userId, parsed.data.token)) {
+    res.status(400).send(htmlPage("Lien invalide", "Ce lien de d\xE9sinscription est invalide ou a expir\xE9."));
+    return;
+  }
+  const { userId, token } = parsed.data;
+  res.send(`<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Pr\xE9f\xE9rences e-mail \u2014 Simix</title></head>
+<body style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:48px auto;padding:0 20px;color:#222">
+  <h1>Se d\xE9sabonner des e-mails promotionnels</h1>
+  <p>Confirmez votre choix pour ne plus recevoir les campagnes promotionnelles d\u2019Amoin.</p>
+  <form method="post" action="/api/amoin/unsubscribe">
+    <input type="hidden" name="userId" value="${userId}">
+    <input type="hidden" name="token" value="${token}">
+    <button type="submit" style="border:0;border-radius:8px;padding:12px 18px;background:#6d28d9;color:#fff;font-size:15px;cursor:pointer">Confirmer le d\xE9sabonnement</button>
+  </form>
+</body></html>`);
+});
+router19.post("/amoin/unsubscribe", async (req, res) => {
+  setNoIndexHeaders(res);
+  const parsed = external_exports.object({ userId: uuidSchema, token: tokenSchema }).strict().safeParse(req.body);
+  if (!parsed.success || !tokenIsValid(parsed.data.userId, parsed.data.token)) {
+    res.status(400).send(htmlPage("Lien invalide", "Ce lien de d\xE9sinscription est invalide ou a expir\xE9."));
+    return;
+  }
+  const [user] = await db.select({ id: usersTable.id }).from(usersTable).where(eq(usersTable.id, parsed.data.userId)).limit(1);
+  if (user) await unsubscribeFromAmoinMarketing(user.id);
+  res.send(htmlPage("D\xE9sabonnement confirm\xE9", "Vous ne recevrez plus les campagnes promotionnelles d\u2019Amoin."));
+});
+var adminRouter = (0, import_express20.Router)();
+adminRouter.use("/admin", requireAdminJwt);
+function requireAdmin6(req, res, next) {
+  if (req.adminPayload) {
+    next();
+    return;
+  }
+  if (!req.user) {
+    res.status(401).json({ error: "Authentification requise" });
+    return;
+  }
+  if (!req.user.isAdmin) {
+    res.status(403).json({ error: "Acc\xE8s r\xE9serv\xE9 aux administrateurs" });
+    return;
+  }
+  next();
+}
+async function getConfigValues() {
+  const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, [
+    AMOIN_SETTING_KEYS.enabled,
+    AMOIN_SETTING_KEYS.paymentFollowupsEnabled,
+    AMOIN_SETTING_KEYS.paymentFollowupHours,
+    AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
+    AMOIN_SETTING_KEYS.monthlyDailyLimit,
+    AMOIN_SETTING_KEYS.monthlyTopic
+  ]));
+  const values = new Map(rows.map((row) => [row.key, row.value]));
+  const intSetting = (key, fallback) => {
+    const value = Number(values.get(key));
+    return Number.isInteger(value) && value > 0 ? value : fallback;
+  };
+  return {
+    enabled: values.get(AMOIN_SETTING_KEYS.enabled) === "true",
+    paymentFollowupsEnabled: values.get(AMOIN_SETTING_KEYS.paymentFollowupsEnabled) !== "false",
+    paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
+    monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
+    monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
+    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).slice(0, 500)
+  };
+}
+adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
+  const config2 = await getConfigValues();
+  const [readiness, stats, lastCampaignMonth] = await Promise.all([
+    getAmoinReadiness(),
+    getAmoinStats(config2.paymentFollowupHours),
+    db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignMonth)).limit(1)
+  ]);
+  res.json({
+    config: config2,
+    readiness,
+    stats,
+    lastCampaignMonth: lastCampaignMonth[0]?.value ?? null
+  });
+});
+adminRouter.put("/admin/amoin", requireAdmin6, async (req, res) => {
+  const parsed = AmoinConfigBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Configuration Amoin invalide." });
+    return;
+  }
+  const { groqApiKey: submittedGroqApiKey, ...config2 } = parsed.data;
+  const groqApiKey = submittedGroqApiKey?.trim() ?? "";
+  if (config2.monthlyCampaignsEnabled && !config2.enabled) {
+    res.status(400).json({ error: "Activez Amoin avant ses campagnes mensuelles." });
+    return;
+  }
+  if (config2.enabled) {
+    const readiness = await getAmoinReadiness();
+    if (!readiness.encryptionConfigured) {
+      res.status(409).json({ error: "Configurez ENCRYPTION_KEY dans les environnements qui partagent la base avant d\u2019activer Amoin." });
+      return;
+    }
+    if (!readiness.groqConfigured && !groqApiKey || !readiness.groqModelConfigured) {
+      res.status(409).json({ error: "Enregistrez la cl\xE9 Groq ci-dessous et configurez le mod\xE8le dans Administration \u2192 Support IA." });
+      return;
+    }
+    if (!readiness.emailConfigured) {
+      res.status(409).json({ error: "Activez d\u2019abord un fournisseur e-mail dans Administration \u2192 Fournisseurs e-mail." });
+      return;
+    }
+  }
+  const rows = [
+    [AMOIN_SETTING_KEYS.enabled, String(config2.enabled), "Agent Amoin activ\xE9"],
+    [AMOIN_SETTING_KEYS.paymentFollowupsEnabled, String(config2.paymentFollowupsEnabled), "Relances automatiques de recharge"],
+    [AMOIN_SETTING_KEYS.paymentFollowupHours, String(config2.paymentFollowupHours), "D\xE9lai avant relance d'une recharge en attente"],
+    [AMOIN_SETTING_KEYS.monthlyCampaignsEnabled, String(config2.monthlyCampaignsEnabled), "Campagnes mensuelles Amoin"],
+    [AMOIN_SETTING_KEYS.monthlyDailyLimit, String(config2.monthlyDailyLimit), "Nombre maximum de destinataires Amoin par jour"],
+    [AMOIN_SETTING_KEYS.monthlyTopic, config2.monthlyTopic, "Th\xE8me de la campagne mensuelle Amoin"]
+  ];
+  if (groqApiKey) {
+    if (!process.env["ENCRYPTION_KEY"]) {
+      res.status(409).json({ error: "Configurez ENCRYPTION_KEY dans les environnements qui partagent la base avant d\u2019enregistrer la cl\xE9 Groq." });
+      return;
+    }
+    rows.push(
+      [AMOIN_SETTING_KEYS.groqApiKeyEncrypted, encrypt(groqApiKey), "Cl\xE9 Groq Amoin chiffr\xE9e"],
+      [AMOIN_SETTING_KEYS.groqApiKeyMasked, maskApiKey(groqApiKey), "Cl\xE9 Groq Amoin masqu\xE9e"]
+    );
+  }
+  await db.transaction(async (tx) => {
+    for (const [key, value, description] of rows) {
+      await tx.insert(systemSettingsTable).values({ key, value, description }).onConflictDoUpdate({
+        target: systemSettingsTable.key,
+        set: { value, description, updatedAt: /* @__PURE__ */ new Date() }
+      });
+    }
+  });
+  res.json({ success: true, config: config2, readiness: await getAmoinReadiness() });
+});
+router19.use(adminRouter);
+var amoin_default = router19;
+
+// artifacts/api-server/src/routes/admin-fivesim.ts
+var import_express21 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_fivesim();
 init_logger2();
 init_fivesim_sync();
-var router19 = (0, import_express20.Router)();
+var router20 = (0, import_express21.Router)();
 async function get5SimClient() {
   const [provider] = await db.select().from(apiProvidersTable).where(and(eq(apiProvidersTable.slug, "5sim"), eq(apiProvidersTable.active, true))).limit(1);
   if (!provider?.apiKey) return null;
@@ -143105,7 +143851,7 @@ function handle5SimError(e2, res) {
     res.status(500).json({ error: "Erreur serveur inattendue" });
   }
 }
-router19.get("/admin/fivesim/profile", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/profile", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143118,7 +143864,7 @@ router19.get("/admin/fivesim/profile", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/statistic", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/statistic", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143131,7 +143877,7 @@ router19.get("/admin/fivesim/statistic", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/wallets", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/wallets", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143144,7 +143890,7 @@ router19.get("/admin/fivesim/wallets", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/orders", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/orders", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143160,7 +143906,7 @@ router19.get("/admin/fivesim/orders", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/payments", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/payments", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143175,7 +143921,7 @@ router19.get("/admin/fivesim/payments", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/flash", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/flash", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143189,7 +143935,7 @@ router19.get("/admin/fivesim/flash", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/prices", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/prices", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143207,7 +143953,7 @@ router19.get("/admin/fivesim/prices", requireAdminJwt, async (req, res) => {
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/user/orders", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/user/orders", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143223,7 +143969,7 @@ router19.get("/admin/fivesim/user/orders", requireAdminJwt, async (req, res) => 
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/user/payments", requireAdminJwt, async (req, res) => {
+router20.get("/admin/fivesim/user/payments", requireAdminJwt, async (req, res) => {
   const client = await get5SimClient();
   if (!client) {
     res.status(503).json({ error: "Fournisseur 5sim non configur\xE9 ou inactif" });
@@ -143238,7 +143984,7 @@ router19.get("/admin/fivesim/user/payments", requireAdminJwt, async (req, res) =
     handle5SimError(e2, res);
   }
 });
-router19.get("/admin/fivesim/pending-refunds", requireAdminJwt, async (_req, res) => {
+router20.get("/admin/fivesim/pending-refunds", requireAdminJwt, async (_req, res) => {
   const cutoff30 = new Date(Date.now() - 30 * 60 * 1e3);
   try {
     const rows = await db.select({
@@ -143272,7 +144018,7 @@ router19.get("/admin/fivesim/pending-refunds", requireAdminJwt, async (_req, res
     res.status(500).json({ error: "Erreur lors de la r\xE9cup\xE9ration des remboursements en attente" });
   }
 });
-router19.get("/admin/fivesim/missing-refunds", requireAdminJwt, async (_req, res) => {
+router20.get("/admin/fivesim/missing-refunds", requireAdminJwt, async (_req, res) => {
   try {
     const rows = await db.select({
       id: virtualNumbersTable.id,
@@ -143323,7 +144069,7 @@ router19.get("/admin/fivesim/missing-refunds", requireAdminJwt, async (_req, res
     res.status(500).json({ error: "Erreur lors de la r\xE9cup\xE9ration des remboursements manquants" });
   }
 });
-router19.post("/admin/fivesim/manual-refund/:numberId", requireAdminJwt, async (req, res) => {
+router20.post("/admin/fivesim/manual-refund/:numberId", requireAdminJwt, async (req, res) => {
   const { numberId } = req.params;
   try {
     const result = await db.transaction(async (tx) => {
@@ -143390,7 +144136,7 @@ router19.post("/admin/fivesim/manual-refund/:numberId", requireAdminJwt, async (
     res.status(500).json({ error: "Erreur lors du remboursement manuel" });
   }
 });
-router19.post("/admin/fivesim/trigger-refund-sweep", requireAdminJwt, async (_req, res) => {
+router20.post("/admin/fivesim/trigger-refund-sweep", requireAdminJwt, async (_req, res) => {
   try {
     logger.info("[admin] Manual auto-refund sweep triggered");
     const result = await triggerAutoRefundSweep();
@@ -143404,7 +144150,7 @@ router19.post("/admin/fivesim/trigger-refund-sweep", requireAdminJwt, async (_re
     res.status(500).json({ error: "Erreur lors du sweep de remboursement" });
   }
 });
-router19.post("/admin/sync/apply-availability-prices", requireAdminJwt, async (_req, res) => {
+router20.post("/admin/sync/apply-availability-prices", requireAdminJwt, async (_req, res) => {
   try {
     const result = await applyAvailabilityToServicePrices();
     res.json({
@@ -143419,7 +144165,7 @@ router19.post("/admin/sync/apply-availability-prices", requireAdminJwt, async (_
     res.status(500).json({ error: "Erreur lors de l'application des disponibilit\xE9s et prix" });
   }
 });
-router19.get("/admin/fivesim/refund-stats", requireAdminJwt, async (_req, res) => {
+router20.get("/admin/fivesim/refund-stats", requireAdminJwt, async (_req, res) => {
   try {
     const [overview] = await db.select({
       totalRefunds: sql`count(*) filter (where type = 'refund')::int`,
@@ -143489,17 +144235,17 @@ router19.get("/admin/fivesim/refund-stats", requireAdminJwt, async (_req, res) =
     res.status(500).json({ error: "Erreur lors du chargement des statistiques de remboursement" });
   }
 });
-var admin_fivesim_default = router19;
+var admin_fivesim_default = router20;
 
 // artifacts/api-server/src/routes/admin-referral-withdrawals.ts
-var import_express21 = __toESM(require_express2(), 1);
+var import_express22 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
-var import_node_crypto18 = require("node:crypto");
+var import_node_crypto20 = require("node:crypto");
 
 // artifacts/api-server/src/lib/payout-service.ts
-var import_node_crypto17 = require("node:crypto");
+var import_node_crypto19 = require("node:crypto");
 init_drizzle_orm();
 init_src();
 init_clapay();
@@ -143507,7 +144253,7 @@ init_gateway_credentials();
 init_logger2();
 
 // artifacts/api-server/src/lib/payout-ledger-core.ts
-var import_node_crypto16 = require("node:crypto");
+var import_node_crypto18 = require("node:crypto");
 function canonicalPayoutAmount(amount) {
   const number4 = Number(amount);
   return Number.isFinite(number4) ? number4.toFixed(3).replace(/\.?0+$/, "") : amount;
@@ -143522,7 +144268,7 @@ function payoutFingerprint(identity) {
     amount: canonicalPayoutAmount(identity.amount),
     referralWithdrawalId: identity.referralWithdrawalId ?? null
   };
-  return (0, import_node_crypto16.createHash)("sha256").update(JSON.stringify(stable)).digest("hex");
+  return (0, import_node_crypto18.createHash)("sha256").update(JSON.stringify(stable)).digest("hex");
 }
 async function registerPayoutInStore(store2, identity, generated, now = /* @__PURE__ */ new Date()) {
   const fingerprint = payoutFingerprint(identity);
@@ -143671,8 +144417,8 @@ function normalizePayoutRecord(payout) {
 }
 async function registerPayout(identity) {
   return registerPayoutInStore(payoutLedgerStore, identity, {
-    id: (0, import_node_crypto17.randomUUID)(),
-    externalId: (0, import_node_crypto17.randomUUID)()
+    id: (0, import_node_crypto19.randomUUID)(),
+    externalId: (0, import_node_crypto19.randomUUID)()
   });
 }
 var payoutLedgerStore = {
@@ -143880,9 +144626,9 @@ async function resolveClapayReferralPayout(countryCode, operatorSlug, phone, amo
 }
 
 // artifacts/api-server/src/routes/admin-referral-withdrawals.ts
-var router20 = (0, import_express21.Router)();
-router20.use(requireAdminJwt);
-function requireAdmin6(req, res, next) {
+var router21 = (0, import_express22.Router)();
+router21.use(requireAdminJwt);
+function requireAdmin7(req, res, next) {
   if (req.adminPayload) {
     next();
     return;
@@ -143903,7 +144649,7 @@ async function logAdminAction2(adminId4, action, ip, targetType, targetId, detai
     logger.debug({ err: e2.message, action }, "[admin-log] Non-critical: failed to write admin log");
   }
 }
-router20.get("/admin/referral-withdrawals", requireAdmin6, async (req, res) => {
+router21.get("/admin/referral-withdrawals", requireAdmin7, async (req, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : void 0;
   const rows = await db.select({
     id: referralWithdrawalsTable.id,
@@ -143983,7 +144729,7 @@ router20.get("/admin/referral-withdrawals", requireAdmin6, async (req, res) => {
     pendingCount: pendingCountRow?.c ?? 0
   });
 });
-router20.post("/admin/referral-withdrawals/:id/send", requireAdmin6, async (req, res) => {
+router21.post("/admin/referral-withdrawals/:id/send", requireAdmin7, async (req, res) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
   const { gateway, idempotencyKey, operatorOtp } = req.body ?? {};
   if (gateway !== "clapay" || !idempotencyKey?.trim()) {
@@ -144041,7 +144787,7 @@ router20.post("/admin/referral-withdrawals/:id/send", requireAdmin6, async (req,
         idempotencyKey: identity.idempotencyKey,
         requestFingerprint: fingerprint,
         gateway,
-        externalId: (0, import_node_crypto18.randomUUID)(),
+        externalId: (0, import_node_crypto20.randomUUID)(),
         referralWithdrawalId: id,
         actorId: identity.actorId,
         phone: identity.phone,
@@ -144128,10 +144874,10 @@ function normalizeReferralPayout(payout) {
     referralWithdrawalId: payout.referralWithdrawalId
   };
 }
-router20.post("/admin/referral-withdrawals/:id/approve", requireAdmin6, async (_req, res) => {
+router21.post("/admin/referral-withdrawals/:id/approve", requireAdmin7, async (_req, res) => {
   res.status(409).json({ error: "Un retrait ne peut pas \xEAtre marqu\xE9 pay\xE9 manuellement. Envoyez-le via l\u2019action agr\xE9gateur." });
 });
-router20.post("/admin/referral-withdrawals/:id/reject", requireAdmin6, async (req, res) => {
+router21.post("/admin/referral-withdrawals/:id/reject", requireAdmin7, async (req, res) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
   const { reason } = req.body ?? {};
   const outcome = await db.transaction(async (tx) => {
@@ -144160,10 +144906,10 @@ router20.post("/admin/referral-withdrawals/:id/reject", requireAdmin6, async (re
   await logAdminAction2(adminId3(req), "referral_withdrawal_rejected", req.ip, "referral_withdrawal", id, { amount: outcome.withdrawal.amount, userId: outcome.withdrawal.userId, reason });
   res.json({ success: true });
 });
-var admin_referral_withdrawals_default = router20;
+var admin_referral_withdrawals_default = router21;
 
 // artifacts/api-server/src/routes/admin-email-providers.ts
-var import_express22 = __toESM(require_express2(), 1);
+var import_express23 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_src();
@@ -144275,8 +145021,8 @@ async function seedEmailProvidersFromEnv() {
 }
 
 // artifacts/api-server/src/routes/admin-email-providers.ts
-var router21 = (0, import_express22.Router)();
-router21.use(requireAdminJwt);
+var router22 = (0, import_express23.Router)();
+router22.use(requireAdminJwt);
 var ALLOWED_PROVIDER_SLUGS = new Set(SUPPORTED_PROVIDERS.map((provider) => provider.slug));
 function parseSender2(value) {
   const named = value.trim().match(/^(.*?)\s*<([^<>]+)>$/);
@@ -144332,7 +145078,7 @@ function safeProvider(r2, role, defaultFrom) {
     updatedAt: r2.updatedAt
   };
 }
-router21.get("/admin/email-providers", async (_req, res) => {
+router22.get("/admin/email-providers", async (_req, res) => {
   try {
     await seedEmailProvidersFromEnv();
   } catch (err) {
@@ -144354,7 +145100,7 @@ router21.get("/admin/email-providers", async (_req, res) => {
     supported: SUPPORTED_PROVIDERS
   });
 });
-router21.post("/admin/email-providers", async (req, res) => {
+router22.post("/admin/email-providers", async (req, res) => {
   const { name: name2, slug, priority, active, apiKey, apiSecret, domain: domain2, region, config: config2, senderEmail, senderName } = req.body;
   if (!name2 || !slug) {
     res.status(400).json({ error: "name et slug sont requis" });
@@ -144386,7 +145132,7 @@ router21.post("/admin/email-providers", async (req, res) => {
   logger.info({ slug, name: name2 }, "[admin] Fournisseur email cr\xE9\xE9");
   res.status(201).json({ provider: safeProvider(row, active ? "primary" : null, await getFromEmail()) });
 });
-router21.put("/admin/email-providers/:id", async (req, res) => {
+router22.put("/admin/email-providers/:id", async (req, res) => {
   const { id } = req.params;
   const { name: name2, slug, priority, active, apiKey, apiSecret, domain: domain2, region, config: config2, senderEmail, senderName } = req.body;
   const updates = {};
@@ -144441,14 +145187,14 @@ router21.put("/admin/email-providers/:id", async (req, res) => {
   logger.info({ id, slug: row.slug }, "[admin] Fournisseur email modifi\xE9");
   res.json({ provider: safeProvider(row, row.active ? "primary" : null, await getFromEmail()) });
 });
-router21.delete("/admin/email-providers/:id", async (req, res) => {
+router22.delete("/admin/email-providers/:id", async (req, res) => {
   const { id } = req.params;
   await db.delete(emailProvidersTable).where(eq(emailProvidersTable.id, id));
   emailService.invalidateCache();
   logger.info({ id }, "[admin] Fournisseur email supprim\xE9");
   res.json({ success: true });
 });
-router21.post("/admin/email-providers/:id/toggle", async (req, res) => {
+router22.post("/admin/email-providers/:id/toggle", async (req, res) => {
   const { id } = req.params;
   const [current] = await db.select({
     active: emailProvidersTable.active,
@@ -144468,7 +145214,7 @@ router21.post("/admin/email-providers/:id/toggle", async (req, res) => {
   emailService.invalidateCache();
   res.json({ provider: safeProvider(row, row.active ? "primary" : null, await getFromEmail()) });
 });
-router21.post("/admin/email-providers/:id/test", async (req, res) => {
+router22.post("/admin/email-providers/:id/test", async (req, res) => {
   const { id } = req.params;
   const { email: email3 } = req.body;
   if (!email3) {
@@ -144503,11 +145249,11 @@ router21.post("/admin/email-providers/:id/test", async (req, res) => {
     res.status(500).json({ success: false, error: msg, latencyMs, provider: row.slug });
   }
 });
-router21.post("/admin/email-providers/health-check", async (_req, res) => {
+router22.post("/admin/email-providers/health-check", async (_req, res) => {
   await emailService.runHealthChecks();
   res.json({ success: true, message: "Health check termin\xE9" });
 });
-router21.post("/admin/email-providers/retry-pending", async (_req, res) => {
+router22.post("/admin/email-providers/retry-pending", async (_req, res) => {
   const [configuredProvider] = await db.select({ id: emailProvidersTable.id }).from(emailProvidersTable).where(and(
     eq(emailProvidersTable.active, true),
     isNotNull(emailProvidersTable.apiKeyEnc)
@@ -144533,7 +145279,7 @@ router21.post("/admin/email-providers/retry-pending", async (_req, res) => {
     message: Number(after) > 0 ? "Un lot a \xE9t\xE9 trait\xE9. Relancez l'action pour traiter le lot suivant." : "Tous les emails actuellement \xE9ligibles ont \xE9t\xE9 trait\xE9s."
   });
 });
-router21.get("/admin/email-providers/stats", async (_req, res) => {
+router22.get("/admin/email-providers/stats", async (_req, res) => {
   const [totalSent] = await db.select({ c: count() }).from(emailQueueTable).where(eq(emailQueueTable.status, "sent"));
   const [totalPending] = await db.select({ c: count() }).from(emailQueueTable).where(eq(emailQueueTable.status, "pending"));
   const [totalFailed] = await db.select({ c: count() }).from(emailQueueTable).where(eq(emailQueueTable.status, "failed"));
@@ -144549,7 +145295,7 @@ router21.get("/admin/email-providers/stats", async (_req, res) => {
     providers: providerStats
   });
 });
-router21.get("/admin/email-providers/queue", async (req, res) => {
+router22.get("/admin/email-providers/queue", async (req, res) => {
   const limit = Math.min(Number(req.query.limit ?? 50), 200);
   const status = req.query.status;
   const rows = await db.select({
@@ -144566,7 +145312,7 @@ router21.get("/admin/email-providers/queue", async (req, res) => {
   }).from(emailQueueTable).where(status ? eq(emailQueueTable.status, status) : void 0).orderBy(desc(emailQueueTable.createdAt)).limit(limit);
   res.json({ queue: rows, total: rows.length });
 });
-router21.get("/admin/email-providers/logs", async (req, res) => {
+router22.get("/admin/email-providers/logs", async (req, res) => {
   const limit = Math.min(Number(req.query.limit ?? 100), 500);
   const since = req.query.since ? new Date(req.query.since) : new Date(Date.now() - 24 * 36e5);
   const rows = await db.select({
@@ -144611,17 +145357,17 @@ function buildTestEmailHtml(providerName, email3) {
 </td></tr>
 </table></td></tr></table></body></html>`;
 }
-var admin_email_providers_default = router21;
+var admin_email_providers_default = router22;
 
 // artifacts/api-server/src/routes/admin-payouts.ts
-var import_express23 = __toESM(require_express2(), 1);
+var import_express24 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_clapay();
 init_gateway_credentials();
 init_logger2();
 init_src();
-var router22 = (0, import_express23.Router)();
-router22.post("/payouts/clapay/webhook", async (req, res) => {
+var router23 = (0, import_express24.Router)();
+router23.post("/payouts/clapay/webhook", async (req, res) => {
   const payload = req.body ?? {};
   const transactionId = String(payload.transaction_id ?? "");
   const signature = String(payload.signature ?? "");
@@ -144633,8 +145379,8 @@ router22.post("/payouts/clapay/webhook", async (req, res) => {
   }
   res.status(202).json({ received: true });
 });
-router22.use(requireAdminJwt);
-function requireAdmin7(req, res, next) {
+router23.use(requireAdminJwt);
+function requireAdmin8(req, res, next) {
   if (req.adminPayload) {
     next();
     return;
@@ -144645,7 +145391,7 @@ function requireAdmin7(req, res, next) {
   }
   next();
 }
-router22.get("/admin/payouts/clapay/countries", requireAdmin7, async (req, res) => {
+router23.get("/admin/payouts/clapay/countries", requireAdmin8, async (req, res) => {
   try {
     const creds = await resolveClapayCredentials();
     if (!creds) {
@@ -144660,7 +145406,7 @@ router22.get("/admin/payouts/clapay/countries", requireAdmin7, async (req, res) 
     res.status(500).json({ error: getSafeErrorMessage(err) });
   }
 });
-router22.get("/admin/payouts/clapay/operators/:country", requireAdmin7, async (req, res) => {
+router23.get("/admin/payouts/clapay/operators/:country", requireAdmin8, async (req, res) => {
   const country = Array.isArray(req.params.country) ? req.params.country[0] ?? "" : req.params.country ?? "";
   try {
     const creds = await resolveClapayCredentials();
@@ -144689,7 +145435,7 @@ router22.get("/admin/payouts/clapay/operators/:country", requireAdmin7, async (r
     res.status(500).json({ error: getSafeErrorMessage(err) });
   }
 });
-router22.post("/admin/payouts/clapay", requireAdmin7, async (req, res) => {
+router23.post("/admin/payouts/clapay", requireAdmin8, async (req, res) => {
   const { phoneNumber, dialCode, countryCode, operatorCode, amount, idempotencyKey, operatorOtp } = req.body ?? {};
   if (!phoneNumber || !countryCode || !operatorCode || amount === void 0 || !idempotencyKey?.trim()) {
     res.status(400).json({ error: "Champs requis : phoneNumber, countryCode, operatorCode, amount, idempotencyKey" });
@@ -144761,11 +145507,11 @@ router22.post("/admin/payouts/clapay", requireAdmin7, async (req, res) => {
     res.status(503).json({ error: getSafeErrorMessage(err) });
   }
 });
-router22.get("/admin/payouts/history", requireAdmin7, async (_req, res) => {
+router23.get("/admin/payouts/history", requireAdmin8, async (_req, res) => {
   const rows = await db.select().from(payoutsTable).orderBy(desc(payoutsTable.createdAt)).limit(250);
   res.json({ payouts: rows.map(normalizePayoutRecord) });
 });
-router22.post("/admin/payouts/:id/refresh", requireAdmin7, async (req, res) => {
+router23.post("/admin/payouts/:id/refresh", requireAdmin8, async (req, res) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] ?? "" : req.params.id ?? "";
   const payout = await refreshPayout(id);
   if (!payout) {
@@ -144774,10 +145520,10 @@ router22.post("/admin/payouts/:id/refresh", requireAdmin7, async (req, res) => {
   }
   res.json(normalizePayoutRecord(payout));
 });
-var admin_payouts_default = router22;
+var admin_payouts_default = router23;
 
 // artifacts/api-server/src/routes/admin-deposit-diagnostics.ts
-var import_express24 = __toESM(require_express2(), 1);
+var import_express25 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 
@@ -144909,7 +145655,7 @@ async function buildDepositDiagnostics(methods, deps) {
 }
 
 // artifacts/api-server/src/routes/admin-deposit-diagnostics.ts
-var router23 = (0, import_express24.Router)();
+var router24 = (0, import_express25.Router)();
 var cache2 = new DepositCatalogueCache();
 var inFlight = null;
 async function loadReport() {
@@ -144924,7 +145670,7 @@ async function loadReport() {
     cache: cache2
   });
 }
-router23.get("/admin/deposit-diagnostics", requireAdminJwt, async (_req, res) => {
+router24.get("/admin/deposit-diagnostics", requireAdminJwt, async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
     if (!inFlight) inFlight = loadReport().finally(() => {
@@ -144935,13 +145681,13 @@ router23.get("/admin/deposit-diagnostics", requireAdminJwt, async (_req, res) =>
     res.status(503).json({ error: "Impossible de charger la configuration des d\xE9p\xF4ts." });
   }
 });
-var admin_deposit_diagnostics_default = router23;
+var admin_deposit_diagnostics_default = router24;
 
 // artifacts/api-server/src/routes/config.ts
-var import_express25 = __toESM(require_express2(), 1);
+var import_express26 = __toESM(require_express2(), 1);
 init_settings();
-var router24 = (0, import_express25.Router)();
-router24.get("/config", async (_req, res) => {
+var router25 = (0, import_express26.Router)();
+router25.get("/config", async (_req, res) => {
   const [
     platformName,
     supportEmail,
@@ -145009,15 +145755,15 @@ router24.get("/config", async (_req, res) => {
     }
   });
 });
-var config_default = router24;
+var config_default = router25;
 
 // artifacts/api-server/src/routes/currencies.ts
-var import_express26 = __toESM(require_express2(), 1);
+var import_express27 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
-var router25 = (0, import_express26.Router)();
-router25.get("/currencies", async (_req, res) => {
+var router26 = (0, import_express27.Router)();
+router26.get("/currencies", async (_req, res) => {
   const rows = await db.select().from(currenciesTable).where(eq(currenciesTable.active, true)).orderBy(currenciesTable.countryCode);
   res.json(rows.map((r2) => ({
     id: r2.id,
@@ -145027,7 +145773,7 @@ router25.get("/currencies", async (_req, res) => {
     clientRate: Number(r2.clientRate)
   })));
 });
-router25.get("/currencies/country/:cc", async (req, res) => {
+router26.get("/currencies/country/:cc", async (req, res) => {
   const cc = req.params.cc?.toUpperCase();
   if (!cc) {
     res.status(400).json({ error: "Code pays requis" });
@@ -145054,7 +145800,7 @@ router25.get("/currencies/country/:cc", async (req, res) => {
     isXof: row.currencyCode === "XOF" || row.currencyCode === "XAF"
   });
 });
-router25.post("/payment/preview", async (req, res) => {
+router26.post("/payment/preview", async (req, res) => {
   const { country, currency: currencyCode3, amount } = req.body;
   if (!country || !amount || isNaN(Number(amount)) || Number(amount) <= 0) {
     res.status(400).json({ error: "country et amount requis" });
@@ -145090,7 +145836,7 @@ router25.post("/payment/preview", async (req, res) => {
     }
   });
 });
-router25.get("/admin/currencies", requireAdminJwt, async (_req, res) => {
+router26.get("/admin/currencies", requireAdminJwt, async (_req, res) => {
   const rows = await db.select().from(currenciesTable).orderBy(currenciesTable.countryCode);
   res.json(rows.map((r2) => ({
     ...r2,
@@ -145098,7 +145844,7 @@ router25.get("/admin/currencies", requireAdminJwt, async (_req, res) => {
     clientRate: Number(r2.clientRate)
   })));
 });
-router25.post("/admin/currencies", requireAdminJwt, async (req, res) => {
+router26.post("/admin/currencies", requireAdminJwt, async (req, res) => {
   const { countryCode, currencyCode: currencyCode3, currencyName, realRate, clientRate, active } = req.body;
   if (!countryCode || !currencyCode3 || !currencyName || realRate == null || clientRate == null) {
     res.status(400).json({ error: "Tous les champs sont requis" });
@@ -145115,7 +145861,7 @@ router25.post("/admin/currencies", requireAdminJwt, async (req, res) => {
   logger.info({ countryCode, currencyCode: currencyCode3 }, "[Admin] Currency created");
   res.status(201).json({ ...created, realRate: Number(created.realRate), clientRate: Number(created.clientRate) });
 });
-router25.put("/admin/currencies/:id", requireAdminJwt, async (req, res) => {
+router26.put("/admin/currencies/:id", requireAdminJwt, async (req, res) => {
   const id = Number(req.params.id);
   const { countryCode, currencyCode: currencyCode3, currencyName, realRate, clientRate, active } = req.body;
   const updates = {};
@@ -145133,13 +145879,13 @@ router25.put("/admin/currencies/:id", requireAdminJwt, async (req, res) => {
   logger.info({ id }, "[Admin] Currency updated");
   res.json({ ...updated, realRate: Number(updated.realRate), clientRate: Number(updated.clientRate) });
 });
-router25.delete("/admin/currencies/:id", requireAdminJwt, async (req, res) => {
+router26.delete("/admin/currencies/:id", requireAdminJwt, async (req, res) => {
   const id = Number(req.params.id);
   await db.delete(currenciesTable).where(eq(currenciesTable.id, id));
   logger.info({ id }, "[Admin] Currency deleted");
   res.json({ success: true });
 });
-router25.get("/admin/fx-profits", requireAdminJwt, async (req, res) => {
+router26.get("/admin/fx-profits", requireAdminJwt, async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 50, 200);
   const offset = Number(req.query.offset) || 0;
   const rows = await db.select().from(fxProfitsTable).orderBy(desc(fxProfitsTable.createdAt)).limit(limit).offset(offset);
@@ -145156,7 +145902,7 @@ router25.get("/admin/fx-profits", requireAdminJwt, async (req, res) => {
     total
   });
 });
-router25.get("/admin/fx-profits/summary", requireAdminJwt, async (_req, res) => {
+router26.get("/admin/fx-profits/summary", requireAdminJwt, async (_req, res) => {
   const byCurrency = await db.select({
     currency: fxProfitsTable.currency,
     totalProfit: sum(fxProfitsTable.profitXof),
@@ -145184,14 +145930,14 @@ router25.get("/admin/fx-profits/summary", requireAdminJwt, async (_req, res) => 
     }))
   });
 });
-var currencies_default = router25;
+var currencies_default = router26;
 
 // artifacts/api-server/src/routes/footer.ts
-var import_express27 = __toESM(require_express2(), 1);
+var import_express28 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
-var router26 = (0, import_express27.Router)();
-function requireAdmin8(req, res, next) {
+var router27 = (0, import_express28.Router)();
+function requireAdmin9(req, res, next) {
   if (req.adminPayload) {
     next();
     return;
@@ -145206,18 +145952,18 @@ function requireAdmin8(req, res, next) {
   }
   next();
 }
-router26.get("/footer", async (_req, res) => {
+router27.get("/footer", async (_req, res) => {
   const [socialLinks, operators] = await Promise.all([
     db.select().from(socialLinksTable).where(eq(socialLinksTable.isActive, true)).orderBy(asc(socialLinksTable.sortOrder)),
     db.select().from(paymentOperatorsTable).where(eq(paymentOperatorsTable.isActive, true)).orderBy(asc(paymentOperatorsTable.sortOrder))
   ]);
   res.json({ socialLinks, operators });
 });
-router26.get("/admin/social-links", requireAdminJwt, requireAdmin8, async (_req, res) => {
+router27.get("/admin/social-links", requireAdminJwt, requireAdmin9, async (_req, res) => {
   const links = await db.select().from(socialLinksTable).orderBy(asc(socialLinksTable.sortOrder));
   res.json({ links });
 });
-router26.post("/admin/social-links", requireAdminJwt, requireAdmin8, async (req, res) => {
+router27.post("/admin/social-links", requireAdminJwt, requireAdmin9, async (req, res) => {
   const { platform, name: name2, url: url3, color, isActive, sortOrder } = req.body;
   if (!platform || !name2 || !url3) {
     res.status(400).json({ error: "platform, name, url required" });
@@ -145233,7 +145979,7 @@ router26.post("/admin/social-links", requireAdminJwt, requireAdmin8, async (req,
   }).returning();
   res.json({ link });
 });
-router26.put("/admin/social-links/:id", requireAdminJwt, requireAdmin8, async (req, res) => {
+router27.put("/admin/social-links/:id", requireAdminJwt, requireAdmin9, async (req, res) => {
   const { id } = req.params;
   const data = req.body;
   const [link] = await db.update(socialLinksTable).set(data).where(eq(socialLinksTable.id, id)).returning();
@@ -145243,16 +145989,16 @@ router26.put("/admin/social-links/:id", requireAdminJwt, requireAdmin8, async (r
   }
   res.json({ link });
 });
-router26.delete("/admin/social-links/:id", requireAdminJwt, requireAdmin8, async (req, res) => {
+router27.delete("/admin/social-links/:id", requireAdminJwt, requireAdmin9, async (req, res) => {
   const { id } = req.params;
   await db.delete(socialLinksTable).where(eq(socialLinksTable.id, id));
   res.json({ success: true });
 });
-router26.get("/admin/payment-operators", requireAdminJwt, requireAdmin8, async (_req, res) => {
+router27.get("/admin/payment-operators", requireAdminJwt, requireAdmin9, async (_req, res) => {
   const operators = await db.select().from(paymentOperatorsTable).orderBy(asc(paymentOperatorsTable.sortOrder));
   res.json({ operators });
 });
-router26.post("/admin/payment-operators", requireAdminJwt, requireAdmin8, async (req, res) => {
+router27.post("/admin/payment-operators", requireAdminJwt, requireAdmin9, async (req, res) => {
   const { name: name2, logoUrl, logoData, websiteUrl, countries, bgColor, isActive, sortOrder } = req.body;
   if (!name2) {
     res.status(400).json({ error: "name required" });
@@ -145270,7 +146016,7 @@ router26.post("/admin/payment-operators", requireAdminJwt, requireAdmin8, async 
   }).returning();
   res.json({ operator: op });
 });
-router26.put("/admin/payment-operators/:id", requireAdminJwt, requireAdmin8, async (req, res) => {
+router27.put("/admin/payment-operators/:id", requireAdminJwt, requireAdmin9, async (req, res) => {
   const { id } = req.params;
   const data = req.body;
   const [op] = await db.update(paymentOperatorsTable).set(data).where(eq(paymentOperatorsTable.id, id)).returning();
@@ -145280,15 +146026,15 @@ router26.put("/admin/payment-operators/:id", requireAdminJwt, requireAdmin8, asy
   }
   res.json({ operator: op });
 });
-router26.delete("/admin/payment-operators/:id", requireAdminJwt, requireAdmin8, async (req, res) => {
+router27.delete("/admin/payment-operators/:id", requireAdminJwt, requireAdmin9, async (req, res) => {
   const { id } = req.params;
   await db.delete(paymentOperatorsTable).where(eq(paymentOperatorsTable.id, id));
   res.json({ success: true });
 });
-var footer_default = router26;
+var footer_default = router27;
 
 // artifacts/api-server/src/routes/support.ts
-var import_express28 = __toESM(require_express2(), 1);
+var import_express29 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 
@@ -146302,7 +147048,7 @@ var GoogleGenerativeAI = class {
 // artifacts/api-server/src/routes/support.ts
 init_logger2();
 init_settings();
-var router27 = (0, import_express28.Router)();
+var router28 = (0, import_express29.Router)();
 async function ensureSupportConversationAccess(conv, req) {
   if (conv.userId) return req.user?.id === conv.userId;
   if (!req.user) return true;
@@ -146662,7 +147408,7 @@ ${knowledgeSection ? `
 INFOS SUPPLEMENTAIRES DE LA BASE DE CONNAISSANCES:
 ${knowledgeSection}` : ""}`;
 }
-router27.get("/support/history/:sessionId", async (req, res) => {
+router28.get("/support/history/:sessionId", async (req, res) => {
   const { sessionId } = req.params;
   if (!sessionId || !isValidSupportSessionId(sessionId)) {
     res.status(400).json({ error: "Session ID invalide" });
@@ -146680,7 +147426,7 @@ router27.get("/support/history/:sessionId", async (req, res) => {
   const msgs = await db.select().from(supportMessagesTable).where(eq(supportMessagesTable.conversationId, conv.id)).orderBy(asc(supportMessagesTable.createdAt)).limit(50);
   res.json({ conversationId: conv.id, messages: msgs });
 });
-router27.get("/support/config", async (req, res) => {
+router28.get("/support/config", async (req, res) => {
   const entries = await db.select().from(aiSupportConfigTable);
   const cfg = Object.fromEntries(entries.map((e2) => [e2.key, e2.value]));
   let greetingFr = cfg["ai_greeting_fr"] ?? "Bonjour ! Je suis Simia, votre conseill\xE8re Simix. Comment puis-je vous aider aujourd'hui ?";
@@ -146704,7 +147450,7 @@ router27.get("/support/config", async (req, res) => {
     enabled: cfg["ai_enabled"] !== "false"
   });
 });
-router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res) => {
+router28.post("/support/chat", requireTurnstile("support_chat"), async (req, res) => {
   const parsed = SupportChatBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Message invalide." });
@@ -147237,7 +147983,7 @@ router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res
     res.end();
   }
 });
-router27.delete("/support/history/:sessionId", async (req, res) => {
+router28.delete("/support/history/:sessionId", async (req, res) => {
   const { sessionId } = req.params;
   if (!sessionId || !isValidSupportSessionId(sessionId)) {
     res.status(400).json({ error: "Session ID invalide" });
@@ -147253,30 +147999,30 @@ router27.delete("/support/history/:sessionId", async (req, res) => {
   }
   res.json({ success: true });
 });
-var support_default = router27;
+var support_default = router28;
 
 // artifacts/api-server/src/routes/banners.ts
-var import_express29 = __toESM(require_express2(), 1);
+var import_express30 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
-var router28 = (0, import_express29.Router)();
-router28.get("/banners", async (_req, res) => {
+var router29 = (0, import_express30.Router)();
+router29.get("/banners", async (_req, res) => {
   const rows = await db.select().from(bannersTable).where(eq(bannersTable.isActive, true)).orderBy(asc(bannersTable.sortOrder));
   res.json(rows);
 });
-router28.get("/site-content", async (_req, res) => {
+router29.get("/site-content", async (_req, res) => {
   const rows = await db.select().from(systemSettingsTable).where(like(systemSettingsTable.key, "content_%"));
   const content = {};
   for (const r2 of rows) content[r2.key] = r2.value;
   res.json(content);
 });
-router28.use("/admin/banners", requireAdminJwt);
-router28.get("/admin/banners", async (_req, res) => {
+router29.use("/admin/banners", requireAdminJwt);
+router29.get("/admin/banners", async (_req, res) => {
   const rows = await db.select().from(bannersTable).orderBy(asc(bannersTable.sortOrder));
   res.json(rows);
 });
-router28.post("/admin/banners", async (req, res) => {
+router29.post("/admin/banners", async (req, res) => {
   const { title, subtitle, imageData, imageUrl, linkUrl, linkLabel, bgFrom, bgTo, textColor, isActive, sortOrder } = req.body;
   if (!title?.trim()) {
     res.status(400).json({ error: "Le titre est requis" });
@@ -147298,7 +148044,7 @@ router28.post("/admin/banners", async (req, res) => {
   logger.info({ bannerId: banner.id }, "[Banners] Created");
   res.status(201).json(banner);
 });
-router28.put("/admin/banners/:id", async (req, res) => {
+router29.put("/admin/banners/:id", async (req, res) => {
   const { id } = req.params;
   const { title, subtitle, imageData, imageUrl, linkUrl, linkLabel, bgFrom, bgTo, textColor, isActive, sortOrder } = req.body;
   if (!title?.trim()) {
@@ -147324,7 +148070,7 @@ router28.put("/admin/banners/:id", async (req, res) => {
   }
   res.json(banner);
 });
-router28.patch("/admin/banners/:id/toggle", async (req, res) => {
+router29.patch("/admin/banners/:id/toggle", async (req, res) => {
   const { id } = req.params;
   const [current] = await db.select().from(bannersTable).where(eq(bannersTable.id, id)).limit(1);
   if (!current) {
@@ -147334,7 +148080,7 @@ router28.patch("/admin/banners/:id/toggle", async (req, res) => {
   const [updated] = await db.update(bannersTable).set({ isActive: !current.isActive }).where(eq(bannersTable.id, id)).returning();
   res.json(updated);
 });
-router28.patch("/admin/banners/reorder", async (req, res) => {
+router29.patch("/admin/banners/reorder", async (req, res) => {
   const { order } = req.body;
   if (!Array.isArray(order)) {
     res.status(400).json({ error: "order doit \xEAtre un tableau" });
@@ -147345,23 +148091,23 @@ router28.patch("/admin/banners/reorder", async (req, res) => {
   }
   res.json({ success: true });
 });
-router28.delete("/admin/banners/:id", async (req, res) => {
+router29.delete("/admin/banners/:id", async (req, res) => {
   const { id } = req.params;
   await db.delete(bannersTable).where(eq(bannersTable.id, id));
   res.json({ success: true });
 });
-var banners_default = router28;
+var banners_default = router29;
 
 // artifacts/api-server/src/routes/otp.ts
-var import_express30 = __toESM(require_express2(), 1);
+var import_express31 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
-var router29 = (0, import_express30.Router)();
+var router30 = (0, import_express31.Router)();
 var OtpCodeBody = external_exports.object({
   code: external_exports.string().regex(/^\d{6}$/)
 }).strict();
-router29.post("/auth/otp/send", requireAuth, async (req, res) => {
+router30.post("/auth/otp/send", requireAuth, async (req, res) => {
   const user = req.user;
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`otp_send:${user.id}`, 5, 60 * 6e4)) {
@@ -147409,7 +148155,7 @@ router29.post("/auth/otp/send", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Impossible d'envoyer l'email. V\xE9rifiez votre adresse email." });
   }
 });
-router29.post("/auth/otp/verify", requireAuth, async (req, res) => {
+router30.post("/auth/otp/verify", requireAuth, async (req, res) => {
   const user = req.user;
   const ip = req.ip ?? "unknown";
   const parsed = OtpCodeBody.safeParse(req.body);
@@ -147470,7 +148216,7 @@ router29.post("/auth/otp/verify", requireAuth, async (req, res) => {
   });
   res.json({ success: true, message: "Email v\xE9rifi\xE9 avec succ\xE8s." });
 });
-router29.post("/auth/otp/resend", requireAuth, async (req, res) => {
+router30.post("/auth/otp/resend", requireAuth, async (req, res) => {
   const user = req.user;
   if (await isPersistentRateLimited(`otp_resend:${user.id}`, 3, 60 * 6e4)) {
     void sendOtpEventAlert({
@@ -147517,7 +148263,7 @@ router29.post("/auth/otp/resend", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Impossible d'envoyer l'email." });
   }
 });
-router29.get("/auth/otp/status", requireAuth, async (req, res) => {
+router30.get("/auth/otp/status", requireAuth, async (req, res) => {
   const user = req.user;
   const needsEmailVerification = !user.emailVerified;
   const needsInactivityCheck = user.emailVerified && isUserInactive(user.lastLoginAt ?? null);
@@ -147528,14 +148274,14 @@ router29.get("/auth/otp/status", requireAuth, async (req, res) => {
     email: user.email
   });
 });
-var otp_default = router29;
+var otp_default = router30;
 
 // artifacts/api-server/src/routes/forgot-password.ts
-var import_express31 = __toESM(require_express2(), 1);
+var import_express32 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
-var router30 = (0, import_express31.Router)();
+var router31 = (0, import_express32.Router)();
 var ForgotPasswordBody = external_exports.object({
   identifier: external_exports.string().trim().min(3).max(254),
   "cf-turnstile-response": external_exports.string().max(2048).optional()
@@ -147570,7 +148316,7 @@ function notifyResetEvent(event, ip, user, identifier, detail) {
     detail
   });
 }
-router30.post("/auth/forgot-password", requireTurnstile("password_recovery"), async (req, res) => {
+router31.post("/auth/forgot-password", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`forgot_pwd:${ip}`, 5, 60 * 6e4)) {
     notifyResetEvent("Demande de r\xE9initialisation bloqu\xE9e", ip, void 0, void 0, "Limite de demandes atteinte.");
@@ -147616,7 +148362,7 @@ router30.post("/auth/forgot-password", requireTurnstile("password_recovery"), as
   }
   res.json({ success: true, message: "Si un compte correspond, un email a \xE9t\xE9 envoy\xE9." });
 });
-router30.post("/auth/forgot-password/verify", requireTurnstile("password_recovery"), async (req, res) => {
+router31.post("/auth/forgot-password/verify", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`reset_verify:${ip}`, 10, 15 * 6e4)) {
     notifyResetEvent("V\xE9rification du code bloqu\xE9e", ip, void 0, void 0, "Limite de tentatives atteinte.");
@@ -147639,7 +148385,7 @@ router30.post("/auth/forgot-password/verify", requireTurnstile("password_recover
   notifyResetEvent("V\xE9rification r\xE9ussie", ip, { id: userId, fullName: null, email: "" });
   res.json({ success: true, resetToken: `${userId}:${code}` });
 });
-router30.post("/auth/reset-password", requireTurnstile("password_recovery"), async (req, res) => {
+router31.post("/auth/reset-password", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`reset_pwd:${ip}`, 5, 60 * 6e4)) {
     notifyResetEvent("R\xE9initialisation bloqu\xE9e", ip, void 0, void 0, "Limite de demandes atteinte.");
@@ -147690,7 +148436,7 @@ router30.post("/auth/reset-password", requireTurnstile("password_recovery"), asy
   notifyResetEvent("Mot de passe r\xE9initialis\xE9", ip, resetResult.user);
   res.json({ success: true, message: "Mot de passe r\xE9initialis\xE9 avec succ\xE8s." });
 });
-router30.post("/auth/forgot-password/resend", requireTurnstile("password_recovery"), async (req, res) => {
+router31.post("/auth/forgot-password/resend", requireTurnstile("password_recovery"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   if (await isPersistentRateLimited(`reset_resend:${ip}`, 3, 60 * 6e4)) {
     notifyResetEvent("Renvoi de code bloqu\xE9", ip, void 0, void 0, "Limite de renvois atteinte.");
@@ -147725,16 +148471,16 @@ router30.post("/auth/forgot-password/resend", requireTurnstile("password_recover
     res.status(500).json({ error: "Impossible d'envoyer l'email." });
   }
 });
-var forgot_password_default = router30;
+var forgot_password_default = router31;
 
 // artifacts/api-server/src/routes/referral.ts
-var import_express32 = __toESM(require_express2(), 1);
+var import_express33 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_settings();
 init_logger2();
-var router31 = (0, import_express32.Router)();
-router31.get("/referral/withdraw-countries", requireAuth, async (_req, res) => {
+var router32 = (0, import_express33.Router)();
+router32.get("/referral/withdraw-countries", requireAuth, async (_req, res) => {
   const rows = await db.selectDistinctOn([countriesTable.code], {
     code: countriesTable.code,
     name: countriesTable.name,
@@ -147748,7 +148494,7 @@ router31.get("/referral/withdraw-countries", requireAuth, async (_req, res) => {
   ).where(eq(countriesTable.enabled, true)).orderBy(countriesTable.code, asc(countriesTable.sortOrder));
   res.json(rows.sort((a, b) => Number(b.popular) - Number(a.popular) || a.sortOrder - b.sortOrder));
 });
-router31.get("/referral/withdraw-operators", requireAuth, async (req, res) => {
+router32.get("/referral/withdraw-operators", requireAuth, async (req, res) => {
   const countryCode = typeof req.query.countryCode === "string" ? req.query.countryCode.toUpperCase() : void 0;
   if (!countryCode) {
     res.status(400).json({ error: "countryCode requis" });
@@ -147760,7 +148506,7 @@ router31.get("/referral/withdraw-operators", requireAuth, async (req, res) => {
   )).orderBy(asc(mobileOperatorsTable.sortOrder));
   res.json(rows.map((o) => ({ slug: o.slug, name: o.name, color: o.color, logoUrl: o.logoUrl })));
 });
-router31.get("/referral/me", requireAuth, async (req, res) => {
+router32.get("/referral/me", requireAuth, async (req, res) => {
   const user = req.user;
   const commissionRate = await getReferralCommissionRate();
   const commissions = await db.select({
@@ -147791,12 +148537,12 @@ router31.get("/referral/me", requireAuth, async (req, res) => {
     }))
   });
 });
-router31.get("/referral/withdrawals", requireAuth, async (req, res) => {
+router32.get("/referral/withdrawals", requireAuth, async (req, res) => {
   const user = req.user;
   const rows = await db.select().from(referralWithdrawalsTable).where(eq(referralWithdrawalsTable.userId, user.id)).orderBy(desc(referralWithdrawalsTable.createdAt)).limit(50);
   res.json(rows);
 });
-router31.post("/referral/withdraw", requireAuth, async (req, res) => {
+router32.post("/referral/withdraw", requireAuth, async (req, res) => {
   const user = req.user;
   const { countryCode, operatorSlug, phone, amount: rawAmount } = req.body ?? {};
   if (!countryCode || typeof countryCode !== "string") {
@@ -147867,14 +148613,14 @@ router31.post("/referral/withdraw", requireAuth, async (req, res) => {
     res.status(500).json({ error: "Erreur lors de la demande de retrait" });
   }
 });
-var referral_default = router31;
+var referral_default = router32;
 
 // artifacts/api-server/src/routes/push-subscriptions.ts
-var import_express33 = __toESM(require_express2(), 1);
+var import_express34 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 init_logger2();
-var router32 = (0, import_express33.Router)();
+var router33 = (0, import_express34.Router)();
 var PushSubscriptionBody = external_exports.object({
   endpoint: external_exports.string().url().max(2048).refine((value) => value.startsWith("https://")),
   keys: external_exports.object({
@@ -147885,7 +148631,7 @@ var PushSubscriptionBody = external_exports.object({
 var PushUnsubscribeBody = external_exports.object({
   endpoint: external_exports.string().url().max(2048).refine((value) => value.startsWith("https://"))
 }).strict();
-router32.get("/push/vapid-public-key", async (_req, res) => {
+router33.get("/push/vapid-public-key", async (_req, res) => {
   const key = await getVapidPublicKey();
   if (!key) {
     res.status(503).json({ error: "Push notifications not configured." });
@@ -147893,7 +148639,7 @@ router32.get("/push/vapid-public-key", async (_req, res) => {
   }
   res.json({ publicKey: key });
 });
-router32.post("/push/subscribe", requireAuth, async (req, res) => {
+router33.post("/push/subscribe", requireAuth, async (req, res) => {
   const user = req.user;
   const parsed = PushSubscriptionBody.safeParse(req.body);
   if (!parsed.success) {
@@ -147909,7 +148655,7 @@ router32.post("/push/subscribe", requireAuth, async (req, res) => {
   logger.info({ userId: user.id }, "[push] Subscription saved");
   res.json({ success: true });
 });
-router32.delete("/push/unsubscribe", requireAuth, async (req, res) => {
+router33.delete("/push/unsubscribe", requireAuth, async (req, res) => {
   const user = req.user;
   const parsed = PushUnsubscribeBody.safeParse(req.body);
   if (!parsed.success) {
@@ -147926,13 +148672,13 @@ router32.delete("/push/unsubscribe", requireAuth, async (req, res) => {
   logger.info({ userId: user.id }, "[push] Subscription removed");
   res.json({ success: true });
 });
-var push_subscriptions_default = router32;
+var push_subscriptions_default = router33;
 
 // artifacts/api-server/src/routes/maintenance.ts
-var import_express34 = __toESM(require_express2(), 1);
+var import_express35 = __toESM(require_express2(), 1);
 init_settings();
-var router33 = (0, import_express34.Router)();
-router33.get("/maintenance/status", async (_req, res) => {
+var router34 = (0, import_express35.Router)();
+router34.get("/maintenance/status", async (_req, res) => {
   const [mode, title, subtitle, estimatedTime, contactEmail, buttonText] = await Promise.all([
     getSetting("maintenance_mode", "false"),
     getSetting("maintenance_title", "Le site est actuellement en maintenance."),
@@ -147944,47 +148690,48 @@ router33.get("/maintenance/status", async (_req, res) => {
   const active = mode === "true" || mode === "1";
   res.json({ active, title, subtitle, estimatedTime, contactEmail, buttonText });
 });
-var maintenance_default = router33;
+var maintenance_default = router34;
 
 // artifacts/api-server/src/routes/index.ts
-var router34 = (0, import_express35.Router)();
-router34.use(maintenance_default);
-router34.use(health_default);
-router34.use(storage_default);
-router34.use(config_default);
-router34.use(auth_default);
-router34.use(account_security_default);
-router34.use(google_auth_default);
-router34.use(services_default);
-router34.use(countries_default);
-router34.use(numbers_default);
-router34.use(wallet_default);
-router34.use(crypto_wallet_default);
-router34.use(dashboard_default);
-router34.use(currencies_default);
-router34.use(admin_auth_default);
-router34.use(footer_default);
-router34.use(support_default);
-router34.use(notifications_default);
-router34.use(banners_default);
-router34.use(otp_default);
-router34.use(forgot_password_default);
-router34.use(referral_default);
-router34.use(push_subscriptions_default);
-router34.use(admin_email_providers_default);
-router34.use(admin_default);
-router34.use(admin_support_default);
-router34.use(admin_notifications_default);
-router34.use(admin_emails_default);
-router34.use(admin_payment_routing_default);
-router34.use(admin_fivesim_default);
-router34.use(admin_referral_withdrawals_default);
-router34.use(admin_payouts_default);
-router34.use(admin_deposit_diagnostics_default);
-var routes_default = router34;
+var router35 = (0, import_express36.Router)();
+router35.use(maintenance_default);
+router35.use(health_default);
+router35.use(storage_default);
+router35.use(config_default);
+router35.use(auth_default);
+router35.use(account_security_default);
+router35.use(google_auth_default);
+router35.use(services_default);
+router35.use(countries_default);
+router35.use(numbers_default);
+router35.use(wallet_default);
+router35.use(crypto_wallet_default);
+router35.use(dashboard_default);
+router35.use(currencies_default);
+router35.use(admin_auth_default);
+router35.use(footer_default);
+router35.use(support_default);
+router35.use(notifications_default);
+router35.use(banners_default);
+router35.use(otp_default);
+router35.use(forgot_password_default);
+router35.use(referral_default);
+router35.use(push_subscriptions_default);
+router35.use(amoin_default);
+router35.use(admin_email_providers_default);
+router35.use(admin_default);
+router35.use(admin_support_default);
+router35.use(admin_notifications_default);
+router35.use(admin_emails_default);
+router35.use(admin_payment_routing_default);
+router35.use(admin_fivesim_default);
+router35.use(admin_referral_withdrawals_default);
+router35.use(admin_payouts_default);
+router35.use(admin_deposit_diagnostics_default);
+var routes_default = router35;
 
 // artifacts/api-server/src/routes/seo.ts
-var import_express36 = __toESM(require_express2(), 1);
+var import_express37 = __toESM(require_express2(), 1);
 var import_fs3 = require("fs");
 var import_path2 = __toESM(require("path"), 1);
 
@@ -148122,7 +148869,7 @@ var seo_public_pages_default = [
 ];
 
 // artifacts/api-server/src/routes/seo.ts
-var router35 = (0, import_express36.Router)();
+var router36 = (0, import_express37.Router)();
 var SEO_CANONICAL_ORIGIN = "https://www.simix.site";
 var OG_IMAGE = `${SEO_CANONICAL_ORIGIN}/opengraph.jpg`;
 var FAVICON = `${SEO_CANONICAL_ORIGIN}/favicon.svg`;
@@ -148163,7 +148910,7 @@ for (const page of SEO_PUBLIC_PAGES) {
 function getSeoPublicPage(requestPath) {
   return PAGE_BY_PATH.get(requestPath);
 }
-function escapeHtml2(value) {
+function escapeHtml3(value) {
   return value.replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
     "<": "&lt;",
@@ -148216,8 +148963,8 @@ function schemasFor(page) {
 }
 function renderSeoHead(page) {
   const canonical = `${SEO_CANONICAL_ORIGIN}${page.path}`;
-  const title = escapeHtml2(page.title);
-  const description = escapeHtml2(page.description);
+  const title = escapeHtml3(page.title);
+  const description = escapeHtml3(page.description);
   const jsonLd = schemasFor(page).map((schema) => `<script type="application/ld+json" data-rh="true">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script>`).join("\n    ");
   return [
     `<title>${title}</title>`,
@@ -148243,13 +148990,13 @@ function renderSeoHead(page) {
   ].join("\n    ");
 }
 function renderSeoSnapshot(page) {
-  const sections = page.sections.map(({ title, text: text2 }) => `<section class="mt-8"><h2 class="text-xl font-semibold">${escapeHtml2(title)}</h2><p class="mt-2 leading-7 text-zinc-300">${escapeHtml2(text2)}</p></section>`).join("");
-  const links = page.links.map(({ label, href }) => `<a class="underline underline-offset-4 text-violet-300 hover:text-violet-200" href="${escapeHtml2(href)}">${escapeHtml2(label)}</a>`).join('<span aria-hidden="true" class="text-zinc-600"> \xB7 </span>');
+  const sections = page.sections.map(({ title, text: text2 }) => `<section class="mt-8"><h2 class="text-xl font-semibold">${escapeHtml3(title)}</h2><p class="mt-2 leading-7 text-zinc-300">${escapeHtml3(text2)}</p></section>`).join("");
+  const links = page.links.map(({ label, href }) => `<a class="underline underline-offset-4 text-violet-300 hover:text-violet-200" href="${escapeHtml3(href)}">${escapeHtml3(label)}</a>`).join('<span aria-hidden="true" class="text-zinc-600"> \xB7 </span>');
   return `<main class="mx-auto min-h-screen w-full max-w-4xl px-5 py-10 text-white sm:px-8">
     <a class="font-bold tracking-wide text-violet-300" href="/">SIMIX</a>
     <article class="mt-10">
-      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">${escapeHtml2(page.heading)}</h1>
-      <p class="mt-5 max-w-3xl text-lg leading-8 text-zinc-300">${escapeHtml2(page.summary)}</p>
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">${escapeHtml3(page.heading)}</h1>
+      <p class="mt-5 max-w-3xl text-lg leading-8 text-zinc-300">${escapeHtml3(page.summary)}</p>
       ${sections}
     </article>
     <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">${links}</nav>
@@ -148277,7 +149024,7 @@ function buildRobotsTxt() {
     `Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`
   ].join("\n");
 }
-router35.get("/manifest.webmanifest", (req, res) => {
+router36.get("/manifest.webmanifest", (req, res) => {
   const currentDir = globalThis.__dirname ?? __dirname;
   const publicDir = (0, import_fs3.existsSync)(import_path2.default.join(currentDir, "public")) ? import_path2.default.join(currentDir, "public") : import_path2.default.join(currentDir, "..", "public");
   const manifestPath = import_path2.default.join(publicDir, "manifest.webmanifest");
@@ -148296,19 +149043,19 @@ router35.get("/manifest.webmanifest", (req, res) => {
     res.status(500).send("error reading manifest");
   }
 });
-router35.get("/sitemap.xml", (_req, res) => {
+router36.get("/sitemap.xml", (_req, res) => {
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
   res.status(200).send(buildSitemapXml());
 });
-router35.get("/robots.txt", (_req, res) => {
+router36.get("/robots.txt", (_req, res) => {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=86400");
   res.status(200).send(buildRobotsTxt());
 });
-router35.get("/legal/privacy", (_req, res) => res.redirect(301, "/legal/politique-confidentialite"));
-router35.get("/legal/terms", (_req, res) => res.redirect(301, "/legal/cgu"));
-var seo_default = router35;
+router36.get("/legal/privacy", (_req, res) => res.redirect(301, "/legal/politique-confidentialite"));
+router36.get("/legal/terms", (_req, res) => res.redirect(301, "/legal/cgu"));
+var seo_default = router36;
 
 // artifacts/api-server/src/app.ts
 init_logger2();
@@ -148522,11 +149269,11 @@ async function refreshIpBlacklist() {
 var WEBHOOK_PATHS = [
   "/api/wallet/clapay/webhook"
 ];
-function isWebhookPath(path6) {
-  return WEBHOOK_PATHS.some((p) => path6 === p || path6.startsWith(p));
+function isWebhookPath(path7) {
+  return WEBHOOK_PATHS.some((p) => path7 === p || path7.startsWith(p));
 }
-function isGoogleOAuthPath(path6) {
-  return path6 === "/api/auth/google" || path6 === "/api/auth/google/callback";
+function isGoogleOAuthPath(path7) {
+  return path7 === "/api/auth/google" || path7 === "/api/auth/google/callback";
 }
 async function checkMaintenanceMode(req, res, next) {
   if (req.path.startsWith("/api/admin") || req.path === "/api/health" || req.path === "/api/healthz" || req.path === "/api/maintenance/status" || req.path === "/api/auth/me" || req.path === "/maintenance-hero.png" || isWebhookPath(req.path) || /* Admin panel frontend routes — let React load so MaintenanceGuard
@@ -148603,7 +149350,7 @@ function checkUserBlocked(req, res, next) {
 
 // artifacts/api-server/src/app.ts
 init_settings();
-var app = (0, import_express37.default)();
+var app = (0, import_express38.default)();
 app.disable("x-powered-by");
 app.use("/api", (_req, res, next) => {
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
@@ -148842,29 +149589,29 @@ var LARGE_JSON_PATH_PREFIXES = [
   "/api/admin/banners",
   "/api/admin/site-content"
 ];
-var isLargeJsonPath = (path6) => LARGE_JSON_PATH_PREFIXES.some((prefix) => path6.startsWith(prefix));
+var isLargeJsonPath = (path7) => LARGE_JSON_PATH_PREFIXES.some((prefix) => path7.startsWith(prefix));
 app.use((req, res, next) => {
   if (WEBHOOK_PATHS_SET.has(req.path)) {
-    import_express37.default.json({ limit: "1mb", verify: rawBodyCapture })(req, res, next);
+    import_express38.default.json({ limit: "1mb", verify: rawBodyCapture })(req, res, next);
   } else {
     next();
   }
 });
 app.use((req, res, next) => {
   if (!WEBHOOK_PATHS_SET.has(req.path) && isLargeJsonPath(req.path)) {
-    import_express37.default.json({ limit: "10mb", verify: rawBodyCapture })(req, res, next);
+    import_express38.default.json({ limit: "10mb", verify: rawBodyCapture })(req, res, next);
   } else {
     next();
   }
 });
 app.use((req, res, next) => {
   if (!WEBHOOK_PATHS_SET.has(req.path) && !isLargeJsonPath(req.path)) {
-    import_express37.default.json({ limit: "256kb", verify: rawBodyCapture })(req, res, next);
+    import_express38.default.json({ limit: "256kb", verify: rawBodyCapture })(req, res, next);
   } else {
     next();
   }
 });
-app.use(import_express37.default.urlencoded({ extended: true, limit: "64kb" }));
+app.use(import_express38.default.urlencoded({ extended: true, limit: "64kb" }));
 app.use((0, import_cookie_parser.default)());
 app.use("/api", validateApiInputShape);
 app.use(seo_default);
@@ -149033,7 +149780,7 @@ if (process.env.NODE_ENV !== "development") {
     const publicDir = (0, import_fs4.existsSync)(import_path3.default.join(currentDir, "public")) ? import_path3.default.join(currentDir, "public") : import_path3.default.join(currentDir, "..", "public");
     if ((0, import_fs4.existsSync)(publicDir)) {
       app.get("/index.html", (_req, res) => res.redirect(301, `${SEO_CANONICAL_ORIGIN}/`));
-      app.use(import_express37.default.static(publicDir, { index: false }));
+      app.use(import_express38.default.static(publicDir, { index: false }));
       app.use(async (req, res) => {
         const normalizedPath = req.path === "/" ? "/" : req.path.replace(/\/+$/, "");
         const page = getSeoPublicPage(normalizedPath);
@@ -149652,14 +150399,14 @@ async function seedCountryPaymentConfigs() {
 }
 
 // artifacts/api-server/src/lib/leader-lock.ts
-var import_crypto16 = require("crypto");
+var import_crypto18 = require("crypto");
 init_drizzle_orm();
 init_src();
 init_logger2();
 var LOCK_ROW_ID = 1;
 var LEASE_MS = 3e4;
 var RENEW_INTERVAL_MS = 1e4;
-var HOLDER_ID = `${process.env["HOSTNAME"] ?? "host"}-${process.pid}-${(0, import_crypto16.randomBytes)(4).toString("hex")}`;
+var HOLDER_ID = `${process.env["HOSTNAME"] ?? "host"}-${process.pid}-${(0, import_crypto18.randomBytes)(4).toString("hex")}`;
 var isLeader = false;
 var renewTimer = null;
 async function ensureRowExists() {
@@ -149722,7 +150469,7 @@ if (Number.isNaN(port) || port <= 0) {
 async function start() {
   const isReplitDevEnvironment2 = Boolean(process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]);
   const currentDir = globalThis.__dirname ?? __dirname;
-  const migrationsFolder = import_node_path2.default.join(currentDir, "migrations");
+  const migrationsFolder = import_node_path3.default.join(currentDir, "migrations");
   if (!isReplitDevEnvironment2) try {
     logger.info({ migrationsFolder }, "[startup] Running database migrations\u2026");
     await migrate(migrationDb, { migrationsFolder });
@@ -149770,6 +150517,7 @@ async function start() {
         startBanffPayReconciliation();
         startPayoutReconciliation();
         emailService.startBackgroundWorkers();
+        startAmoinAgentWorker();
         void (async () => {
           try {
             const result = await syncFiveSimCountries();

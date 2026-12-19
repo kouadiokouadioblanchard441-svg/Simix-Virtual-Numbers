@@ -17,6 +17,7 @@ export * from "./admin_security";
 export * from "./footer";
 export * from "./notifications";
 export * from "./email_campaigns";
+export * from "./email_marketing_preferences";
 export * from "./banners";
 export * from "./worker_leader_lock";
 export * from "./email_otp";

@@ -582,6 +582,10 @@ class EmailProviderManager {
           and(
             eq(emailQueueTable.status, "pending"),
             lte(emailQueueTable.nextRetryAt, new Date()),
+            // Amoin campaigns are retried only by their own quota-aware
+            // dispatcher so the admin-configured daily recipient cap remains
+            // effective after provider quotas reset.
+            sql`${emailQueueTable.metadata}->>'source' IS DISTINCT FROM 'amoin'`,
             or(
               eq(emailQueueTable.retryable, true),
               lt(emailQueueTable.attempts, emailQueueTable.maxAttempts),

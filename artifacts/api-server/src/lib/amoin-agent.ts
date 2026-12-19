@@ -1,0 +1,700 @@
+import { spawn } from "node:child_process";
+import { createHmac } from "node:crypto";
+import path from "node:path";
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import {
+  aiSupportConfigTable,
+  db,
+  emailCampaignsTable,
+  emailLogsTable,
+  emailMarketingPreferencesTable,
+  emailProvidersTable,
+  emailQueueTable,
+  emailSendLogsTable,
+  systemSettingsTable,
+  transactionsTable,
+  usersTable,
+} from "@workspace/db";
+import { logger } from "./logger";
+import { getAppUrl } from "./app-url";
+import { getFromEmail } from "./email-from";
+import { emailService } from "./email-service";
+import { decrypt } from "./email-router/crypto";
+import { normalizeCampaignRecipientEmail } from "./email-campaign-recipients";
+import { refreshCampaignProgress } from "./email-router/manager";
+import {
+  campaignMonthKey,
+  campaignRecipientIdempotencyKey,
+  classifyPaymentFollowup,
+  paymentFollowupIdempotencyKey,
+  remainingCampaignDailyAllowance,
+} from "./amoin-policy";
+
+export const AMOIN_DEFAULTS = {
+  enabled: false,
+  paymentFollowupsEnabled: true,
+  paymentFollowupHours: 3,
+  monthlyCampaignsEnabled: false,
+  monthlyDailyLimit: 10,
+  monthlyTopic: "Présenter les avantages des numéros virtuels et du parrainage Simix",
+} as const;
+
+export const AMOIN_SETTING_KEYS = {
+  enabled: "amoin_enabled",
+  paymentFollowupsEnabled: "amoin_payment_followups_enabled",
+  paymentFollowupHours: "amoin_payment_followup_hours",
+  monthlyCampaignsEnabled: "amoin_monthly_campaigns_enabled",
+  monthlyDailyLimit: "amoin_monthly_daily_limit",
+  monthlyTopic: "amoin_monthly_topic",
+  groqApiKeyEncrypted: "amoin_groq_api_key_enc",
+  groqApiKeyMasked: "amoin_groq_api_key_masked",
+  lastCampaignMonth: "amoin_last_monthly_campaign_month",
+  lastCampaignAttempt: "amoin_last_monthly_campaign_attempt_at",
+} as const;
+
+type AmoinDraft = { subject: string; body: string };
+
+type WorkerConfig = {
+  enabled: boolean;
+  paymentFollowupsEnabled: boolean;
+  paymentFollowupHours: number;
+  monthlyCampaignsEnabled: boolean;
+  monthlyDailyLimit: number;
+  monthlyTopic: string;
+};
+
+type RecipientRow = {
+  id: string | null;
+  email: string;
+  fullName: string | null;
+};
+
+const AMOIN_INTRODUCTION = "Je suis Amoin, l’assistante IA du service des ressources humaines de Simix.";
+const AMOIN_SIGNATURE = "Amoin\nService des ressources humaines — Simix";
+
+let workerTimer: ReturnType<typeof setInterval> | null = null;
+let cycleRunning = false;
+
+function parseBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  return value === "true";
+}
+
+async function loadSettings(): Promise<WorkerConfig> {
+  const keys = [
+    AMOIN_SETTING_KEYS.enabled,
+    AMOIN_SETTING_KEYS.paymentFollowupsEnabled,
+    AMOIN_SETTING_KEYS.paymentFollowupHours,
+    AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
+    AMOIN_SETTING_KEYS.monthlyDailyLimit,
+    AMOIN_SETTING_KEYS.monthlyTopic,
+  ];
+  const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, keys));
+  const values = new Map(rows.map(row => [row.key, row.value]));
+  const intSetting = (key: string, fallback: number) => {
+    const parsed = Number(values.get(key));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  };
+
+  return {
+    enabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.enabled), AMOIN_DEFAULTS.enabled),
+    paymentFollowupsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.paymentFollowupsEnabled), AMOIN_DEFAULTS.paymentFollowupsEnabled),
+    paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
+    monthlyCampaignsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled), AMOIN_DEFAULTS.monthlyCampaignsEnabled),
+    monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
+    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).trim().slice(0, 500),
+  };
+}
+
+async function loadGroqConfig(): Promise<{ apiKey: string; model: string } | null> {
+  if (!process.env["ENCRYPTION_KEY"]) return null;
+  const [keyRow, modelRow] = await Promise.all([
+    db.select({ value: systemSettingsTable.value })
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyEncrypted))
+      .limit(1),
+    db.select({ value: aiSupportConfigTable.value })
+      .from(aiSupportConfigTable)
+      .where(eq(aiSupportConfigTable.key, "groq_model"))
+      .limit(1),
+  ]);
+  const apiKey = decrypt(keyRow[0]?.value ?? "");
+  const model = modelRow[0]?.value?.trim() ?? "";
+  return apiKey && model ? { apiKey, model } : null;
+}
+
+function generateDraft(task: string, context: Record<string, unknown>, groq: { apiKey: string; model: string }): Promise<AmoinDraft> {
+  const scriptPath = path.join(process.cwd(), "scripts", "amoin", "agent.py");
+  const executable = process.env["AMOIN_PYTHON_EXECUTABLE"]?.trim() || "python3";
+
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, [scriptPath], {
+      cwd: process.cwd(),
+      // Do not pass the Node process environment (database URLs and secrets)
+      // into the Python copywriter. The Groq key travels only over stdin.
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", PYTHONUNBUFFERED: "1" },
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let stdout = "";
+    let settled = false;
+    const timeout = setTimeout(() => {
+      child.kill("SIGKILL");
+      finish(new Error("amoin_generation_timeout"));
+    }, 35_000);
+
+    const finish = (error?: Error, draft?: AmoinDraft) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve(draft!);
+    };
+
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      stdout += chunk;
+      if (stdout.length > 16_000) {
+        child.kill("SIGKILL");
+        finish(new Error("amoin_output_too_large"));
+      }
+    });
+    child.on("error", () => finish(new Error("amoin_python_unavailable")));
+    child.on("close", (code) => {
+      if (settled) return;
+      try {
+        const response = JSON.parse(stdout.trim()) as { ok?: boolean; subject?: string; body?: string };
+        if (code !== 0 || response.ok !== true || !response.subject || !response.body) {
+          finish(new Error("amoin_generation_failed"));
+          return;
+        }
+        finish(undefined, { subject: response.subject, body: response.body });
+      } catch {
+        finish(new Error("amoin_invalid_response"));
+      }
+    });
+
+    child.stdin.on("error", () => finish(new Error("amoin_input_failed")));
+    child.stdin.end(JSON.stringify({ task, context, api_key: groq.apiKey, model: groq.model }));
+  });
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function firstNameForGreeting(value?: string | null): string {
+  return value?.trim().split(/\s+/)[0]?.replace(/[\r\n<>]/g, "").slice(0, 80) ?? "";
+}
+
+function greetingFor(name?: string | null): string {
+  const firstName = firstNameForGreeting(name);
+  return firstName ? `Bonjour ${firstName},` : "Bonjour,";
+}
+
+function buildAmoinEmailHtml(input: {
+  subject: string;
+  body: string;
+  firstName?: string | null;
+  unsubscribeUrl?: string;
+}): string {
+  const appUrl = getAppUrl();
+  const safeSubject = escapeHtml(input.subject);
+  const firstName = firstNameForGreeting(input.firstName);
+  const greeting = firstName ? `Bonjour ${escapeHtml(firstName)},` : "Bonjour,";
+  const safeBody = escapeHtml(input.body).replace(/\r?\n/g, "<br>");
+  const unsubscribe = input.unsubscribeUrl
+    ? `<p style="margin:22px 0 0;font-size:12px;line-height:1.5;color:#777;">Vous pouvez vous désabonner des e-mails promotionnels <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6d28d9;">ici</a>.</p>`
+    : "";
+
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeSubject} — Simix</title></head><body style="margin:0;background:#f4f4f7;color:#222;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;background:#f4f4f7"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px"><tr><td style="padding:24px 28px;border-bottom:1px solid #eee"><a href="${escapeHtml(appUrl)}" style="color:#6d28d9;text-decoration:none;font-weight:700">Simix</a></td></tr><tr><td style="padding:30px 28px"><h1 style="font-size:24px;line-height:1.3;margin:0 0 20px;color:#17171c">${safeSubject}</h1><p style="margin:0 0 16px">${greeting}</p><p style="margin:0 0 16px">${AMOIN_INTRODUCTION}</p><div style="font-size:16px;line-height:1.65">${safeBody}</div>${unsubscribe}<p style="margin:26px 0 0;color:#555;white-space:pre-line">${AMOIN_SIGNATURE}</p></td></tr></table></td></tr></table></body></html>`;
+}
+
+function createUnsubscribeToken(userId: string): string {
+  const secret = process.env["SESSION_SECRET"];
+  if (!secret) throw new Error("amoin_unsubscribe_signing_unavailable");
+  // Domain-separate the signing input from session and other token uses.
+  return createHmac("sha256", secret).update(`simix:amoin:unsubscribe:${userId}`).digest("hex");
+}
+
+function getUnsubscribeUrl(userId: string): string {
+  const token = createUnsubscribeToken(userId);
+  const url = new URL("/api/amoin/unsubscribe", getAppUrl());
+  url.searchParams.set("userId", userId);
+  url.searchParams.set("token", token);
+  return url.toString();
+}
+
+async function hasQueuedEmail(idempotencyKey: string): Promise<boolean> {
+  const [existing] = await db
+    .select({ id: emailQueueTable.id })
+    .from(emailQueueTable)
+    .where(eq(emailQueueTable.idempotencyKey, idempotencyKey))
+    .limit(1);
+  return !!existing;
+}
+
+async function processPaymentFollowups(config: WorkerConfig, groq: { apiKey: string; model: string }): Promise<void> {
+  const now = new Date();
+  const pendingBefore = new Date(now.getTime() - config.paymentFollowupHours * 60 * 60 * 1000);
+  const failedAfter = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const candidates = await db
+    .select({
+      transactionId: transactionsTable.id,
+      userId: usersTable.id,
+      fullName: usersTable.fullName,
+      email: usersTable.email,
+      status: transactionsTable.status,
+      createdAt: transactionsTable.createdAt,
+    })
+    .from(transactionsTable)
+    .innerJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
+    .where(and(
+      eq(transactionsTable.type, "recharge"),
+      ne(usersTable.status, "Bloqué"),
+      isNotNull(usersTable.email),
+      gte(transactionsTable.createdAt, failedAfter),
+      or(
+        eq(transactionsTable.status, "failed"),
+        and(eq(transactionsTable.status, "pending"), lte(transactionsTable.createdAt, pendingBefore)),
+      ),
+    ))
+    .orderBy(asc(transactionsTable.createdAt))
+    .limit(50);
+
+  for (const candidate of candidates) {
+    const email = normalizeCampaignRecipientEmail(candidate.email);
+    if (!email) continue;
+    const idempotencyKey = paymentFollowupIdempotencyKey(candidate.transactionId);
+    if (await hasQueuedEmail(idempotencyKey)) continue;
+
+    const [current] = await db
+      .select({
+        status: transactionsTable.status,
+        createdAt: transactionsTable.createdAt,
+        email: usersTable.email,
+        fullName: usersTable.fullName,
+        userStatus: usersTable.status,
+      })
+      .from(transactionsTable)
+      .innerJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
+      .where(eq(transactionsTable.id, candidate.transactionId))
+      .limit(1);
+    if (!current || current.userStatus === "Bloqué" || current.status === "completed") continue;
+
+    const paymentStatus = classifyPaymentFollowup(
+      current.status,
+      current.createdAt,
+      new Date(),
+      config.paymentFollowupHours,
+    );
+    if (!paymentStatus) continue;
+    const currentEmail = normalizeCampaignRecipientEmail(current.email);
+    if (!currentEmail) continue;
+
+    try {
+      const draft = await generateDraft("payment_followup", {
+        payment_status: paymentStatus,
+      }, groq);
+      await emailService.send({
+        from: await getFromEmail(),
+        to: currentEmail,
+        subject: draft.subject,
+        html: buildAmoinEmailHtml({ subject: draft.subject, body: draft.body, firstName: current.fullName }),
+        text: `${greetingFor(current.fullName)}\n\n${AMOIN_INTRODUCTION}\n\n${draft.body}\n\n${AMOIN_SIGNATURE}`,
+        idempotencyKey,
+        metadata: {
+          type: "amoin_payment_followup",
+          transactionId: candidate.transactionId,
+          userId: candidate.userId,
+        },
+      });
+      logger.info({ transactionId: candidate.transactionId }, "[amoin] Payment follow-up queued");
+    } catch (error) {
+      logger.warn({ transactionId: candidate.transactionId, reason: error instanceof Error ? error.message : "unknown" }, "[amoin] Payment follow-up skipped");
+    }
+  }
+}
+
+async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: string; model: string }): Promise<void> {
+  if (!config.monthlyCampaignsEnabled) return;
+  const now = new Date();
+  const monthKey = campaignMonthKey(now);
+  const [monthSetting] = await db
+    .select({ value: systemSettingsTable.value })
+    .from(systemSettingsTable)
+    .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignMonth))
+    .limit(1);
+  if (monthSetting?.value === monthKey) return;
+
+  const [attemptSetting] = await db
+    .select({ value: systemSettingsTable.value })
+    .from(systemSettingsTable)
+    .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignAttempt))
+    .limit(1);
+  const lastAttempt = attemptSetting?.value ? Date.parse(attemptSetting.value) : 0;
+  if (Number.isFinite(lastAttempt) && Date.now() - lastAttempt < 60 * 60 * 1000) return;
+  await db.insert(systemSettingsTable).values({
+    key: AMOIN_SETTING_KEYS.lastCampaignAttempt,
+    value: now.toISOString(),
+    description: "Dernière tentative de génération de campagne Amoin",
+  }).onConflictDoUpdate({
+    target: systemSettingsTable.key,
+    set: { value: now.toISOString(), updatedAt: now },
+  });
+
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const existing = await db
+    .select({ id: emailCampaignsTable.id })
+    .from(emailCampaignsTable)
+    .where(and(
+      eq(emailCampaignsTable.templateType, "amoin_monthly"),
+      gte(emailCampaignsTable.createdAt, monthStart),
+      lt(emailCampaignsTable.createdAt, nextMonth),
+    ))
+    .limit(1);
+  if (existing.length > 0) {
+    await db.insert(systemSettingsTable).values({
+      key: AMOIN_SETTING_KEYS.lastCampaignMonth,
+      value: monthKey,
+      description: "Dernier mois de campagne Amoin créé",
+    }).onConflictDoUpdate({
+      target: systemSettingsTable.key,
+      set: { value: monthKey, updatedAt: now },
+    });
+    return;
+  }
+
+  const draft = await generateDraft("monthly_campaign", {
+    topic: config.monthlyTopic,
+    month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }),
+  }, groq);
+
+  const users = await db
+    .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
+    .from(usersTable)
+    .leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id))
+    .where(and(
+      ne(usersTable.status, "Bloqué"),
+      isNotNull(usersTable.email),
+      isNull(emailMarketingPreferencesTable.unsubscribedAt),
+    ));
+  const recipients: RecipientRow[] = users.flatMap(user => {
+    const email = normalizeCampaignRecipientEmail(user.email);
+    return email ? [{ id: user.id, email, fullName: user.fullName }] : [];
+  });
+  const from = await getFromEmail();
+  const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: draft.body });
+  const createdAt = new Date();
+
+  await db.transaction(async tx => {
+    const [campaign] = await tx.insert(emailCampaignsTable).values({
+      subject: draft.subject,
+      htmlContent,
+      textContent: draft.body,
+      templateType: "amoin_monthly",
+      recipientsType: "all",
+      status: recipients.length > 0 ? "pending" : "sent",
+      totalRecipients: recipients.length,
+      sentCount: 0,
+      failedCount: 0,
+      sentAt: recipients.length > 0 ? null : createdAt,
+      createdAt,
+      updatedAt: createdAt,
+    }).returning({ id: emailCampaignsTable.id });
+    if (!campaign) throw new Error("amoin_campaign_insert_failed");
+
+    for (let index = 0; index < recipients.length; index += 200) {
+      const batch = recipients.slice(index, index + 200);
+      await tx.insert(emailLogsTable).values(batch.map(recipient => ({
+        campaignId: campaign.id,
+        userId: recipient.id,
+        email: recipient.email,
+        status: "pending",
+      })));
+    }
+
+    await tx.insert(systemSettingsTable).values({
+      key: AMOIN_SETTING_KEYS.lastCampaignMonth,
+      value: monthKey,
+      description: "Dernier mois de campagne Amoin créé",
+    }).onConflictDoUpdate({
+      target: systemSettingsTable.key,
+      set: { value: monthKey, updatedAt: createdAt },
+    });
+  });
+  logger.info({ monthKey, recipientCount: recipients.length }, "[amoin] Monthly campaign created");
+}
+
+async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void> {
+  const now = new Date();
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const [campaign] = await db
+    .select()
+    .from(emailCampaignsTable)
+    .where(and(
+      eq(emailCampaignsTable.templateType, "amoin_monthly"),
+      inArray(emailCampaignsTable.status, ["pending", "sending"]),
+    ))
+    .orderBy(asc(emailCampaignsTable.createdAt))
+    .limit(1);
+  if (!campaign) return;
+
+  const [queuedTodayRow] = await db
+    .select({ total: count() })
+    .from(emailQueueTable)
+    .where(and(
+      gte(emailQueueTable.createdAt, dayStart),
+      sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
+      sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+    ));
+  const [retriedEarlierRow] = await db
+    .select({ total: sql<number>`count(distinct ${emailSendLogsTable.queueId})::int` })
+    .from(emailSendLogsTable)
+    .innerJoin(emailQueueTable, eq(emailSendLogsTable.queueId, emailQueueTable.id))
+    .where(and(
+      gte(emailSendLogsTable.attemptedAt, dayStart),
+      lt(emailQueueTable.createdAt, dayStart),
+      sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
+      sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+    ));
+  const sentOrQueuedToday = Number(queuedTodayRow?.total ?? 0) + Number(retriedEarlierRow?.total ?? 0);
+  const remaining = remainingCampaignDailyAllowance(config.monthlyDailyLimit, sentOrQueuedToday);
+  if (remaining === 0) return;
+
+  const pendingLogs = await db
+    .select({
+      logId: emailLogsTable.id,
+      userId: emailLogsTable.userId,
+      email: emailLogsTable.email,
+      fullName: usersTable.fullName,
+      currentEmail: usersTable.email,
+      unsubscribedAt: emailMarketingPreferencesTable.unsubscribedAt,
+    })
+    .from(emailLogsTable)
+    .leftJoin(usersTable, eq(emailLogsTable.userId, usersTable.id))
+    .leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, emailLogsTable.userId))
+    .where(and(
+      eq(emailLogsTable.campaignId, campaign.id),
+      eq(emailLogsTable.status, "pending"),
+    ))
+    .orderBy(asc(emailLogsTable.createdAt))
+    .limit(Math.min(remaining * 5, 1000));
+
+  const candidates: Array<typeof pendingLogs[number]> = [];
+  for (const row of pendingLogs) {
+    if (row.unsubscribedAt || !row.userId || !normalizeCampaignRecipientEmail(row.currentEmail)) {
+      await db.update(emailLogsTable)
+        .set({
+          status: "failed",
+          error: row.unsubscribedAt
+            ? "Destinataire désinscrit avant l’envoi"
+            : "Adresse e-mail indisponible",
+        })
+        .where(eq(emailLogsTable.id, row.logId));
+      continue;
+    }
+    candidates.push(row);
+  }
+
+  const idempotencyKeys = candidates.flatMap(row => row.userId ? [campaignRecipientIdempotencyKey(campaign.id, row.userId)] : []);
+  const existingQueueRows = idempotencyKeys.length
+    ? await db.select({
+        idempotencyKey: emailQueueTable.idempotencyKey,
+        status: emailQueueTable.status,
+        nextRetryAt: emailQueueTable.nextRetryAt,
+        sentAt: emailQueueTable.sentAt,
+        error: emailQueueTable.error,
+      })
+      .from(emailQueueTable)
+      .where(inArray(emailQueueTable.idempotencyKey, idempotencyKeys))
+    : [];
+
+  const queueByKey = new Map(existingQueueRows.map(row => [row.idempotencyKey, row]));
+  const newRecipients: typeof candidates = [];
+  const dueRetries: typeof candidates = [];
+  for (const row of candidates) {
+    const userId = row.userId!;
+    const queueItem = queueByKey.get(campaignRecipientIdempotencyKey(campaign.id, userId));
+    if (!queueItem) {
+      newRecipients.push(row);
+      continue;
+    }
+    if (queueItem.status === "sent") {
+      await db.update(emailLogsTable)
+        .set({ status: "sent", sentAt: queueItem.sentAt ?? new Date(), error: null })
+        .where(eq(emailLogsTable.id, row.logId));
+      continue;
+    }
+    if (queueItem.status === "failed" || queueItem.status === "cancelled") {
+      await db.update(emailLogsTable)
+        .set({ status: "failed", error: queueItem.error ?? "L’envoi a échoué" })
+        .where(eq(emailLogsTable.id, row.logId));
+      continue;
+    }
+    if (
+      queueItem.status === "pending"
+      && (!queueItem.nextRetryAt || queueItem.nextRetryAt.getTime() <= now.getTime())
+    ) {
+      dueRetries.push(row);
+    }
+    // A row already being processed or waiting for its retry time is left
+    // untouched. The Amoin worker will revisit it on a later cycle.
+  }
+  const toDispatch = [...dueRetries, ...newRecipients].slice(0, remaining);
+  if (toDispatch.length === 0) {
+    await refreshCampaignProgress(campaign.id);
+    return;
+  }
+
+  const from = await getFromEmail();
+  for (let index = 0; index < toDispatch.length; index += 10) {
+    const batch = toDispatch.slice(index, index + 10);
+    await Promise.all(batch.map(async row => {
+      const userId = row.userId!;
+      try {
+        const unsubscribeUrl = getUnsubscribeUrl(userId);
+        await emailService.send({
+          from,
+          to: row.currentEmail!,
+          subject: campaign.subject,
+          html: buildAmoinEmailHtml({
+            subject: campaign.subject,
+            body: campaign.textContent ?? "",
+            firstName: row.fullName,
+            unsubscribeUrl,
+          }),
+          text: `${greetingFor(row.fullName)}\n\n${AMOIN_INTRODUCTION}\n\n${campaign.textContent ?? ""}\n\nDésabonnement : ${unsubscribeUrl}\n\n${AMOIN_SIGNATURE}`,
+          idempotencyKey: campaignRecipientIdempotencyKey(campaign.id, userId),
+          metadata: { type: "admin_campaign", campaignId: campaign.id, source: "amoin" },
+        });
+      } catch (error) {
+        logger.warn({ campaignId: campaign.id, userId, reason: error instanceof Error ? error.message : "unknown" }, "[amoin] Campaign recipient skipped");
+      }
+    }));
+  }
+  await refreshCampaignProgress(campaign.id);
+}
+
+async function runCycle(): Promise<void> {
+  if (cycleRunning) return;
+  cycleRunning = true;
+  try {
+    const config = await loadSettings();
+    if (!config.enabled) return;
+
+    const groq = await loadGroqConfig();
+    if (!groq) {
+      logger.warn("[amoin] Skipping this cycle: Groq key encryption or model configuration is missing");
+      return;
+    }
+    if (config.paymentFollowupsEnabled) {
+      await processPaymentFollowups(config, groq);
+    }
+    await createMonthlyCampaignIfDue(config, groq);
+    if (config.monthlyCampaignsEnabled) {
+      await dispatchMonthlyCampaignBatch(config);
+    }
+  } catch (error) {
+    logger.error({ reason: error instanceof Error ? error.message : "unknown" }, "[amoin] Worker cycle failed");
+  } finally {
+    cycleRunning = false;
+  }
+}
+
+export function startAmoinAgentWorker(): void {
+  if (workerTimer) return;
+  if (process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]) {
+    logger.info("[amoin] Background sending is disabled in the Replit preview");
+    return;
+  }
+  logger.info("[amoin] Autonomous email worker started (five-minute cycle)");
+  void runCycle();
+  workerTimer = setInterval(() => { void runCycle(); }, 5 * 60_000);
+  workerTimer.unref?.();
+}
+
+export async function getAmoinReadiness(): Promise<{
+  encryptionConfigured: boolean;
+  groqConfigured: boolean;
+  groqModelConfigured: boolean;
+  groqApiKeyMasked: string | null;
+  emailConfigured: boolean;
+}> {
+  const [groq, modelRows, maskedRows, activeProviders] = await Promise.all([
+    loadGroqConfig(),
+    db.select({ value: aiSupportConfigTable.value })
+      .from(aiSupportConfigTable)
+      .where(eq(aiSupportConfigTable.key, "groq_model"))
+      .limit(1),
+    db.select({ value: systemSettingsTable.value })
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyMasked))
+      .limit(1),
+    db.select({ id: emailProvidersTable.id })
+      .from(emailProvidersTable)
+      .where(eq(emailProvidersTable.active, true))
+      .limit(1),
+  ]);
+  const model = modelRows[0]?.value?.trim() ?? "";
+  return {
+    encryptionConfigured: Boolean(process.env["ENCRYPTION_KEY"]),
+    groqConfigured: !!groq,
+    groqModelConfigured: !!model,
+    groqApiKeyMasked: maskedRows[0]?.value ?? null,
+    emailConfigured: activeProviders.length > 0,
+  };
+}
+
+export async function getAmoinStats(paymentFollowupHours: number = AMOIN_DEFAULTS.paymentFollowupHours): Promise<{
+  stalePendingDeposits: number;
+  failedRecentDeposits: number;
+  activeCampaigns: number;
+  latestCampaignAt: Date | null;
+}> {
+  const cutoff = new Date(Date.now() - paymentFollowupHours * 60 * 60 * 1000);
+  const failedAfter = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [pending] = await db.select({ total: count() }).from(transactionsTable).where(and(
+    eq(transactionsTable.type, "recharge"),
+    eq(transactionsTable.status, "pending"),
+    lte(transactionsTable.createdAt, cutoff),
+  ));
+  const [failed] = await db.select({ total: count() }).from(transactionsTable).where(and(
+    eq(transactionsTable.type, "recharge"),
+    eq(transactionsTable.status, "failed"),
+    gte(transactionsTable.createdAt, failedAfter),
+  ));
+  const [active] = await db.select({ total: count() }).from(emailCampaignsTable).where(and(
+    eq(emailCampaignsTable.templateType, "amoin_monthly"),
+    inArray(emailCampaignsTable.status, ["pending", "sending"]),
+  ));
+  const [latest] = await db.select({ at: emailCampaignsTable.createdAt }).from(emailCampaignsTable)
+    .where(eq(emailCampaignsTable.templateType, "amoin_monthly"))
+    .orderBy(sql`${emailCampaignsTable.createdAt} DESC`)
+    .limit(1);
+
+  return {
+    stalePendingDeposits: Number(pending?.total ?? 0),
+    failedRecentDeposits: Number(failed?.total ?? 0),
+    activeCampaigns: Number(active?.total ?? 0),
+    latestCampaignAt: latest?.at ?? null,
+  };
+}
+
+export function getAmoinUnsubscribeToken(userId: string): string {
+  return createUnsubscribeToken(userId);
+}
+
+export async function unsubscribeFromAmoinMarketing(userId: string): Promise<void> {
+  const now = new Date();
+  await db.insert(emailMarketingPreferencesTable).values({ userId, unsubscribedAt: now, updatedAt: now })
+    .onConflictDoUpdate({
+      target: emailMarketingPreferencesTable.userId,
+      set: { unsubscribedAt: now, updatedAt: now },
+    });
+}

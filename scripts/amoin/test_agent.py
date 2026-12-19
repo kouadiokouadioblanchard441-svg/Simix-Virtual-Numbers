@@ -1,0 +1,44 @@
+import unittest
+
+from agent import build_messages, validate_draft
+
+
+class AmoinAgentTests(unittest.TestCase):
+    def test_payment_followup_distinguishes_pending_from_failed(self):
+        pending = build_messages("payment_followup", {"payment_status": "pending_over_3h"})
+        failed = build_messages("payment_followup", {"payment_status": "failed"})
+
+        self.assertIn("toujours en attente", pending[0]["content"])
+        self.assertIn("sans inventer de cause", failed[0]["content"])
+
+    def test_rejects_unknown_payment_state(self):
+        with self.assertRaisesRegex(ValueError, "invalid_payment_status"):
+            build_messages("payment_followup", {"payment_status": "completed"})
+
+    def test_campaign_requires_a_topic(self):
+        with self.assertRaisesRegex(ValueError, "missing_campaign_topic"):
+            build_messages("monthly_campaign", {"topic": " "})
+
+    def test_draft_is_plain_text_and_bounded(self):
+        draft = validate_draft({
+            "subject": "  Recharge\n Simix <script>  ",
+            "body": "Bonjour <script>alert(1)</script>",
+        })
+        self.assertNotIn("\n", draft["subject"])
+        self.assertLessEqual(len(draft["subject"]), 140)
+        self.assertEqual(draft["body"], "Bonjour <script>alert(1)</script>")
+
+    def test_removes_greeting_and_self_introduction_added_by_server(self):
+        draft = validate_draft({
+            "subject": "Suivi Simix",
+            "body": "Bonjour Fatou,\nJe suis Amoin, l’assistante IA de Simix.\nJe vous contacte au sujet de votre recharge.",
+        })
+        self.assertEqual(draft["body"], "Je vous contacte au sujet de votre recharge.")
+
+    def test_rejects_empty_provider_draft(self):
+        with self.assertRaisesRegex(ValueError, "empty_draft"):
+            validate_draft({"subject": "Objet", "body": " "})
+
+
+if __name__ == "__main__":
+    unittest.main()

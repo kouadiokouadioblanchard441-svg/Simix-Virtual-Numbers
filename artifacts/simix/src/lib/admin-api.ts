@@ -348,6 +348,45 @@ export const adminApi = {
       "GET", `/admin/emails/recipients?${q}`
     );
   },
+  getAmoinConfig: () => req<{
+    config: {
+      enabled: boolean;
+      paymentFollowupsEnabled: boolean;
+      paymentFollowupHours: number;
+      monthlyCampaignsEnabled: boolean;
+      monthlyDailyLimit: number;
+      monthlyTopic: string;
+    };
+    readiness: {
+      encryptionConfigured: boolean;
+      groqConfigured: boolean;
+      groqModelConfigured: boolean;
+      groqApiKeyMasked: string | null;
+      emailConfigured: boolean;
+    };
+    stats: {
+      stalePendingDeposits: number;
+      failedRecentDeposits: number;
+      activeCampaigns: number;
+      latestCampaignAt: string | null;
+    };
+    lastCampaignMonth: string | null;
+  }>("GET", "/admin/amoin"),
+  updateAmoinConfig: (data: {
+    enabled: boolean;
+    paymentFollowupsEnabled: boolean;
+    paymentFollowupHours: number;
+    monthlyCampaignsEnabled: boolean;
+    monthlyDailyLimit: number;
+    monthlyTopic: string;
+    groqApiKey?: string;
+  }) => req<{ success: boolean; config: Omit<typeof data, "groqApiKey">; readiness: {
+    encryptionConfigured: boolean;
+    groqConfigured: boolean;
+    groqModelConfigured: boolean;
+    groqApiKeyMasked: string | null;
+    emailConfigured: boolean;
+  } }>("PUT", "/admin/amoin", data),
 
   /* ── Blacklist ── */
   getBlacklist: () => req<BlacklistEntry[]>("GET", "/admin/blacklist"),

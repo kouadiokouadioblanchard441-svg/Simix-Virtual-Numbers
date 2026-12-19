@@ -74,6 +74,16 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - The shared Supabase `email_providers` table is the source of truth for email credentials, activation, and priority. Plesk environment provider keys are bootstrap-only and must not overwrite database credentials.
 - Every environment that shares this database must use the same dedicated `ENCRYPTION_KEY`; never rely on an environment-specific `SESSION_SECRET` for provider encryption.
 
+## Amoin email agent
+
+- Amoin stores its Groq key encrypted in `system_settings` using the shared `ENCRYPTION_KEY`; its model comes from Admin → Support AI. It sends only through the central email provider manager.
+- Each Amoin email introduces her as “l’assistante IA du service des ressources humaines de Simix”; keep the role transparent and the French tone professional.
+- The autonomous worker runs only in the elected Plesk production process; Replit preview must never start its background sender.
+- Keep the agent disabled by default. Admin → Email Campaigns controls deposit follow-ups, the pending-payment delay, the monthly campaign topic, and the daily recipient limit.
+- The Python copywriter is invoked with a minimal environment and receives its Groq request over stdin; never pass database credentials to the Python process or log prompts, keys, or provider response bodies.
+- Payment follow-ups are idempotent per deposit and re-check the transaction immediately before sending. A pending payment over the configured delay must not be described as failed.
+- Monthly campaigns use the existing email queue and campaign logs, obey the daily recipient limit, resume on later UTC days, and include a signed unsubscribe link.
+
 ## Clapay payments
 
 - Wallet recharges must use the direct server-to-server API, not the hosted Clapay checkout.
@@ -107,6 +117,7 @@ API and frontend preview on port 5000. Configure these values in Replit Secrets:
 - `SUPABASE_DATABASE_URL` — the PostgreSQL connection URL for the Supabase database.
 - `SESSION_SECRET` — the server session signing secret.
 - `ADMIN_JWT_SECRET` — the admin session signing secret.
+- `ENCRYPTION_KEY` — a dedicated key that must match every environment sharing the Supabase database.
 - `TURNSTILE_SITE_KEY` — Cloudflare's public Turnstile site key for browser widgets.
 - `TURNSTILE_SECRET_KEY` — Cloudflare's protected Siteverify secret; never expose it to the frontend.
 

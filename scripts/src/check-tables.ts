@@ -20,6 +20,7 @@ async function main() {
       'system_settings','country_payment_configs','support_tickets','support_messages',
       'ai_support_conversations','ai_support_messages','admin_security_events',
       'footer_sections','notifications','email_campaigns','email_campaign_recipients',
+      'email_marketing_preferences',
       'banners','email_otp','login_history','ip_blacklist','payment_routes',
       'service_prices','currencies','fx_profits','service_country_availability','referrals'
     ];

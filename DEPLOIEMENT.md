@@ -74,6 +74,21 @@ RESEND_API_KEY=<votre clé Resend>
 EMAIL_FROM=noreply@votredomaine.com
 ```
 
+#### Agent Amoin
+
+Amoin est désactivé par défaut. Après déploiement de la migration, configurez le
+modèle Groq dans **Administration → Support IA**, enregistrez la clé Groq chiffrée
+dans **Administration → Campagnes Email → Agent Amoin**, activez un fournisseur
+e-mail, puis réglez l’agent et sa limite quotidienne dans ce même panneau.
+`ENCRYPTION_KEY` doit être identique dans les environnements qui partagent la base.
+Le worker Python tourne uniquement sur le processus Plesk élu comme leader. Il faut
+que `python3` (Python 3.10 ou plus récent) soit disponible sur l’hôte Plesk. L’aperçu
+Replit ne démarre jamais ce worker et n’envoie aucun e-mail automatique.
+
+Les campagnes mensuelles reprennent leur file chaque jour selon la limite définie.
+Les liens de désabonnement sont signés avec `SESSION_SECRET`; les adresses désabonnées
+sont exclues des prochains lots.
+
 > La base Supabase est la source de vérité pour les identifiants, l'activation et
 > la priorité des fournisseurs email. `RESEND_API_KEY`/`BREVO_API_KEY` dans Plesk
 > servent uniquement d'amorçage si la ligne correspondante n'a pas encore de clé
