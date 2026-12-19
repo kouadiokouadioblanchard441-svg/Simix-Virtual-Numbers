@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  appendAmoinCatalogExamples,
   campaignMonthKey,
   campaignRecipientIdempotencyKey,
   classifyPaymentFollowup,
@@ -9,6 +10,27 @@ import {
   requiredAmoinDailyCapacity,
   remainingCampaignDailyAllowance,
 } from "../src/lib/amoin-policy";
+
+test("campaign price examples stay tied to distinct catalog countries and format FCFA", () => {
+  const result = appendAmoinCatalogExamples("Découvrez les numéros virtuels Simix.", [
+    { serviceName: "WhatsApp", countryName: "Côte d’Ivoire", countryCode: "CI", price: 1500 },
+    { serviceName: "Telegram", countryName: "Bénin", countryCode: "BJ", price: 900 },
+    { serviceName: "Google", countryName: "Côte d’Ivoire", countryCode: "CI", price: 1200 },
+    { serviceName: "Instagram", countryName: "Sénégal", countryCode: "SN", price: 1100 },
+    { serviceName: "Facebook", countryName: "Burkina Faso", countryCode: "BF", price: 800 },
+  ]);
+
+  assert.match(result, /WhatsApp en Côte d’Ivoire : 1[\s\u202f]?500 FCFA/);
+  assert.match(result, /Telegram en Bénin : 900 FCFA/);
+  assert.match(result, /Instagram en Sénégal : 1[\s\u202f]?100 FCFA/);
+  assert.doesNotMatch(result, /Google en Côte d’Ivoire/);
+  assert.doesNotMatch(result, /Facebook en Burkina Faso/);
+  assert.match(result, /prix et disponibilités peuvent évoluer/);
+});
+
+test("campaign copy stays usable when no active catalog prices are available", () => {
+  assert.equal(appendAmoinCatalogExamples("  E-mail Simix.  ", []), "E-mail Simix.");
+});
 
 test("a pending deposit triggers only after the configured delay", () => {
   const now = new Date("2026-12-19T12:00:00.000Z");

@@ -19,6 +19,10 @@ MAX_INPUT_BYTES = 24_000
 MAX_SUBJECT_LENGTH = 140
 MAX_BODY_LENGTH = 5_000
 GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
+UNVERIFIED_PRICE_PATTERN = re.compile(
+    r"(?:\b\d[\d\s.,]*\s*(?:FCFA|CFA|XOF|EUR|euros?)\b|[€$]\s*\d)",
+    flags=re.IGNORECASE,
+)
 
 
 def _clean_subject(value: Any) -> str:
@@ -74,20 +78,24 @@ def build_messages(task: str, context: dict[str, Any]) -> list[dict[str, str]]:
         system = (
             "Tu rédiges une campagne e-mail professionnelle en français pour Simix, "
             "un service de numéros virtuels et de réception de SMS. Tu es autonome : choisis "
-            "toi-même chaque mois une idée et un angle promotionnel pertinents, puis rédige "
-            "l'e-mail sans attendre de thème fourni par l'administrateur. Varie les angles entre "
-            "la découverte des numéros virtuels, les usages de réception de SMS et le parrainage "
-            "Simix. Tu peux créer une proposition éditoriale et un appel à l'action, mais ne "
-            "fabrique aucun prix, remise, récompense, condition commerciale, disponibilité, "
-            "garantie ou fonctionnalité. Ne promets pas un avantage financier qui n'est pas "
-            "explicitement confirmé. Retourne uniquement un objet JSON avec les chaînes subject "
-            "et body. Choisis une idée concrète, utile et honnête; garde le message concis, "
-            "professionnel, courtois et en français soigné, sans langage familier ni emoji. "
-            "Le serveur ajoute la salutation, la présentation d'Amoin et sa signature; commence "
-            "directement par le contenu."
+            "toi-même chaque mois une idée et un angle commercial pertinents, puis rédige "
+            "l'e-mail sans attendre de thème fourni par l'administrateur. Les campagnes doivent "
+            "porter sur les numéros virtuels Simix : leur utilité, l'intérêt d'en avoir un, "
+            "la réception de SMS et des exemples d'usages concrets. Mentionne Simix naturellement "
+            "et donne envie de découvrir le service, sans pression ni promesse exagérée. "
+            "Le serveur ajoutera à la fin des exemples exacts de pays, services et prix tirés "
+            "du catalogue Simix; n'invente et ne reformule aucun chiffre, prix, pays, remise, "
+            "récompense, condition commerciale, disponibilité, garantie ou fonctionnalité. "
+            "N'écris aucun nom de pays ni montant dans le corps : le serveur ajoutera des "
+            "exemples vérifiés du catalogue. "
+            "N'affirme pas qu'un numéro fonctionne forcément sur tous les services tiers. "
+            "Retourne uniquement un objet JSON avec les chaînes subject et body. Choisis une "
+            "idée concrète et différente, garde le message concis, professionnel, courtois et "
+            "en français soigné, sans langage familier ni emoji. Le serveur ajoute la salutation, "
+            "la présentation d'Amoin et sa signature; commence directement par le contenu."
         )
         user = {
-            "task": "Choisir et rédiger de façon autonome la campagne mensuelle Simix.",
+            "task": "Choisir et rédiger de façon autonome une campagne commerciale Simix sur les numéros virtuels.",
             "month": str(context.get("month") or "")[:20],
         }
     else:
@@ -138,7 +146,10 @@ def generate_draft(request_data: dict[str, Any]) -> dict[str, str]:
     except (KeyError, IndexError, TypeError, json.JSONDecodeError):
         raise RuntimeError("invalid_provider_response") from None
 
-    return validate_draft(decoded)
+    draft = validate_draft(decoded)
+    if request_data.get("task") == "monthly_campaign" and UNVERIFIED_PRICE_PATTERN.search(draft["body"]):
+        raise ValueError("unverified_campaign_price")
+    return draft
 
 
 def main() -> int:
@@ -158,6 +169,7 @@ def main() -> int:
             "invalid_draft",
             "empty_draft",
             "invalid_payment_status",
+            "unverified_campaign_price",
             "unsupported_task",
             "provider_not_configured",
             "request_too_large",

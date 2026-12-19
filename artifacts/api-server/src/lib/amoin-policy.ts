@@ -52,3 +52,50 @@ export function campaignRecipientIdempotencyKey(campaignId: string, userId: stri
 export function campaignMonthKey(date: Date): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+
+export type AmoinCatalogExample = {
+  serviceName: string;
+  countryName: string;
+  countryCode: string;
+  price: number;
+};
+
+function cleanCatalogLabel(value: string): string {
+  return value.replace(/[\r\n<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+export function appendAmoinCatalogExamples(
+  body: string,
+  examples: AmoinCatalogExample[],
+): string {
+  const seenCountries = new Set<string>();
+  const verifiedExamples = examples.flatMap(example => {
+    const serviceName = cleanCatalogLabel(example.serviceName);
+    const countryName = cleanCatalogLabel(example.countryName);
+    const countryCode = example.countryCode.trim().toUpperCase();
+    if (
+      !serviceName
+      || !countryName
+      || !/^[A-Z]{2}$/.test(countryCode)
+      || !Number.isSafeInteger(example.price)
+      || example.price <= 0
+      || seenCountries.has(countryCode)
+    ) return [];
+    seenCountries.add(countryCode);
+    return [{ serviceName, countryName, price: example.price }];
+  }).slice(0, 3);
+
+  const cleanBody = body.trim();
+  if (verifiedExamples.length === 0) return cleanBody;
+
+  const lines = verifiedExamples.map(example =>
+    `- ${example.serviceName} en ${example.countryName} : ${new Intl.NumberFormat("fr-FR").format(example.price)} FCFA`,
+  );
+  return [
+    cleanBody,
+    "",
+    "Quelques exemples du catalogue Simix :",
+    ...lines,
+    "Les prix et disponibilités peuvent évoluer selon le pays et le service.",
+  ].filter(Boolean).join("\n");
+}

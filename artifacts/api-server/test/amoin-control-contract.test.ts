@@ -56,4 +56,10 @@ test("monthly campaign themes are selected and written by Amoin without an admin
   assert.doesNotMatch(worker, /monthlyTopic/);
   assert.doesNotMatch(route, /monthlyTopic/);
   assert.doesNotMatch(page, /monthlyTopic|Thème que Groq doit développer/);
+  assert.match(worker, /async function getAmoinCampaignCatalogExamples/);
+  assert.match(worker, /s\.sort_order <= 180/);
+  assert.match(worker, /c\.numbers_enabled = TRUE/);
+  assert.match(worker, /sca\.available > 0/);
+  assert.match(worker, /COALESCE\(sp\.price, s\.price, c\.price\)/);
+  assert.match(worker, /appendAmoinCatalogExamples\(draft\.body, catalogExamples\)/);
 });

@@ -143167,6 +143167,32 @@ function campaignRecipientIdempotencyKey(campaignId, userId) {
 function campaignMonthKey(date6) {
   return `${date6.getUTCFullYear()}-${String(date6.getUTCMonth() + 1).padStart(2, "0")}`;
 }
+function cleanCatalogLabel(value) {
+  return value.replace(/[\r\n<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+function appendAmoinCatalogExamples(body, examples) {
+  const seenCountries = /* @__PURE__ */ new Set();
+  const verifiedExamples = examples.flatMap((example) => {
+    const serviceName = cleanCatalogLabel(example.serviceName);
+    const countryName = cleanCatalogLabel(example.countryName);
+    const countryCode = example.countryCode.trim().toUpperCase();
+    if (!serviceName || !countryName || !/^[A-Z]{2}$/.test(countryCode) || !Number.isSafeInteger(example.price) || example.price <= 0 || seenCountries.has(countryCode)) return [];
+    seenCountries.add(countryCode);
+    return [{ serviceName, countryName, price: example.price }];
+  }).slice(0, 3);
+  const cleanBody = body.trim();
+  if (verifiedExamples.length === 0) return cleanBody;
+  const lines = verifiedExamples.map(
+    (example) => `- ${example.serviceName} en ${example.countryName} : ${new Intl.NumberFormat("fr-FR").format(example.price)} FCFA`
+  );
+  return [
+    cleanBody,
+    "",
+    "Quelques exemples du catalogue Simix :",
+    ...lines,
+    "Les prix et disponibilit\xE9s peuvent \xE9voluer selon le pays et le service."
+  ].filter(Boolean).join("\n");
+}
 
 // artifacts/api-server/src/lib/amoin-agent.ts
 var AMOIN_DEFAULTS = {
@@ -143294,6 +143320,48 @@ function firstNameForGreeting(value) {
 function greetingFor(name2) {
   const firstName = firstNameForGreeting(name2);
   return firstName ? `Bonjour ${firstName},` : "Bonjour,";
+}
+async function getAmoinCampaignCatalogExamples() {
+  const { rows } = await pool.query(`
+    WITH ranked_examples AS (
+      SELECT
+        s.name AS service_name,
+        c.name AS country_name,
+        UPPER(c.code) AS country_code,
+        COALESCE(sp.price, s.price, c.price)::int AS price,
+        sca.available,
+        c.sort_order AS country_sort_order,
+        s.sort_order AS service_sort_order,
+        ROW_NUMBER() OVER (
+          PARTITION BY UPPER(c.code)
+          ORDER BY sca.available DESC, s.sort_order ASC, s.name ASC
+        ) AS country_rank
+      FROM service_country_availability sca
+      INNER JOIN services s ON LOWER(s.slug) = LOWER(sca.service_slug)
+      INNER JOIN countries c ON UPPER(c.code) = UPPER(sca.country_code)
+      LEFT JOIN service_prices sp
+        ON LOWER(sp.country_code) = LOWER(c.code)
+       AND LOWER(sp.service_slug) = LOWER(s.slug)
+      WHERE s.enabled = TRUE
+        AND s.sort_order <= 180
+        AND c.enabled = TRUE
+        AND c.numbers_enabled = TRUE
+        AND sca.available > 0
+        AND (sp.id IS NULL OR sp.enabled = TRUE)
+        AND COALESCE(sp.price, s.price, c.price) > 0
+    )
+    SELECT service_name, country_name, country_code, price
+    FROM ranked_examples
+    WHERE country_rank = 1
+    ORDER BY available DESC, country_sort_order ASC, service_sort_order ASC
+    LIMIT 12
+  `);
+  return rows.map((row) => ({
+    serviceName: row.service_name,
+    countryName: row.country_name,
+    countryCode: row.country_code,
+    price: Number(row.price)
+  }));
 }
 function buildAmoinEmailHtml(input2) {
   const appUrl = getAppUrl();
@@ -143434,6 +143502,8 @@ async function createMonthlyCampaignIfDue(config2, groq) {
     month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
   }, groq);
   if (!await isAmoinEnabled()) return;
+  const catalogExamples = await getAmoinCampaignCatalogExamples();
+  const campaignBody = appendAmoinCatalogExamples(draft.body, catalogExamples);
   const users = await db.select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName }).from(usersTable).leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id)).where(and(
     ne(usersTable.status, "Bloqu\xE9"),
     isNotNull(usersTable.email),
@@ -143445,13 +143515,13 @@ async function createMonthlyCampaignIfDue(config2, groq) {
   });
   if (!await isAmoinEnabled()) return;
   const from = await getFromEmail();
-  const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: draft.body });
+  const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: campaignBody });
   const createdAt = /* @__PURE__ */ new Date();
   await db.transaction(async (tx) => {
     const [campaign] = await tx.insert(emailCampaignsTable).values({
       subject: draft.subject,
       htmlContent,
-      textContent: draft.body,
+      textContent: campaignBody,
       templateType: "amoin_monthly",
       recipientsType: "all",
       status: recipients.length > 0 ? "pending" : "sent",

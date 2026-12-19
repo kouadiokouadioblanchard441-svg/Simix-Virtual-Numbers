@@ -20,9 +20,17 @@ class AmoinAgentTests(unittest.TestCase):
 
         self.assertIn("Tu es autonome", messages[0]["content"])
         self.assertIn("choisis", messages[0]["content"])
-        self.assertIn("fabrique aucun prix", messages[0]["content"])
+        self.assertIn("numéros virtuels", messages[0]["content"])
+        self.assertIn("n'invente et ne reformule aucun chiffre", messages[0]["content"])
+        self.assertIn("N'écris aucun nom de pays ni montant", messages[0]["content"])
         self.assertNotIn("topic", messages[1]["content"])
         self.assertIn("janvier 2027", messages[1]["content"])
+
+    def test_unverified_campaign_price_is_detected(self):
+        from agent import UNVERIFIED_PRICE_PATTERN
+
+        self.assertIsNone(UNVERIFIED_PRICE_PATTERN.search("Découvrez les numéros virtuels Simix."))
+        self.assertIsNotNone(UNVERIFIED_PRICE_PATTERN.search("Un numéro à 1 500 FCFA."))
 
     def test_draft_is_plain_text_and_bounded(self):
         draft = validate_draft({

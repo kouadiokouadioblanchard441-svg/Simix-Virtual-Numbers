@@ -4,6 +4,7 @@ import path from "node:path";
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
   db,
+  pool,
   emailCampaignsTable,
   emailLogsTable,
   emailMarketingPreferencesTable,
@@ -23,6 +24,7 @@ import { normalizeCampaignRecipientEmail } from "./email-campaign-recipients";
 import { refreshCampaignProgress } from "./email-router/manager";
 import { shouldRunAmoinCycle } from "./amoin-control";
 import {
+  appendAmoinCatalogExamples,
   campaignMonthKey,
   campaignRecipientIdempotencyKey,
   classifyPaymentFollowup,
@@ -69,6 +71,13 @@ type RecipientRow = {
   id: string;
   email: string;
   fullName: string | null;
+};
+
+type AmoinCatalogExample = {
+  serviceName: string;
+  countryName: string;
+  countryCode: string;
+  price: number;
 };
 
 const AMOIN_INTRODUCTION = "Je suis Amoin, responsable des ressources humaines chez Simix.";
@@ -203,6 +212,55 @@ function firstNameForGreeting(value?: string | null): string {
 function greetingFor(name?: string | null): string {
   const firstName = firstNameForGreeting(name);
   return firstName ? `Bonjour ${firstName},` : "Bonjour,";
+}
+
+async function getAmoinCampaignCatalogExamples(): Promise<AmoinCatalogExample[]> {
+  const { rows } = await pool.query<{
+    service_name: string;
+    country_name: string;
+    country_code: string;
+    price: number;
+  }>(`
+    WITH ranked_examples AS (
+      SELECT
+        s.name AS service_name,
+        c.name AS country_name,
+        UPPER(c.code) AS country_code,
+        COALESCE(sp.price, s.price, c.price)::int AS price,
+        sca.available,
+        c.sort_order AS country_sort_order,
+        s.sort_order AS service_sort_order,
+        ROW_NUMBER() OVER (
+          PARTITION BY UPPER(c.code)
+          ORDER BY sca.available DESC, s.sort_order ASC, s.name ASC
+        ) AS country_rank
+      FROM service_country_availability sca
+      INNER JOIN services s ON LOWER(s.slug) = LOWER(sca.service_slug)
+      INNER JOIN countries c ON UPPER(c.code) = UPPER(sca.country_code)
+      LEFT JOIN service_prices sp
+        ON LOWER(sp.country_code) = LOWER(c.code)
+       AND LOWER(sp.service_slug) = LOWER(s.slug)
+      WHERE s.enabled = TRUE
+        AND s.sort_order <= 180
+        AND c.enabled = TRUE
+        AND c.numbers_enabled = TRUE
+        AND sca.available > 0
+        AND (sp.id IS NULL OR sp.enabled = TRUE)
+        AND COALESCE(sp.price, s.price, c.price) > 0
+    )
+    SELECT service_name, country_name, country_code, price
+    FROM ranked_examples
+    WHERE country_rank = 1
+    ORDER BY available DESC, country_sort_order ASC, service_sort_order ASC
+    LIMIT 12
+  `);
+
+  return rows.map(row => ({
+    serviceName: row.service_name,
+    countryName: row.country_name,
+    countryCode: row.country_code,
+    price: Number(row.price),
+  }));
 }
 
 function buildAmoinEmailHtml(input: {
@@ -387,6 +445,8 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
   }, groq);
   if (!await isAmoinEnabled()) return;
 
+  const catalogExamples = await getAmoinCampaignCatalogExamples();
+  const campaignBody = appendAmoinCatalogExamples(draft.body, catalogExamples);
   const users = await db
     .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
     .from(usersTable)
@@ -403,14 +463,14 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
   });
   if (!await isAmoinEnabled()) return;
   const from = await getFromEmail();
-  const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: draft.body });
+  const htmlContent = buildAmoinEmailHtml({ subject: draft.subject, body: campaignBody });
   const createdAt = new Date();
 
   await db.transaction(async tx => {
     const [campaign] = await tx.insert(emailCampaignsTable).values({
       subject: draft.subject,
       htmlContent,
-      textContent: draft.body,
+      textContent: campaignBody,
       templateType: "amoin_monthly",
       recipientsType: "all",
       status: recipients.length > 0 ? "pending" : "sent",
