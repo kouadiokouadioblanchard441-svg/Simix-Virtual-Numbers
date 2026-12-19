@@ -193,6 +193,7 @@ function needsBuild() {
   // Frontend assets must exist — if icons or index.html are missing, rebuild
   const requiredFrontendFiles = [
     path.join(root, "public", "index.html"),
+    path.join(root, "public", "sitemap.xml"),
     path.join(root, "public", "icons", "icon-192x192.png"),
     path.join(root, "public", "icons", "icon-512x512.png"),
     path.join(root, "public", "sw.js"),
@@ -245,6 +246,7 @@ if (needsBuild()) {
   console.log("\n[build] Fichiers sources modifiés — recompilation en cours...");
   try {
     run("pnpm install --frozen-lockfile 2>/dev/null || pnpm install", "Installation des dépendances");
+    run("node scripts/generate-sitemap.cjs", "Génération du sitemap public");
     run("node artifacts/api-server/build.mjs", "Compilation backend (esbuild)");
     run(
       "cd artifacts/simix && NODE_ENV=production node_modules/.bin/vite build --config vite.config.ts",

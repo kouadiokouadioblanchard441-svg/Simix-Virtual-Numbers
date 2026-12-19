@@ -1,0 +1,131 @@
+[
+  {
+    "path": "/",
+    "title": "Numéros virtuels et SMS de vérification en Afrique | SIMIX",
+    "description": "Achetez un numéro virtuel et recevez vos SMS de vérification pour WhatsApp, Telegram et plus de 500 services. Paiement en FCFA.",
+    "heading": "Recevez vos codes SMS avec un numéro virtuel",
+    "summary": "SIMIX permet d’obtenir des numéros virtuels temporaires pour recevoir des codes de vérification en ligne. Consultez les services disponibles et payez en FCFA.",
+    "sections": [
+      { "title": "Un service simple pour vos vérifications", "text": "Choisissez un service, sélectionnez un numéro virtuel disponible et consultez les SMS reçus depuis votre espace SIMIX." },
+      { "title": "Créer un compte ou se connecter", "text": "L’inscription et la connexion à votre compte sont accessibles en quelques étapes." }
+    ],
+    "links": [
+      { "label": "Créer un compte", "href": "/register" },
+      { "label": "Se connecter", "href": "/login" },
+      { "label": "Conditions d’utilisation", "href": "/legal/terms" },
+      { "label": "Politique de confidentialité", "href": "/legal/privacy" }
+    ]
+  },
+  {
+    "path": "/register",
+    "title": "Créer un compte SIMIX | Numéros virtuels",
+    "description": "Créez votre compte SIMIX pour accéder aux numéros virtuels et recevoir des codes SMS de vérification.",
+    "heading": "Créer un compte SIMIX",
+    "summary": "Inscrivez-vous pour accéder aux numéros virtuels, suivre vos commandes et consulter les codes SMS reçus.",
+    "sections": [
+      { "title": "Une inscription sécurisée", "text": "Renseignez les informations demandées et confirmez votre adresse ou votre numéro selon le parcours affiché dans l’application." }
+    ],
+    "links": [
+      { "label": "Se connecter", "href": "/login" },
+      { "label": "Accueil SIMIX", "href": "/" },
+      { "label": "Conditions d’utilisation", "href": "/legal/terms" },
+      { "label": "Politique de confidentialité", "href": "/legal/privacy" }
+    ]
+  },
+  {
+    "path": "/login",
+    "title": "Connexion à votre compte SIMIX",
+    "description": "Connectez-vous à votre compte SIMIX pour gérer vos numéros virtuels, vos SMS et votre portefeuille.",
+    "heading": "Connexion à votre compte SIMIX",
+    "summary": "Retrouvez votre espace personnel pour suivre vos commandes, consulter vos SMS et gérer votre compte.",
+    "sections": [
+      { "title": "Accéder à votre espace", "text": "Saisissez vos identifiants SIMIX. Si vous avez oublié votre mot de passe, utilisez la procédure de récupération." }
+    ],
+    "links": [
+      { "label": "Mot de passe oublié", "href": "/forgot-password" },
+      { "label": "Créer un compte", "href": "/register" },
+      { "label": "Accueil SIMIX", "href": "/" }
+    ]
+  },
+  {
+    "path": "/forgot-password",
+    "title": "Réinitialiser le mot de passe SIMIX",
+    "description": "Récupérez l’accès à votre compte SIMIX en demandant un code de réinitialisation avec votre téléphone, e-mail ou nom d’utilisateur.",
+    "heading": "Récupérer l’accès à votre compte",
+    "summary": "Demandez un code de réinitialisation à l’aide des informations associées à votre compte SIMIX, puis suivez les étapes indiquées.",
+    "sections": [
+      { "title": "Besoin d’aide ?", "text": "Après avoir demandé un code, consultez votre boîte de réception et vos courriers indésirables. Le formulaire de récupération est protégé contre les abus automatisés." }
+    ],
+    "links": [
+      { "label": "Retour à la connexion", "href": "/login" },
+      { "label": "Créer un compte", "href": "/register" },
+      { "label": "Accueil SIMIX", "href": "/" }
+    ]
+  },
+  {
+    "path": "/legal/cgu",
+    "title": "Conditions générales d’utilisation | SIMIX",
+    "description": "Consultez les conditions générales qui encadrent l’accès à SIMIX et l’utilisation de ses services de numéros virtuels.",
+    "heading": "Conditions générales d’utilisation",
+    "summary": "Les présentes conditions décrivent les règles d’accès et d’utilisation des services SIMIX, notamment les numéros virtuels, les comptes et les paiements.",
+    "sections": [
+      { "title": "Présentation du service", "text": "SIMIX permet d’acquérir des numéros de téléphone virtuels temporaires pour recevoir des codes de vérification SMS auprès de services en ligne." },
+      { "title": "Accès et utilisation", "text": "Les utilisateurs doivent fournir des informations exactes, protéger leurs identifiants et utiliser le service conformément à la loi. Les usages frauduleux ou malveillants sont interdits." },
+      { "title": "Portefeuille et remboursements", "text": "Les règles applicables aux rechargements, aux achats et aux remboursements sont détaillées dans les conditions affichées dans l’application." }
+    ],
+    "links": [
+      { "label": "Politique de confidentialité", "href": "/legal/privacy" },
+      { "label": "Mentions légales", "href": "/legal/mentions-legales" },
+      { "label": "Accueil SIMIX", "href": "/" }
+    ]
+  },
+  {
+    "path": "/legal/politique-confidentialite",
+    "title": "Politique de confidentialité | SIMIX",
+    "description": "Découvrez les données personnelles traitées par SIMIX, les finalités du traitement et les moyens d’exercer vos droits.",
+    "heading": "Politique de confidentialité",
+    "summary": "Cette politique explique comment SIMIX collecte, utilise, conserve et protège les données personnelles liées à l’utilisation de la plateforme.",
+    "sections": [
+      { "title": "Données concernées", "text": "Les données peuvent inclure les informations de compte, les coordonnées, les opérations effectuées sur la plateforme et les données techniques nécessaires à la sécurité du service." },
+      { "title": "Utilisation et protection", "text": "SIMIX utilise ces données pour fournir le service, sécuriser les comptes, traiter les opérations et répondre aux demandes d’assistance." },
+      { "title": "Vos droits", "text": "La page de confidentialité de l’application précise les modalités de contact pour toute demande relative aux données personnelles." }
+    ],
+    "links": [
+      { "label": "Conditions d’utilisation", "href": "/legal/terms" },
+      { "label": "Mentions légales", "href": "/legal/mentions-legales" },
+      { "label": "Accueil SIMIX", "href": "/" }
+    ]
+  },
+  {
+    "path": "/legal/mentions-legales",
+    "title": "Mentions légales | SIMIX",
+    "description": "Retrouvez les informations légales concernant l’éditeur, l’hébergement et la publication du site SIMIX.",
+    "heading": "Mentions légales",
+    "summary": "Cette page présente les informations relatives à l’éditeur de SIMIX, à la publication du site et à son hébergement.",
+    "sections": [
+      { "title": "Éditeur et publication", "text": "Les informations d’identification de l’éditeur et du responsable de publication sont disponibles dans les mentions légales affichées sur SIMIX." },
+      { "title": "Hébergement et contact", "text": "Les informations relatives à l’hébergement et les coordonnées de contact sont consultables dans l’application." }
+    ],
+    "links": [
+      { "label": "Accueil SIMIX", "href": "/" },
+      { "label": "Politique de confidentialité", "href": "/legal/privacy" },
+      { "label": "Conditions d’utilisation", "href": "/legal/terms" }
+    ]
+  },
+  {
+    "path": "/legal/cookies",
+    "title": "Politique des cookies | SIMIX",
+    "description": "Découvrez comment SIMIX utilise les cookies nécessaires au fonctionnement, à la sécurité et aux préférences de la plateforme.",
+    "heading": "Politique des cookies",
+    "summary": "SIMIX utilise des cookies et technologies similaires pour maintenir les sessions, sécuriser l’application et mémoriser certaines préférences.",
+    "sections": [
+      { "title": "Cookies nécessaires", "text": "Certains cookies sont indispensables au maintien d’une session et à la protection des fonctionnalités du compte." },
+      { "title": "Préférences et mesure", "text": "Les préférences enregistrées et les éventuels cookies optionnels sont décrits dans la page de confidentialité de l’application." }
+    ],
+    "links": [
+      { "label": "Politique de confidentialité", "href": "/legal/privacy" },
+      { "label": "Mentions légales", "href": "/legal/mentions-legales" },
+      { "label": "Accueil SIMIX", "href": "/" }
+    ]
+  }
+]

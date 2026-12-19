@@ -176,8 +176,8 @@ export default function Register() {
   return (
     <div className="min-h-[100dvh] bg-background flex flex-col px-6 py-6 relative overflow-y-auto">
       <SeoMeta
-        title="Créer un compte — SIMIX"
-        description="Rejoignez SIMIX et accédez à des milliers de numéros virtuels pour vérifier vos comptes. Inscription rapide, paiement en FCFA via Orange Money, MTN Money ou Wave."
+        title="Créer un compte SIMIX | Numéros virtuels"
+        description="Créez votre compte SIMIX pour accéder aux numéros virtuels et recevoir des codes SMS de vérification."
         path="/register"
       />
       <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 blur-[100px] rounded-full pointer-events-none" />

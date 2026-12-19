@@ -18750,8 +18750,8 @@ var require_escape_html = __commonJS({
   "node_modules/.pnpm/escape-html@1.0.3/node_modules/escape-html/index.js"(exports2, module2) {
     "use strict";
     var matchHtmlRegExp = /["'&<>]/;
-    module2.exports = escapeHtml2;
-    function escapeHtml2(string4) {
+    module2.exports = escapeHtml3;
+    function escapeHtml3(string4) {
       var str = "" + string4;
       var match2 = matchHtmlRegExp.exec(str);
       if (!match2) {
@@ -18882,13 +18882,13 @@ var require_finalhandler = __commonJS({
     "use strict";
     var debug = require_src()("finalhandler");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var onFinished = require_on_finished();
     var parseUrl = require_parseurl();
     var statuses = require_statuses();
     var isFinished = onFinished.isFinished;
     function createHtmlDocument(message) {
-      var body = escapeHtml2(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;");
+      var body = escapeHtml3(message).replaceAll("\n", "<br>").replaceAll("  ", " &nbsp;");
       return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Error</title>\n</head>\n<body>\n<pre>' + body + "</pre>\n</body>\n</html>\n";
     }
     module2.exports = finalhandler;
@@ -22822,7 +22822,7 @@ var require_send = __commonJS({
     var createError = require_http_errors();
     var debug = require_src()("send");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
     var fs6 = require("fs");
@@ -22875,7 +22875,7 @@ var require_send = __commonJS({
       }
       var res = this.res;
       var msg = statuses.message[status] || String(status);
-      var doc = createHtmlDocument("Error", escapeHtml2(msg));
+      var doc = createHtmlDocument("Error", escapeHtml3(msg));
       clearHeaders(res);
       if (err && err.headers) {
         setHeaders(res, err.headers);
@@ -22975,7 +22975,7 @@ var require_send = __commonJS({
         return;
       }
       var loc = encodeUrl(collapseLeadingSlashes(this.path + "/"));
-      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml2(loc));
+      var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
       res.statusCode = 301;
       res.setHeader("Content-Type", "text/html; charset=UTF-8");
       res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -23379,7 +23379,7 @@ var require_response = __commonJS({
     var createError = require_http_errors();
     var deprecate3 = require_depd()("express");
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var http3 = require("node:http");
     var onFinished = require_on_finished();
     var mime3 = require_mime_types();
@@ -23718,7 +23718,7 @@ var require_response = __commonJS({
           body = statuses.message[status] + ". Redirecting to " + address;
         },
         html: function() {
-          var u = escapeHtml2(address);
+          var u = escapeHtml3(address);
           body = "<!DOCTYPE html><head><title>" + statuses.message[status] + "</title></head><body><p>" + statuses.message[status] + ". Redirecting to " + u + "</p></body>";
         },
         default: function() {
@@ -23846,7 +23846,7 @@ var require_serve_static = __commonJS({
   "node_modules/.pnpm/serve-static@2.2.1/node_modules/serve-static/index.js"(exports2, module2) {
     "use strict";
     var encodeUrl = require_encodeurl();
-    var escapeHtml2 = require_escape_html();
+    var escapeHtml3 = require_escape_html();
     var parseUrl = require_parseurl();
     var resolve = require("path").resolve;
     var send = require_send();
@@ -23932,7 +23932,7 @@ var require_serve_static = __commonJS({
         originalUrl.path = null;
         originalUrl.pathname = collapseLeadingSlashes(originalUrl.pathname + "/");
         var loc = encodeUrl(url3.format(originalUrl));
-        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml2(loc));
+        var doc = createHtmlDocument("Redirecting", "Redirecting to " + escapeHtml3(loc));
         res.statusCode = 301;
         res.setHeader("Content-Type", "text/html; charset=UTF-8");
         res.setHeader("Content-Length", Buffer.byteLength(doc));
@@ -45319,6 +45319,8 @@ __export(src_exports, {
   ipBlacklistTable: () => ipBlacklistTable,
   loginHistoryTable: () => loginHistoryTable,
   loginTwoFactorChallengesTable: () => loginTwoFactorChallengesTable,
+  migrationDb: () => migrationDb,
+  migrationPool: () => migrationPool,
   mobileOperatorsTable: () => mobileOperatorsTable,
   notificationReadsTable: () => notificationReadsTable,
   notificationsTable: () => notificationsTable,
@@ -45366,7 +45368,7 @@ function parseDbUrl(url3) {
     return { connectionString: url3 };
   }
 }
-var Pool3, dbUrl, pool, db;
+var Pool3, isReplitDevEnvironment, isProductionRuntime, migrationDbUrl, appDbUrl, dbUrl, pool, db, migrationPool, migrationDb;
 var init_src = __esm({
   "lib/db/src/index.ts"() {
     "use strict";
@@ -45375,10 +45377,28 @@ var init_src = __esm({
     init_schema2();
     init_schema2();
     ({ Pool: Pool3 } = esm_default);
-    dbUrl = process.env.EXTERNAL_DATABASE_URL ?? process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
-    if (!dbUrl) {
+    isReplitDevEnvironment = Boolean(process.env.REPL_ID || process.env.REPLIT_DEV_DOMAIN);
+    isProductionRuntime = process.env.NODE_ENV === "production" && !isReplitDevEnvironment;
+    migrationDbUrl = process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
+    appDbUrl = process.env.APP_DATABASE_URL;
+    if (isProductionRuntime && !appDbUrl) {
+      throw new Error("APP_DATABASE_URL must use the limited simix_app role in production.");
+    }
+    if (isProductionRuntime && appDbUrl) {
+      try {
+        const appUsername = decodeURIComponent(new URL(appDbUrl).username).split(".")[0];
+        if (appUsername !== "simix_app") {
+          throw new Error("APP_DATABASE_URL must use the limited simix_app role in production.");
+        }
+      } catch (error62) {
+        if (error62 instanceof Error && error62.message.includes("limited simix_app role")) throw error62;
+        throw new Error("APP_DATABASE_URL is invalid.");
+      }
+    }
+    dbUrl = (isProductionRuntime ? appDbUrl : void 0) ?? process.env.APP_DATABASE_URL ?? process.env.EXTERNAL_DATABASE_URL ?? process.env.SUPABASE_DATABASE_URL ?? process.env.DATABASE_URL;
+    if (!dbUrl || !isReplitDevEnvironment && !migrationDbUrl) {
       throw new Error(
-        "DATABASE_URL must be set."
+        "APP_DATABASE_URL and a privileged DATABASE_URL or SUPABASE_DATABASE_URL are required in production."
       );
     }
     pool = new Pool3({
@@ -45388,6 +45408,13 @@ var init_src = __esm({
       connectionTimeoutMillis: 1e4
     });
     db = drizzle(pool, { schema: schema_exports });
+    migrationPool = isReplitDevEnvironment || migrationDbUrl === dbUrl ? pool : new Pool3({
+      ...parseDbUrl(migrationDbUrl),
+      max: 2,
+      idleTimeoutMillis: 3e4,
+      connectionTimeoutMillis: 1e4
+    });
+    migrationDb = migrationPool === pool ? db : drizzle(migrationPool, { schema: schema_exports });
   }
 });
 
@@ -108303,14 +108330,24 @@ var HealthCheckResponse = object({
   status: string2()
 });
 var registerBodyFullNameMin = 2;
+var registerBodyFullNameMax = 120;
 var registerBodyPhoneMin = 6;
+var registerBodyPhoneMax = 32;
+var registerBodyCountryCodeMax = 8;
 var registerBodyPasswordMin = 6;
+var registerBodyPasswordMax = 128;
+var registerBodyEmailMax = 254;
+var registerBodyReferralCodeMax = 64;
+var registerBodyReferralCodeRegExp = new RegExp("^[a-zA-Z0-9-]*$");
+var registerBodyCfTurnstileResponseMax = 2048;
 var RegisterBody = object({
-  fullName: string2().min(registerBodyFullNameMin),
-  phone: string2().min(registerBodyPhoneMin),
-  countryCode: string2().optional(),
-  password: string2().min(registerBodyPasswordMin),
-  email: string2().optional()
+  fullName: string2().min(registerBodyFullNameMin).max(registerBodyFullNameMax),
+  phone: string2().min(registerBodyPhoneMin).max(registerBodyPhoneMax),
+  countryCode: string2().max(registerBodyCountryCodeMax).optional(),
+  password: string2().min(registerBodyPasswordMin).max(registerBodyPasswordMax),
+  email: string2().email().max(registerBodyEmailMax).optional(),
+  referralCode: string2().max(registerBodyReferralCodeMax).regex(registerBodyReferralCodeRegExp).optional(),
+  "cf-turnstile-response": string2().max(registerBodyCfTurnstileResponseMax).optional().describe("Turnstile token returned by the Cloudflare widget")
 });
 var RegisterResponse = object({
   user: object({
@@ -108331,11 +108368,14 @@ var RegisterResponse = object({
   }),
   token: string2()
 });
+var loginBodyIdentifierMax = 120;
+var loginBodyPasswordMax = 128;
+var loginBodyCfTurnstileResponseMax = 2048;
 var LoginBody = object({
-  identifier: string2().describe("phone number or username"),
-  password: string2(),
+  identifier: string2().min(1).max(loginBodyIdentifierMax).describe("phone number or username"),
+  password: string2().min(1).max(loginBodyPasswordMax),
   method: _enum2(["phone", "username"]).optional(),
-  "cf-turnstile-response": string2().optional().describe("Turnstile token returned by the Cloudflare widget")
+  "cf-turnstile-response": string2().max(loginBodyCfTurnstileResponseMax).optional().describe("Turnstile token returned by the Cloudflare widget")
 });
 var LoginResponse = object({
   user: object({
@@ -108469,8 +108509,10 @@ var GetNumberQuoteResponse = object({
   )
 });
 var RequestNumberBody = object({
-  serviceId: string2(),
-  countryId: string2()
+  serviceId: string2().uuid(),
+  countryId: string2().uuid(),
+  numberType: _enum2(["activation", "hosting"]).optional(),
+  hostingDuration: _enum2(["1day", "3hours"]).optional()
 });
 var RequestNumberResponse = object({
   id: string2(),
@@ -108651,22 +108693,36 @@ var GetWalletResponse = object({
   currency: string2()
 });
 var rechargeWalletBodyAmountMin = 100;
+var rechargeWalletBodyMethodSlugMax = 100;
+var rechargeWalletBodyPhoneNumberMax = 32;
+var rechargeWalletBodyCountryCodeMin = 2;
+var rechargeWalletBodyCountryCodeMax = 3;
+var rechargeWalletBodyDialCodeMax = 8;
+var rechargeWalletBodyCurrencyCodeMin = 3;
+var rechargeWalletBodyCurrencyCodeMax = 3;
+var rechargeWalletBodyOperatorOtpMax = 32;
+var rechargeWalletBodyBankCodeMax = 80;
+var rechargeWalletBodyFirstNameMax = 120;
+var rechargeWalletBodyLastNameMax = 120;
+var rechargeWalletBodyEmailMax = 254;
+var rechargeWalletBodyCityMax = 120;
+var rechargeWalletBodyZipMax = 32;
 var RechargeWalletBody = object({
   amount: number2().int().min(rechargeWalletBodyAmountMin),
-  methodSlug: string2(),
-  phoneNumber: string2().optional(),
-  countryCode: string2().optional(),
-  dialCode: string2().optional(),
-  currencyCode: string2().optional(),
-  operatorOtp: string2().optional().describe(
+  methodSlug: string2().min(1).max(rechargeWalletBodyMethodSlugMax),
+  phoneNumber: string2().max(rechargeWalletBodyPhoneNumberMax).optional(),
+  countryCode: string2().min(rechargeWalletBodyCountryCodeMin).max(rechargeWalletBodyCountryCodeMax).optional(),
+  dialCode: string2().max(rechargeWalletBodyDialCodeMax).optional(),
+  currencyCode: string2().min(rechargeWalletBodyCurrencyCodeMin).max(rechargeWalletBodyCurrencyCodeMax).optional(),
+  operatorOtp: string2().max(rechargeWalletBodyOperatorOtpMax).optional().describe(
     "Operator-provided one-time code, required only when the selected gateway/operator requires it"
   ),
-  bankCode: string2().optional().describe("FeexPay bank code for Nigerian Pay with Bank deposits"),
-  firstName: string2().optional(),
-  lastName: string2().optional(),
-  email: string2().email().optional(),
-  city: string2().optional(),
-  zip: string2().optional()
+  bankCode: string2().max(rechargeWalletBodyBankCodeMax).optional().describe("FeexPay bank code for Nigerian Pay with Bank deposits"),
+  firstName: string2().max(rechargeWalletBodyFirstNameMax).optional(),
+  lastName: string2().max(rechargeWalletBodyLastNameMax).optional(),
+  email: string2().email().max(rechargeWalletBodyEmailMax).optional(),
+  city: string2().max(rechargeWalletBodyCityMax).optional(),
+  zip: string2().max(rechargeWalletBodyZipMax).optional()
 });
 var RechargeWalletResponse = object({
   id: string2(),
@@ -121409,7 +121465,7 @@ var RequestUploadUrlBody = external_exports.object({
   name: external_exports.string().trim().min(1).max(255),
   size: external_exports.number().int().positive().max(MAX_IMAGE_UPLOAD_BYTES),
   contentType: external_exports.string().transform((value) => value.split(";")[0].trim().toLowerCase()).refine((value) => Object.hasOwn(ALLOWED_IMAGE_TYPES, value), "Unsupported image type")
-});
+}).strict();
 var RequestUploadUrlResponse = external_exports.object({
   uploadURL: external_exports.string().url(),
   objectPath: external_exports.string(),
@@ -121419,7 +121475,7 @@ var FinalizeUploadBody = external_exports.object({
   objectPath: external_exports.string().regex(
     /^\/objects\/uploads\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
   )
-});
+}).strict();
 var router2 = (0, import_express2.Router)();
 var objectStorageService = new ObjectStorageService();
 var UPLOAD_DIR = import_path.default.resolve(process.env.UPLOAD_DIR ?? "uploads");
@@ -131285,6 +131341,37 @@ async function getLoginTwoFactorChallengeUserId(challengeId) {
 }
 
 // artifacts/api-server/src/routes/auth.ts
+var RegisterRequestBody = RegisterBody.extend({
+  fullName: external_exports.string().trim().min(2).max(120),
+  phone: external_exports.string().trim().min(6).max(32),
+  password: external_exports.string().min(6).max(128),
+  countryCode: external_exports.string().max(8).optional(),
+  email: external_exports.string().trim().email().max(254).optional(),
+  referralCode: external_exports.string().trim().max(64).regex(/^[a-z0-9-]*$/i).optional(),
+  "cf-turnstile-response": external_exports.string().max(2048).optional()
+}).strict();
+var LoginRequestBody = LoginBody.extend({
+  identifier: external_exports.string().trim().min(1).max(120),
+  password: external_exports.string().min(1).max(128)
+}).strict();
+var ChangePasswordBody = external_exports.object({
+  currentPassword: external_exports.string().min(1).max(128),
+  newPassword: external_exports.string().min(6).max(128)
+}).strict();
+var RatingBody = external_exports.object({
+  score: external_exports.number().int().min(1).max(5)
+}).strict();
+var AvatarBody = external_exports.object({
+  avatar: external_exports.string().min(1).max(3e6)
+}).strict();
+var ProfileBody = external_exports.object({
+  fullName: external_exports.string().trim().min(1).max(120).optional(),
+  email: external_exports.union([external_exports.string().trim().email().max(254), external_exports.literal("")]).optional(),
+  username: external_exports.string().trim().max(64).optional()
+}).strict();
+var WebhookUrlBody = external_exports.object({
+  webhookUrl: external_exports.string().max(2048).nullable().optional()
+}).strict();
 function notifyLoginAlert(data) {
   void (async () => {
     try {
@@ -131357,14 +131444,14 @@ router3.post("/auth/register", requireTurnstile("register"), async (req, res) =>
     res.status(429).json({ error: "Trop de tentatives d'inscription. R\xE9essayez plus tard." });
     return;
   }
-  const parsed = RegisterBody.safeParse(req.body);
+  const parsed = RegisterRequestBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
   const { fullName, phone, password, countryCode, email: email3 } = parsed.data;
   const normalizedPhone = phone.replace(/\s+/g, "");
-  const referralCodeInput = typeof req.body.referralCode === "string" ? req.body.referralCode.trim().toUpperCase() : null;
+  const referralCodeInput = parsed.data.referralCode ? parsed.data.referralCode.trim().toUpperCase() : null;
   const [existing] = await db.select().from(usersTable).where(eq(usersTable.phone, normalizedPhone)).limit(1);
   if (existing) {
     res.status(400).json({ error: "Un compte existe d\xE9j\xE0 pour ce num\xE9ro de t\xE9l\xE9phone." });
@@ -131431,7 +131518,7 @@ router3.post("/auth/register", requireTurnstile("register"), async (req, res) =>
 router3.post("/auth/login", requireTurnstile("login"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   const ua = req.headers["user-agent"] ?? "";
-  const parsed = LoginBody.safeParse(req.body);
+  const parsed = LoginRequestBody.safeParse(req.body);
   if (!parsed.success) {
     const attemptedIdentifier = typeof req.body?.identifier === "string" ? req.body.identifier.slice(0, 120) : void 0;
     notifyLoginAlert({
@@ -131692,15 +131779,12 @@ router3.post("/auth/logout", async (req, res) => {
   res.json({ success: true });
 });
 router3.patch("/auth/me/password", requireAuth, async (req, res) => {
-  const { currentPassword, newPassword } = req.body;
-  if (!currentPassword || typeof currentPassword !== "string") {
-    res.status(400).json({ error: "Mot de passe actuel requis" });
-    return;
-  }
-  if (!newPassword || typeof newPassword !== "string" || newPassword.length < 6) {
+  const parsed = ChangePasswordBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Le nouveau mot de passe doit contenir au moins 6 caract\xE8res" });
     return;
   }
+  const { currentPassword, newPassword } = parsed.data;
   const user = req.user;
   if (!user.passwordHash) {
     res.status(400).json({ error: "Impossible de changer le mot de passe pour ce compte" });
@@ -131728,19 +131812,21 @@ router3.patch("/auth/me/password", requireAuth, async (req, res) => {
   res.json({ success: true });
 });
 router3.post("/ratings", requireAuth, async (req, res) => {
-  const { score } = req.body;
-  if (!score || typeof score !== "number" || score < 1 || score > 5) {
+  const parsed = RatingBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Note invalide (1-5 requis)" });
     return;
   }
+  const { score } = parsed.data;
   res.json({ success: true, score });
 });
 router3.patch("/auth/me/avatar", requireAuth, async (req, res) => {
-  const { avatar } = req.body;
-  if (!avatar || typeof avatar !== "string") {
+  const parsed = AvatarBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Avatar requis" });
     return;
   }
+  const { avatar } = parsed.data;
   const isDataUrl = avatar.startsWith("data:image/");
   const isHttps = avatar.startsWith("https://");
   if (!isDataUrl && !isHttps) {
@@ -131759,7 +131845,12 @@ router3.patch("/auth/me/avatar", requireAuth, async (req, res) => {
   res.json({ avatar: user.avatar });
 });
 router3.patch("/auth/me/profile", requireAuth, async (req, res) => {
-  const { fullName, email: email3, username } = req.body;
+  const parsed = ProfileBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Param\xE8tres de profil invalides." });
+    return;
+  }
+  const { fullName, email: email3, username } = parsed.data;
   const updates = {};
   if (fullName && typeof fullName === "string") updates.fullName = fullName.trim();
   const nextEmail = typeof email3 === "string" && email3.includes("@") ? email3.trim().toLowerCase() : null;
@@ -131846,7 +131937,12 @@ router3.get("/auth/me/webhook", requireAuth, async (req, res) => {
   res.json({ webhookUrl: req.user.webhookUrl ?? null });
 });
 router3.patch("/auth/me/webhook", requireAuth, async (req, res) => {
-  const { webhookUrl } = req.body;
+  const parsed = WebhookUrlBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "URL webhook invalide" });
+    return;
+  }
+  const { webhookUrl } = parsed.data;
   if (webhookUrl) {
     try {
       const url3 = new URL(webhookUrl);
@@ -131917,6 +132013,16 @@ init_settings();
 var router4 = (0, import_express5.Router)();
 var TWO_FACTOR_MAX_FAILURES = 5;
 var TWO_FACTOR_LOCKOUT_MS = 10 * 6e4;
+var PinBody = external_exports.object({ pin: external_exports.string().regex(/^\d{6}$/) }).strict();
+var TwoFactorBody = external_exports.object({
+  enabled: external_exports.boolean(),
+  currentPassword: external_exports.string().min(1).max(128)
+}).strict();
+var LoginTwoFactorBody = external_exports.object({
+  challengeId: external_exports.string().uuid(),
+  code: external_exports.string().regex(/^\d{6}$/),
+  "cf-turnstile-response": external_exports.string().max(2048).optional()
+}).strict();
 function twoFactorLockKeys(userId) {
   return {
     attempts: `login_2fa_attempt_user:${userId}`,
@@ -131932,11 +132038,12 @@ router4.get("/auth/me/security", requireAuth, async (req, res) => {
   });
 });
 router4.put("/auth/me/pin", requireAuth, async (req, res) => {
-  const { pin } = req.body ?? {};
-  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+  const parsed = PinBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Le PIN doit contenir exactement 6 chiffres." });
     return;
   }
+  const { pin } = parsed.data;
   const saved = await setAccountPin(req.user.id, pin);
   if (!saved) {
     res.status(503).json({
@@ -131947,11 +132054,12 @@ router4.put("/auth/me/pin", requireAuth, async (req, res) => {
   res.json({ success: true, pinEnabled: true });
 });
 router4.post("/auth/me/pin/verify", requireAuth, async (req, res) => {
-  const { pin } = req.body ?? {};
-  if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
+  const parsed = PinBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Le PIN doit contenir exactement 6 chiffres." });
     return;
   }
+  const { pin } = parsed.data;
   const result = await verifyAccountPin(req.user.id, pin);
   if (!result.available) {
     res.status(503).json({
@@ -131993,13 +132101,14 @@ router4.delete("/auth/me/pin", requireAuth, async (req, res) => {
   res.json({ success: true, pinEnabled: false });
 });
 router4.patch("/auth/me/two-factor", requireAuth, async (req, res) => {
-  const { enabled, currentPassword } = req.body ?? {};
-  if (typeof enabled !== "boolean" || typeof currentPassword !== "string" || !currentPassword) {
+  const parsed = TwoFactorBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({
       error: "Le mot de passe actuel et l'\xE9tat souhait\xE9 sont requis."
     });
     return;
   }
+  const { enabled, currentPassword } = parsed.data;
   const user = req.user;
   if (!user.passwordHash || !await bcryptjs_default.compare(currentPassword, user.passwordHash)) {
     res.status(401).json({ error: "Mot de passe actuel incorrect." });
@@ -132023,7 +132132,7 @@ router4.patch("/auth/me/two-factor", requireAuth, async (req, res) => {
 router4.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req, res) => {
   const ip = req.ip ?? "unknown";
   const userAgent = req.headers["user-agent"] ?? "";
-  const { challengeId, code } = req.body ?? {};
+  const parsed = LoginTwoFactorBody.safeParse(req.body);
   if (await isPersistentRateLimited(`login_2fa_verify_ip:${ip}`, 20, 15 * 6e4)) {
     void sendOtpEventAlert({
       event: "V\xE9rification 2FA bloqu\xE9e",
@@ -132034,7 +132143,7 @@ router4.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req
     res.status(429).json({ error: "Trop de tentatives. R\xE9essayez dans 15 minutes." });
     return;
   }
-  if (typeof challengeId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(challengeId) || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+  if (!parsed.success) {
     void sendOtpEventAlert({
       event: "Tentative 2FA refus\xE9e",
       purpose: "Connexion",
@@ -132044,6 +132153,7 @@ router4.post("/auth/login/2fa/verify", requireTurnstile("login_2fa"), async (req
     res.status(400).json({ error: "Code ou session de v\xE9rification invalide." });
     return;
   }
+  const { challengeId, code } = parsed.data;
   const userId = await getLoginTwoFactorChallengeUserId(challengeId);
   if (!userId) {
     void sendOtpEventAlert({
@@ -132493,8 +132603,12 @@ var import_express7 = __toESM(require_express2(), 1);
 init_drizzle_orm();
 init_src();
 var router6 = (0, import_express7.Router)();
+var ServicesQuery = ListServicesQueryParams.extend({
+  search: external_exports.string().trim().max(120).optional(),
+  category: external_exports.string().trim().max(64).optional()
+}).strict();
 router6.get("/services", async (req, res) => {
-  const parsed = ListServicesQueryParams.safeParse(req.query);
+  const parsed = ServicesQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -132523,6 +132637,10 @@ init_drizzle_orm();
 init_src();
 init_src();
 var router7 = (0, import_express8.Router)();
+var CountriesQuery = ListCountriesQueryParams.extend({
+  search: external_exports.string().trim().max(120).optional(),
+  serviceId: external_exports.string().uuid().optional()
+}).strict();
 router7.get("/public/registration-countries", async (_req, res) => {
   try {
     const { rows } = await pool.query(
@@ -132542,7 +132660,7 @@ router7.get("/public/registration-countries", async (_req, res) => {
   }
 });
 router7.get("/countries", async (req, res) => {
-  const parsed = ListCountriesQueryParams.safeParse(req.query);
+  const parsed = CountriesQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -132795,7 +132913,7 @@ router8.get("/notifications/unread-count", requireAuth, async (req, res) => {
 router8.patch("/notifications/:id/read", requireAuth, async (req, res) => {
   const userId = req.user.id;
   const { id } = req.params;
-  const [notif] = await db.select().from(notificationsTable).where(eq(notificationsTable.id, id)).limit(1);
+  const [notif] = await db.select().from(notificationsTable).where(and(eq(notificationsTable.id, id), userNotifWhere(userId))).limit(1);
   if (!notif) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -133407,6 +133525,16 @@ function extractCode(text2) {
 
 // artifacts/api-server/src/routes/numbers.ts
 init_settings();
+var NumberQuoteQuery = GetNumberQuoteQueryParams.extend({
+  serviceId: external_exports.string().uuid(),
+  countryId: external_exports.string().uuid()
+}).strict();
+var NumberRequestBody = RequestNumberBody.extend({
+  serviceId: external_exports.string().uuid(),
+  countryId: external_exports.string().uuid(),
+  numberType: external_exports.enum(["activation", "hosting"]).optional(),
+  hostingDuration: external_exports.enum(["1day", "3hours"]).optional()
+}).strict();
 var router9 = (0, import_express10.Router)();
 async function getActive5SimClient() {
   const providers = await db.select().from(apiProvidersTable).where(and(eq(apiProvidersTable.slug, "5sim"), eq(apiProvidersTable.active, true))).limit(1);
@@ -133414,7 +133542,7 @@ async function getActive5SimClient() {
   return new FiveSimClient(providers[0].apiKey);
 }
 router9.get("/numbers/quote", async (req, res) => {
-  const parsed = GetNumberQuoteQueryParams.safeParse(req.query);
+  const parsed = NumberQuoteQuery.safeParse(req.query);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
@@ -133561,14 +133689,14 @@ router9.post("/numbers", requireAuth, async (req, res) => {
     });
     await db.update(usersTable).set({ riskScore: sql`LEAST(${usersTable.riskScore} + ${risk.score}, 100)` }).where(eq(usersTable.id, user.id));
   }
-  const parsed = RequestNumberBody.safeParse(req.body);
+  const parsed = NumberRequestBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });
     return;
   }
   const { serviceId, countryId } = parsed.data;
-  const numberType = req.body.numberType === "hosting" ? "hosting" : "activation";
-  const hostingDuration = req.body.hostingDuration === "3hours" ? "3hours" : "1day";
+  const numberType = parsed.data.numberType ?? "activation";
+  const hostingDuration = parsed.data.hostingDuration ?? "1day";
   const [service] = await db.select().from(servicesTable).where(eq(servicesTable.id, serviceId)).limit(1);
   const [country] = await db.select().from(countriesTable).where(eq(countriesTable.id, countryId)).limit(1);
   if (!service || !country) {
@@ -134446,6 +134574,40 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 
+// artifacts/api-server/src/lib/http-errors.ts
+var INTERNAL_ERROR_MESSAGE = "Une erreur interne est survenue.";
+function isDatabaseError(error62) {
+  let current = error62;
+  const seen = /* @__PURE__ */ new Set();
+  for (let depth = 0; depth < 6; depth += 1) {
+    if (typeof current !== "object" || current === null || seen.has(current)) {
+      return false;
+    }
+    seen.add(current);
+    const candidate = current;
+    if (candidate.name === "DrizzleQueryError" || typeof candidate.code === "string" && /^[0-9A-Z]{5}$/i.test(candidate.code) || typeof candidate.query === "string" && Array.isArray(candidate.params)) {
+      return true;
+    }
+    current = candidate.cause;
+  }
+  return false;
+}
+function getSafeErrorMessage(error62) {
+  if (isDatabaseError(error62)) {
+    return INTERNAL_ERROR_MESSAGE;
+  }
+  if (error62 instanceof Error && error62.message.trim()) {
+    return error62.message;
+  }
+  return INTERNAL_ERROR_MESSAGE;
+}
+function getPublicErrorMessage(error62, status) {
+  if (!Number.isInteger(status) || status < 400 || status > 599 || status >= 500) {
+    return INTERNAL_ERROR_MESSAGE;
+  }
+  return getSafeErrorMessage(error62);
+}
+
 // artifacts/api-server/src/lib/payment-routing-compatibility.ts
 init_feexpay();
 function getGatewayRouteCompatibilityError(input2) {
@@ -134508,6 +134670,24 @@ function validateGatewayRouteAssignment(input2) {
 // artifacts/api-server/src/routes/admin-payment-routing.ts
 var router10 = (0, import_express11.Router)();
 router10.use(requireAdminJwt);
+var RouteIdParams = external_exports.object({ id: external_exports.string().uuid() }).strict();
+var CountryRouteQuery = external_exports.object({
+  country: external_exports.string().regex(/^[a-z]{2}$/i).optional(),
+  operator: external_exports.string().trim().max(80).optional(),
+  type: external_exports.enum(["deposit", "withdrawal"]).optional()
+}).strict();
+var GatewayRouteAssignment = external_exports.object({
+  countryCode: external_exports.string().trim().regex(/^[a-z]{2}$/i),
+  operatorSlug: external_exports.string().trim().min(1).max(80),
+  transactionType: external_exports.enum(["deposit", "withdrawal"]).optional(),
+  primaryGatewayId: external_exports.string().uuid().nullable().optional(),
+  secondaryGatewayId: external_exports.string().uuid().nullable().optional(),
+  tertiaryGatewayId: external_exports.string().uuid().nullable().optional(),
+  active: external_exports.boolean().optional(),
+  maintenanceMode: external_exports.boolean().optional(),
+  maintenanceMessage: external_exports.string().max(500).nullable().optional(),
+  notes: external_exports.string().max(2e3).nullable().optional()
+}).strict();
 function requireAdmin(req, res, next) {
   if (req.adminPayload) {
     next();
@@ -134823,7 +135003,7 @@ router10.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (r
         errorMessage: err.message,
         adminId: adminId(req)
       });
-      res.json({ status: "error", responseTimeMs, message: `Erreur Clapay: ${err.message}` });
+      res.json({ status: "error", responseTimeMs, message: `Erreur Clapay: ${getSafeErrorMessage(err)}` });
     }
     return;
   }
@@ -134867,7 +135047,7 @@ router10.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (r
       res.json({
         status: "error",
         responseTimeMs,
-        message: `Erreur BanffPay: ${err.message}`
+        message: `Erreur BanffPay: ${getSafeErrorMessage(err)}`
       });
     }
     return;
@@ -134912,7 +135092,7 @@ router10.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (r
       res.json({
         status: "error",
         responseTimeMs,
-        message: `Erreur FeexPay: ${err.message}`
+        message: `Erreur FeexPay: ${getSafeErrorMessage(err)}`
       });
     }
     return;
@@ -134962,14 +135142,17 @@ router10.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (r
     res.json({
       status: isTimeout ? "timeout" : "error",
       responseTimeMs,
-      message: isTimeout ? "Timeout (>8s)" : `Erreur: ${err.message}`
+      message: isTimeout ? "Timeout (>8s)" : `Erreur: ${getSafeErrorMessage(err)}`
     });
   }
 });
 router10.get("/admin/payment-routing/routes", requireAdmin, async (req, res) => {
-  const countryCode = req.query.country;
-  const operatorSlug = req.query.operator;
-  const type = req.query.type;
+  const parsed = CountryRouteQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Filtres invalides." });
+    return;
+  }
+  const { country: countryCode, operator: operatorSlug, type } = parsed.data;
   const routes = await db.select().from(paymentRoutesTable).orderBy(
     asc(paymentRoutesTable.countryCode),
     asc(paymentRoutesTable.operatorSlug)
@@ -135000,6 +135183,11 @@ router10.get("/admin/payment-routing/routes", requireAdmin, async (req, res) => 
   res.json({ routes: enriched, gateways: visibleGateways, operators });
 });
 router10.post("/admin/payment-routing/routes", requireAdmin, async (req, res) => {
+  const parsed = GatewayRouteAssignment.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Configuration de route invalide." });
+    return;
+  }
   const {
     countryCode,
     operatorSlug,
@@ -135011,7 +135199,7 @@ router10.post("/admin/payment-routing/routes", requireAdmin, async (req, res) =>
     maintenanceMode,
     maintenanceMessage,
     notes
-  } = req.body;
+  } = parsed.data;
   if (!countryCode?.trim() || !operatorSlug?.trim()) {
     res.status(400).json({ error: "Pays et op\xE9rateur requis" });
     return;
@@ -135051,6 +135239,16 @@ router10.post("/admin/payment-routing/routes", requireAdmin, async (req, res) =>
   res.status(201).json(route);
 });
 router10.post("/admin/payment-routing/routes/upsert", requireAdmin, async (req, res) => {
+  const parsed = GatewayRouteAssignment.omit({
+    active: true,
+    maintenanceMode: true,
+    maintenanceMessage: true,
+    notes: true
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Configuration de route invalide." });
+    return;
+  }
   const {
     countryCode,
     operatorSlug,
@@ -135058,7 +135256,7 @@ router10.post("/admin/payment-routing/routes/upsert", requireAdmin, async (req, 
     primaryGatewayId,
     secondaryGatewayId,
     tertiaryGatewayId
-  } = req.body;
+  } = parsed.data;
   if (!countryCode?.trim() || !operatorSlug?.trim()) {
     res.status(400).json({ error: "Pays et op\xE9rateur requis" });
     return;
@@ -135751,6 +135949,21 @@ async function creditReferralDepositCommission(params) {
 }
 
 // artifacts/api-server/src/routes/wallet.ts
+var RechargeRequestBody = RechargeWalletBody.extend({
+  amount: external_exports.number().int().min(100).max(Number.MAX_SAFE_INTEGER),
+  methodSlug: external_exports.string().trim().min(1).max(100),
+  phoneNumber: external_exports.string().max(32).optional(),
+  countryCode: external_exports.string().min(2).max(3).optional(),
+  dialCode: external_exports.string().max(8).optional(),
+  currencyCode: external_exports.string().length(3).optional(),
+  operatorOtp: external_exports.string().max(32).optional(),
+  bankCode: external_exports.string().max(80).optional(),
+  firstName: external_exports.string().max(120).optional(),
+  lastName: external_exports.string().max(120).optional(),
+  email: external_exports.string().trim().email().max(254).optional(),
+  city: external_exports.string().max(120).optional(),
+  zip: external_exports.string().max(32).optional()
+}).strict();
 var router11 = (0, import_express12.Router)();
 function buildInternationalPhoneNumber(phoneNumber, dialCode) {
   const digits = phoneNumber.replace(/\D/g, "");
@@ -136033,7 +136246,7 @@ router11.post(
   "/wallet/recharge",
   requireAuth,
   async (req, res) => {
-    const parsed = RechargeWalletBody.safeParse(req.body);
+    const parsed = RechargeRequestBody.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.message });
       return;
@@ -139002,7 +139215,7 @@ router12.post("/wallet/crypto/initiate", requireAuth, async (req, res) => {
       });
       return;
     }
-    res.status(502).json({ error: `Impossible de cr\xE9er l'adresse de d\xE9p\xF4t : ${err.message}` });
+    res.status(502).json({ error: `Impossible de cr\xE9er l'adresse de d\xE9p\xF4t : ${getSafeErrorMessage(err)}` });
     return;
   }
   const paymentId = String(payment.payment_id ?? "");
@@ -140419,7 +140632,7 @@ router14.post("/admin/countries/sync-5sim", requireAdmin2, async (req, res) => {
     await logAdminAction(adminId2(req), "sync_countries_5sim", req.ip, "countries", "bulk", result);
     res.json({ success: true, added: result.added, updated: result.updated, total: result.total, message: `${result.added} ajout\xE9s \xB7 ${result.updated} mis \xE0 jour \xB7 ${result.total} pays au total` });
   } catch (e2) {
-    res.status(503).json({ error: e2.message });
+    res.status(503).json({ error: getSafeErrorMessage(e2) });
   }
 });
 router14.get("/admin/payment-methods", requireAdmin2, async (_req, res) => {
@@ -140693,7 +140906,7 @@ router14.post("/admin/api-providers", requireAdmin2, async (req, res) => {
     res.status(201).json(provider);
   } catch (e2) {
     logger.error({ err: e2 }, "Failed to create/upsert provider");
-    res.status(500).json({ error: "Erreur lors de la cr\xE9ation du fournisseur : " + e2.message });
+    res.status(500).json({ error: "Erreur lors de la cr\xE9ation du fournisseur : " + getSafeErrorMessage(e2) });
   }
 });
 router14.put("/admin/api-providers/:providerId", requireAdmin2, async (req, res) => {
@@ -140720,7 +140933,7 @@ router14.put("/admin/api-providers/:providerId", requireAdmin2, async (req, res)
     res.json({ success: true });
   } catch (e2) {
     logger.error({ err: e2 }, "Failed to update provider");
-    res.status(500).json({ error: "Erreur lors de la mise \xE0 jour : " + e2.message });
+    res.status(500).json({ error: "Erreur lors de la mise \xE0 jour : " + getSafeErrorMessage(e2) });
   }
 });
 router14.delete("/admin/api-providers/:providerId", requireAdmin2, async (req, res) => {
@@ -140731,7 +140944,7 @@ router14.delete("/admin/api-providers/:providerId", requireAdmin2, async (req, r
     res.json({ success: true });
   } catch (e2) {
     logger.error({ err: e2 }, "Failed to delete provider");
-    res.status(500).json({ error: "Erreur lors de la suppression : " + e2.message });
+    res.status(500).json({ error: "Erreur lors de la suppression : " + getSafeErrorMessage(e2) });
   }
 });
 router14.post("/admin/api-providers/:providerId/test", requireAdmin2, async (req, res) => {
@@ -140761,7 +140974,7 @@ router14.post("/admin/api-providers/:providerId/test", requireAdmin2, async (req
         details: { email: profile.email, vendor: profile.vendor, rating: profile.rating }
       });
     } catch (e2) {
-      res.json({ success: false, message: e2.message, latencyMs: Date.now() - start3 });
+      res.json({ success: false, message: getSafeErrorMessage(e2), latencyMs: Date.now() - start3 });
     }
     return;
   }
@@ -140772,7 +140985,7 @@ router14.post("/admin/api-providers/:providerId/test", requireAdmin2, async (req
     const latencyMs = Date.now() - start2;
     res.json({ success: resp.ok || resp.status < 500, message: `HTTP ${resp.status} (${latencyMs}ms)`, latencyMs });
   } catch (e2) {
-    res.json({ success: false, message: e2.message, latencyMs: Date.now() - start2 });
+    res.json({ success: false, message: getSafeErrorMessage(e2), latencyMs: Date.now() - start2 });
   }
 });
 router14.get("/admin/api-providers/:providerId/balance", requireAdmin2, async (req, res) => {
@@ -140790,7 +141003,7 @@ router14.get("/admin/api-providers/:providerId/balance", requireAdmin2, async (r
       res.json({ balance: profile.balance, currency: "USD" });
       return;
     } catch (e2) {
-      res.status(503).json({ error: e2.message });
+      res.status(503).json({ error: getSafeErrorMessage(e2) });
       return;
     }
   }
@@ -140813,7 +141026,7 @@ router14.post("/admin/api-providers/:providerId/sync-products", requireAdmin2, a
     await logAdminAction(adminId2(req), "sync_products", req.ip, "provider", providerId, result);
     res.json({ synced: result.added + result.updated, added: result.added, updated: result.updated, total: result.total, message: `${result.added} ajout\xE9s \xB7 ${result.updated} mis \xE0 jour (${result.total} total)` });
   } catch (e2) {
-    res.status(503).json({ error: e2.message });
+    res.status(503).json({ error: getSafeErrorMessage(e2) });
   }
 });
 router14.get("/admin/api-providers/sync-status", requireAdmin2, async (_req, res) => {
@@ -140871,7 +141084,7 @@ router14.put("/admin/settings", requireAdmin2, async (req, res) => {
     res.json({ success: true });
   } catch (e2) {
     logger.error({ err: e2 }, "Failed to update settings");
-    res.status(500).json({ error: "Erreur lors de la sauvegarde : " + e2.message });
+    res.status(500).json({ error: "Erreur lors de la sauvegarde : " + getSafeErrorMessage(e2) });
   }
 });
 router14.post("/admin/clapay/test", requireAdmin2, async (req, res) => {
@@ -140906,7 +141119,7 @@ router14.post("/admin/clapay/test", requireAdmin2, async (req, res) => {
     res.json({
       success: false,
       latencyMs: Date.now() - start2,
-      message: e2.message
+      message: getSafeErrorMessage(e2)
     });
   }
 });
@@ -141352,7 +141565,7 @@ router14.get("/admin/live-prices/services", requireAdmin2, async (req, res) => {
     }));
     res.json({ services, markup, total: services.length, country: "france" });
   } catch (e2) {
-    res.status(500).json({ error: e2.message });
+    res.status(500).json({ error: getSafeErrorMessage(e2) });
   }
 });
 router14.get("/admin/site-content", requireAdmin2, async (_req, res) => {
@@ -141429,7 +141642,7 @@ router14.post("/admin/sync/services", requireAdmin2, async (req, res) => {
     });
   } catch (e2) {
     logger.error({ err: e2 }, "[sync] Manual services sync failed");
-    res.status(503).json({ success: false, error: e2.message });
+    res.status(503).json({ success: false, error: getSafeErrorMessage(e2) });
   }
 });
 router14.post("/admin/sync/countries", requireAdmin2, async (req, res) => {
@@ -141444,7 +141657,7 @@ router14.post("/admin/sync/countries", requireAdmin2, async (req, res) => {
     });
   } catch (e2) {
     logger.error({ err: e2 }, "[sync] Manual countries sync failed");
-    res.status(503).json({ success: false, error: e2.message });
+    res.status(503).json({ success: false, error: getSafeErrorMessage(e2) });
   }
 });
 router14.post("/admin/sync/full", requireAdmin2, async (req, res) => {
@@ -141459,7 +141672,7 @@ router14.post("/admin/sync/full", requireAdmin2, async (req, res) => {
     });
   } catch (e2) {
     logger.error({ err: e2 }, "[sync] Manual full sync failed");
-    res.status(503).json({ success: false, error: e2.message });
+    res.status(503).json({ success: false, error: getSafeErrorMessage(e2) });
   }
 });
 router14.get("/admin/sync/logs", requireAdmin2, async (_req, res) => {
@@ -141620,7 +141833,7 @@ router14.get("/admin/diagnostics", requireAdmin2, async (_req, res) => {
     await db.execute(sql`SELECT 1`);
     checks.push({ name: "database", label: "Base de donn\xE9es", status: "ok", detail: "Connexion PostgreSQL active", latencyMs: Date.now() - t0 });
   } catch (e2) {
-    checks.push({ name: "database", label: "Base de donn\xE9es", status: "error", detail: String(e2) });
+    checks.push({ name: "database", label: "Base de donn\xE9es", status: "error", detail: getSafeErrorMessage(e2) });
   }
   const gClientId = process.env.GOOGLE_CLIENT_ID;
   const gSecret = process.env.GOOGLE_CLIENT_SECRET;
@@ -141643,7 +141856,7 @@ router14.get("/admin/diagnostics", requireAdmin2, async (_req, res) => {
       checks.push({ name: "fivesim", label: "5sim", status: "ok", detail: `Connect\xE9 \u2014 solde: ${profile.balance?.toFixed(2) ?? "?"} USD`, latencyMs: Date.now() - t0 });
     }
   } catch (e2) {
-    const msg = e2 instanceof Error ? e2.message : String(e2);
+    const msg = getSafeErrorMessage(e2);
     checks.push({ name: "fivesim", label: "5sim", status: "error", detail: `Erreur: ${msg.slice(0, 120)}` });
   }
   const sessionSecret = process.env.SESSION_SECRET;
@@ -141671,6 +141884,31 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 var router15 = (0, import_express16.Router)();
+var SupportListQuery = external_exports.object({
+  limit: external_exports.coerce.number().int().min(1).max(200).default(50),
+  offset: external_exports.coerce.number().int().min(0).max(1e6).default(0),
+  status: external_exports.enum(["active", "takeover", "resolved"]).optional(),
+  search: external_exports.string().trim().max(120).optional()
+}).strict();
+var ConversationIdParams = external_exports.object({ id: external_exports.string().uuid() }).strict();
+var AdminReplyBody = external_exports.object({
+  content: external_exports.string().max(1e4).optional(),
+  imageData: external_exports.string().max(7e6).optional()
+}).strict();
+var ConversationStatusBody = external_exports.object({
+  status: external_exports.enum(["active", "takeover", "resolved"]).optional(),
+  isHumanTakeover: external_exports.boolean().optional(),
+  agentNote: external_exports.string().max(2e3).nullable().optional(),
+  priority: external_exports.enum(["urgent", "high", "normal"]).optional()
+}).strict();
+var KnowledgeBody = external_exports.object({
+  category: external_exports.string().trim().max(80).optional(),
+  title: external_exports.string().trim().min(1).max(200),
+  content: external_exports.string().trim().min(1).max(5e4),
+  isActive: external_exports.boolean().optional(),
+  sortOrder: external_exports.number().int().min(-1e6).max(1e6).optional()
+}).strict();
+var KnowledgeUpdateBody = KnowledgeBody.partial().strict();
 router15.use(requireAdminJwt);
 function requireAdmin3(req, res, next) {
   if (req.adminPayload) {
@@ -141717,10 +141955,12 @@ var DEFAULT_AI_CONFIG = [
   { key: "company_name", value: "Simix", label: "Nom de l'entreprise", group: "entreprise" }
 ];
 router15.get("/admin/support/conversations", requireAdmin3, async (req, res) => {
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const offset = Number(req.query.offset) || 0;
-  const status = req.query.status;
-  const search = req.query.search;
+  const parsed = SupportListQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Param\xE8tres de recherche invalides." });
+    return;
+  }
+  const { limit, offset, status, search } = parsed.data;
   const where = status ? eq(supportConversationsTable.status, status) : void 0;
   const rows = await db.select({
     id: supportConversationsTable.id,
@@ -141742,13 +141982,24 @@ router15.get("/admin/support/conversations", requireAdmin3, async (req, res) => 
   res.json({ conversations: rows, total: totalRow?.c ?? 0 });
 });
 router15.get("/admin/support/conversations/:id/messages", requireAdmin3, async (req, res) => {
-  const { id } = req.params;
+  const parsed = ConversationIdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Identifiant invalide." });
+    return;
+  }
+  const { id } = parsed.data;
   const msgs = await db.select().from(supportMessagesTable).where(eq(supportMessagesTable.conversationId, id)).orderBy(asc(supportMessagesTable.createdAt));
   res.json({ messages: msgs });
 });
 router15.post("/admin/support/conversations/:id/messages", requireAdmin3, async (req, res) => {
-  const { id } = req.params;
-  const { content, imageData } = req.body;
+  const parsedParams = ConversationIdParams.safeParse(req.params);
+  const parsedBody = AdminReplyBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) {
+    res.status(400).json({ error: "Message ou identifiant invalide." });
+    return;
+  }
+  const { id } = parsedParams.data;
+  const { content, imageData } = parsedBody.data;
   if (!content?.trim() && !imageData) {
     res.status(400).json({ error: "Message requis" });
     return;
@@ -141770,8 +142021,14 @@ router15.post("/admin/support/conversations/:id/messages", requireAdmin3, async 
   res.json({ message: msg });
 });
 router15.put("/admin/support/conversations/:id/status", requireAdmin3, async (req, res) => {
-  const { id } = req.params;
-  const { status, isHumanTakeover, agentNote, priority } = req.body;
+  const parsedParams = ConversationIdParams.safeParse(req.params);
+  const parsedBody = ConversationStatusBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) {
+    res.status(400).json({ error: "Param\xE8tres de conversation invalides." });
+    return;
+  }
+  const { id } = parsedParams.data;
+  const { status, isHumanTakeover, agentNote, priority } = parsedBody.data;
   const updates = { updatedAt: /* @__PURE__ */ new Date() };
   if (status !== void 0) updates.status = status;
   if (isHumanTakeover !== void 0) updates.isHumanTakeover = isHumanTakeover;
@@ -141781,7 +142038,12 @@ router15.put("/admin/support/conversations/:id/status", requireAdmin3, async (re
   res.json({ success: true });
 });
 router15.delete("/admin/support/conversations/:id", requireAdmin3, async (req, res) => {
-  const { id } = req.params;
+  const parsed = ConversationIdParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Identifiant invalide." });
+    return;
+  }
+  const { id } = parsed.data;
   await db.delete(supportConversationsTable).where(eq(supportConversationsTable.id, id));
   res.json({ success: true });
 });
@@ -141818,11 +142080,12 @@ router15.get("/admin/support/knowledge", requireAdmin3, async (req, res) => {
   res.json(entries);
 });
 router15.post("/admin/support/knowledge", requireAdmin3, async (req, res) => {
-  const { category, title, content, isActive, sortOrder } = req.body;
-  if (!title?.trim() || !content?.trim()) {
+  const parsed = KnowledgeBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Titre et contenu requis" });
     return;
   }
+  const { category, title, content, isActive, sortOrder } = parsed.data;
   const [entry] = await db.insert(aiKnowledgeBaseTable).values({
     category: category || "general",
     title: title.trim(),
@@ -141833,8 +142096,14 @@ router15.post("/admin/support/knowledge", requireAdmin3, async (req, res) => {
   res.status(201).json(entry);
 });
 router15.put("/admin/support/knowledge/:id", requireAdmin3, async (req, res) => {
-  const { id } = req.params;
-  const { category, title, content, isActive, sortOrder } = req.body;
+  const parsedParams = ConversationIdParams.safeParse(req.params);
+  const parsedBody = KnowledgeUpdateBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) {
+    res.status(400).json({ error: "Entr\xE9e de base de connaissances invalide." });
+    return;
+  }
+  const { id } = parsedParams.data;
+  const { category, title, content, isActive, sortOrder } = parsedBody.data;
   const updates = {};
   if (category !== void 0) updates.category = category;
   if (title !== void 0) updates.title = title.trim();
@@ -142026,6 +142295,12 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 var router16 = (0, import_express17.Router)();
+var VerifyAdminTokenBody = external_exports.object({ token: external_exports.string().min(1).max(1024) }).strict();
+var AdminLoginBody = external_exports.object({
+  email: external_exports.string().trim().email().max(254),
+  password: external_exports.string().min(1).max(128),
+  fingerprint: external_exports.string().max(512).optional()
+}).strict();
 function getIp(req) {
   return req.ip ?? "unknown";
 }
@@ -142059,7 +142334,8 @@ router16.post("/admin-auth/verify-token", async (req, res) => {
     res.status(429).json({ error: "Too many requests. Please wait." });
     return;
   }
-  const { token } = req.body;
+  const parsed = VerifyAdminTokenBody.safeParse(req.body);
+  const token = parsed.success ? parsed.data.token : void 0;
   const envToken = process.env["ADMIN_ACCESS_TOKEN"];
   if (!token || !envToken) {
     await logAccess(ip, "token_verify_missing", false, void 0, {}, ua);
@@ -142093,8 +142369,9 @@ router16.post("/admin-auth/login", async (req, res) => {
     });
     return;
   }
-  const { email: email3, password, fingerprint } = req.body;
-  if (!email3 || !password) {
+  const parsed = AdminLoginBody.safeParse(req.body);
+  const { email: email3, password, fingerprint } = parsed.success ? parsed.data : { email: void 0, password: void 0, fingerprint: void 0 };
+  if (!parsed.success || !email3 || !password) {
     await logAccess(ip, "login_missing_fields", false, typeof email3 === "string" ? email3 : void 0, {}, ua);
     res.status(400).json({ error: "Email and password are required" });
     return;
@@ -142744,7 +143021,7 @@ Les emails utilisateurs passent par cette m\xEAme infrastructure.`,
     res.json({ success: true, message: `Email envoy\xE9 avec succ\xE8s \xE0 ${email3}`, latencyMs, id: result.messageId, provider: result.provider });
   } catch (err) {
     const latencyMs = Date.now() - start2;
-    const msg = err instanceof Error ? err.message : "Erreur inconnue";
+    const msg = getSafeErrorMessage(err);
     logger.error({ err: msg, email: email3, latencyMs }, "[admin] Test email failed");
     res.status(500).json({ success: false, error: msg, latencyMs });
   }
@@ -143826,11 +144103,11 @@ router20.post("/admin/referral-withdrawals/:id/send", requireAdmin6, async (req,
     res.json(normalizeReferralPayout(current ?? outcome.payout));
   } catch (err) {
     if (err instanceof PayoutValidationError) {
-      res.status(err.httpStatus).json({ error: err.message });
+      res.status(err.httpStatus).json({ error: getSafeErrorMessage(err) });
       return;
     }
     logger.error({ err: err.message, withdrawalId: id }, "[referral-payout] Send failed");
-    res.status(503).json({ error: err.message });
+    res.status(503).json({ error: getSafeErrorMessage(err) });
   }
 });
 function normalizeReferralPayout(payout) {
@@ -144221,7 +144498,7 @@ router21.post("/admin/email-providers/:id/test", async (req, res) => {
     res.json({ success: true, messageId: result.messageId, latencyMs, provider: row.slug });
   } catch (err) {
     const latencyMs = Date.now() - start2;
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getSafeErrorMessage(err);
     logger.error({ slug: row.slug, email: email3, err: msg }, "[admin] Test email \xE9chou\xE9");
     res.status(500).json({ success: false, error: msg, latencyMs, provider: row.slug });
   }
@@ -144380,7 +144657,7 @@ router22.get("/admin/payouts/clapay/countries", requireAdmin7, async (req, res) 
     res.json({ countries });
   } catch (err) {
     logger.error({ err }, "[admin-payouts] Clapay countries fetch failed");
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: getSafeErrorMessage(err) });
   }
 });
 router22.get("/admin/payouts/clapay/operators/:country", requireAdmin7, async (req, res) => {
@@ -144409,7 +144686,7 @@ router22.get("/admin/payouts/clapay/operators/:country", requireAdmin7, async (r
     res.json({ operators: payoutOperators });
   } catch (err) {
     logger.error({ err, country }, "[admin-payouts] Clapay operators fetch failed");
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: getSafeErrorMessage(err) });
   }
 });
 router22.post("/admin/payouts/clapay", requireAdmin7, async (req, res) => {
@@ -144481,7 +144758,7 @@ router22.post("/admin/payouts/clapay", requireAdmin7, async (req, res) => {
     res.json(normalizePayoutRecord(payout ?? registered.payout));
   } catch (err) {
     logger.error({ err: err.message }, "[admin-payouts] Clapay payout validation failed");
-    res.status(503).json({ error: err.message });
+    res.status(503).json({ error: getSafeErrorMessage(err) });
   }
 });
 router22.get("/admin/payouts/history", requireAdmin7, async (_req, res) => {
@@ -146043,6 +146320,13 @@ async function ensureSupportConversationAccess(conv, req) {
 function isValidSupportSessionId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+var SupportChatBody = external_exports.object({
+  sessionId: external_exports.string().refine(isValidSupportSessionId),
+  message: external_exports.string().max(1e4).optional(),
+  imageData: external_exports.string().max(7e6).optional(),
+  language: external_exports.string().max(16).optional(),
+  "cf-turnstile-response": external_exports.string().max(2048).optional()
+}).strict();
 function remainingHeader(headers, ...names) {
   for (const name2 of names) {
     const raw = headers.get(name2);
@@ -146421,7 +146705,12 @@ router27.get("/support/config", async (req, res) => {
   });
 });
 router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res) => {
-  const body = req.body ?? {};
+  const parsed = SupportChatBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Message invalide." });
+    return;
+  }
+  const body = parsed.data;
   const sessionId = body.sessionId;
   const rawMessage = body.message;
   const imageData = body.imageData;
@@ -146674,8 +146963,8 @@ router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res
           const data = trimmed.slice(6);
           if (data === "[DONE]") continue;
           try {
-            const parsed = JSON.parse(data);
-            const content = parsed.choices?.[0]?.delta?.content;
+            const parsed2 = JSON.parse(data);
+            const content = parsed2.choices?.[0]?.delta?.content;
             if (content) {
               fullResponse += content;
               res.write(`data: ${JSON.stringify({ content })}
@@ -146735,8 +147024,8 @@ router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res
           const data = trimmed.slice(6);
           if (data === "[DONE]") continue;
           try {
-            const parsed = JSON.parse(data);
-            const content = parsed.choices?.[0]?.delta?.content;
+            const parsed2 = JSON.parse(data);
+            const content = parsed2.choices?.[0]?.delta?.content;
             if (content) {
               fullResponse += content;
               res.write(`data: ${JSON.stringify({ content })}
@@ -146899,8 +147188,8 @@ router27.post("/support/chat", requireTurnstile("support_chat"), async (req, res
           const data = trimmed.slice(6);
           if (data === "[DONE]") continue;
           try {
-            const parsed = JSON.parse(data);
-            const content = parsed.choices?.[0]?.delta?.content;
+            const parsed2 = JSON.parse(data);
+            const content = parsed2.choices?.[0]?.delta?.content;
             if (content) {
               fullResponse += content;
               res.write(`data: ${JSON.stringify({ content })}
@@ -147069,6 +147358,9 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 var router29 = (0, import_express30.Router)();
+var OtpCodeBody = external_exports.object({
+  code: external_exports.string().regex(/^\d{6}$/)
+}).strict();
 router29.post("/auth/otp/send", requireAuth, async (req, res) => {
   const user = req.user;
   const ip = req.ip ?? "unknown";
@@ -147120,8 +147412,8 @@ router29.post("/auth/otp/send", requireAuth, async (req, res) => {
 router29.post("/auth/otp/verify", requireAuth, async (req, res) => {
   const user = req.user;
   const ip = req.ip ?? "unknown";
-  const { code } = req.body;
-  if (!code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+  const parsed = OtpCodeBody.safeParse(req.body);
+  if (!parsed.success) {
     void sendOtpEventAlert({
       event: "Tentative de v\xE9rification refus\xE9e",
       purpose: user.emailVerified ? "Contr\xF4le d'inactivit\xE9" : "V\xE9rification d'inscription",
@@ -147134,6 +147426,7 @@ router29.post("/auth/otp/verify", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Code invalide. Entrez les 6 chiffres." });
     return;
   }
+  const { code } = parsed.data;
   if (await isPersistentRateLimited(`otp_verify:${user.id}`, 10, 15 * 6e4)) {
     void sendOtpEventAlert({
       event: "V\xE9rification bloqu\xE9e",
@@ -147243,6 +147536,22 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 var router30 = (0, import_express31.Router)();
+var ForgotPasswordBody = external_exports.object({
+  identifier: external_exports.string().trim().min(3).max(254),
+  "cf-turnstile-response": external_exports.string().max(2048).optional()
+}).strict();
+var VerifyResetCodeBody = external_exports.object({
+  userId: external_exports.string().uuid(),
+  code: external_exports.string().regex(/^\d{6}$/),
+  "cf-turnstile-response": external_exports.string().max(2048).optional()
+}).strict();
+var ResetPasswordBody = VerifyResetCodeBody.extend({
+  newPassword: external_exports.string().min(1).max(128)
+}).strict();
+var ResendResetCodeBody = external_exports.object({
+  userId: external_exports.string().uuid(),
+  "cf-turnstile-response": external_exports.string().max(2048).optional()
+}).strict();
 function maskIdentifier(value) {
   const emailAt = value.indexOf("@");
   if (emailAt > 0) return `${value[0]}***${value.slice(emailAt)}`;
@@ -147268,12 +147577,13 @@ router30.post("/auth/forgot-password", requireTurnstile("password_recovery"), as
     res.status(429).json({ error: "Trop de tentatives. R\xE9essayez dans une heure." });
     return;
   }
-  const { identifier } = req.body;
-  if (!identifier || typeof identifier !== "string" || identifier.trim().length < 3) {
+  const parsed = ForgotPasswordBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Demande de r\xE9initialisation invalide", ip, void 0, void 0, "Identifiant absent ou invalide.");
     res.status(400).json({ error: "Veuillez fournir votre email ou num\xE9ro de t\xE9l\xE9phone." });
     return;
   }
+  const { identifier } = parsed.data;
   const normalized = identifier.trim().replace(/\s+/g, "");
   const [user] = await db.select().from(usersTable).where(
     or(
@@ -147313,12 +147623,13 @@ router30.post("/auth/forgot-password/verify", requireTurnstile("password_recover
     res.status(429).json({ error: "Trop de tentatives. R\xE9essayez dans 15 minutes." });
     return;
   }
-  const { userId, code } = req.body;
-  if (!userId || !code || typeof code !== "string" || !/^\d{6}$/.test(code)) {
+  const parsed = VerifyResetCodeBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Tentative de v\xE9rification refus\xE9e", ip, void 0, void 0, "Param\xE8tres invalides; aucune valeur de code n'est transmise.");
     res.status(400).json({ error: "Param\xE8tres invalides." });
     return;
   }
+  const { userId, code } = parsed.data;
   const result = await verifyOtp(userId, code, "password_reset");
   if (!result.success) {
     notifyResetEvent("\xC9chec de v\xE9rification", ip, { id: userId, fullName: null, email: "" }, void 0, result.error);
@@ -147335,12 +147646,13 @@ router30.post("/auth/reset-password", requireTurnstile("password_recovery"), asy
     res.status(429).json({ error: "Trop de tentatives. R\xE9essayez dans une heure." });
     return;
   }
-  const { userId, code, newPassword } = req.body;
-  if (typeof userId !== "string" || typeof code !== "string" || !/^\d{6}$/.test(code) || typeof newPassword !== "string" || !newPassword) {
+  const parsed = ResetPasswordBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("R\xE9initialisation invalide", ip, void 0, void 0, "Param\xE8tres manquants; aucun mot de passe n'est transmis.");
     res.status(400).json({ error: "Param\xE8tres manquants." });
     return;
   }
+  const { userId, code, newPassword } = parsed.data;
   if (newPassword.length < 6) {
     notifyResetEvent("R\xE9initialisation refus\xE9e", ip, void 0, void 0, "Le nouveau mot de passe ne respecte pas la longueur minimale.");
     res.status(400).json({ error: "Le mot de passe doit contenir au moins 6 caract\xE8res." });
@@ -147385,12 +147697,13 @@ router30.post("/auth/forgot-password/resend", requireTurnstile("password_recover
     res.status(429).json({ error: "Limite atteinte. R\xE9essayez dans une heure." });
     return;
   }
-  const { userId } = req.body;
-  if (!userId) {
+  const parsed = ResendResetCodeBody.safeParse(req.body);
+  if (!parsed.success) {
     notifyResetEvent("Renvoi de code invalide", ip, void 0, void 0, "Identifiant de compte manquant.");
     res.status(400).json({ error: "Param\xE8tre manquant." });
     return;
   }
+  const { userId } = parsed.data;
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId)).limit(1);
   if (!user) {
     notifyResetEvent("Renvoi demand\xE9 pour un compte introuvable", ip, void 0, String(userId));
@@ -147562,6 +147875,16 @@ init_drizzle_orm();
 init_src();
 init_logger2();
 var router32 = (0, import_express33.Router)();
+var PushSubscriptionBody = external_exports.object({
+  endpoint: external_exports.string().url().max(2048).refine((value) => value.startsWith("https://")),
+  keys: external_exports.object({
+    p256dh: external_exports.string().min(1).max(1024),
+    auth: external_exports.string().min(1).max(512)
+  }).strict()
+}).strict();
+var PushUnsubscribeBody = external_exports.object({
+  endpoint: external_exports.string().url().max(2048).refine((value) => value.startsWith("https://"))
+}).strict();
 router32.get("/push/vapid-public-key", async (_req, res) => {
   const key = await getVapidPublicKey();
   if (!key) {
@@ -147572,11 +147895,12 @@ router32.get("/push/vapid-public-key", async (_req, res) => {
 });
 router32.post("/push/subscribe", requireAuth, async (req, res) => {
   const user = req.user;
-  const { endpoint, keys } = req.body;
-  if (!endpoint || !keys?.p256dh || !keys?.auth) {
+  const parsed = PushSubscriptionBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Subscription invalide." });
     return;
   }
+  const { endpoint, keys } = parsed.data;
   const userAgent = req.headers["user-agent"] ?? null;
   await db.insert(pushSubscriptionsTable).values({ userId: user.id, endpoint, p256dh: keys.p256dh, auth: keys.auth, userAgent }).onConflictDoUpdate({
     target: pushSubscriptionsTable.endpoint,
@@ -147587,11 +147911,12 @@ router32.post("/push/subscribe", requireAuth, async (req, res) => {
 });
 router32.delete("/push/unsubscribe", requireAuth, async (req, res) => {
   const user = req.user;
-  const { endpoint } = req.body;
-  if (!endpoint) {
+  const parsed = PushUnsubscribeBody.safeParse(req.body);
+  if (!parsed.success) {
     res.status(400).json({ error: "Endpoint manquant." });
     return;
   }
+  const { endpoint } = parsed.data;
   await db.delete(pushSubscriptionsTable).where(
     and(
       eq(pushSubscriptionsTable.endpoint, endpoint),
@@ -147662,7 +147987,296 @@ var routes_default = router34;
 var import_express36 = __toESM(require_express2(), 1);
 var import_fs3 = require("fs");
 var import_path2 = __toESM(require("path"), 1);
+
+// artifacts/api-server/src/routes/seo-public-pages.json
+var seo_public_pages_default = [
+  {
+    path: "/",
+    title: "Num\xE9ros virtuels et SMS de v\xE9rification en Afrique | SIMIX",
+    description: "Achetez un num\xE9ro virtuel et recevez vos SMS de v\xE9rification pour WhatsApp, Telegram et plus de 500 services. Paiement en FCFA.",
+    heading: "Recevez vos codes SMS avec un num\xE9ro virtuel",
+    summary: "SIMIX permet d\u2019obtenir des num\xE9ros virtuels temporaires pour recevoir des codes de v\xE9rification en ligne. Consultez les services disponibles et payez en FCFA.",
+    sections: [
+      { title: "Un service simple pour vos v\xE9rifications", text: "Choisissez un service, s\xE9lectionnez un num\xE9ro virtuel disponible et consultez les SMS re\xE7us depuis votre espace SIMIX." },
+      { title: "Cr\xE9er un compte ou se connecter", text: "L\u2019inscription et la connexion \xE0 votre compte sont accessibles en quelques \xE9tapes." }
+    ],
+    links: [
+      { label: "Cr\xE9er un compte", href: "/register" },
+      { label: "Se connecter", href: "/login" },
+      { label: "Conditions d\u2019utilisation", href: "/legal/terms" },
+      { label: "Politique de confidentialit\xE9", href: "/legal/privacy" }
+    ]
+  },
+  {
+    path: "/register",
+    title: "Cr\xE9er un compte SIMIX | Num\xE9ros virtuels",
+    description: "Cr\xE9ez votre compte SIMIX pour acc\xE9der aux num\xE9ros virtuels et recevoir des codes SMS de v\xE9rification.",
+    heading: "Cr\xE9er un compte SIMIX",
+    summary: "Inscrivez-vous pour acc\xE9der aux num\xE9ros virtuels, suivre vos commandes et consulter les codes SMS re\xE7us.",
+    sections: [
+      { title: "Une inscription s\xE9curis\xE9e", text: "Renseignez les informations demand\xE9es et confirmez votre adresse ou votre num\xE9ro selon le parcours affich\xE9 dans l\u2019application." }
+    ],
+    links: [
+      { label: "Se connecter", href: "/login" },
+      { label: "Accueil SIMIX", href: "/" },
+      { label: "Conditions d\u2019utilisation", href: "/legal/terms" },
+      { label: "Politique de confidentialit\xE9", href: "/legal/privacy" }
+    ]
+  },
+  {
+    path: "/login",
+    title: "Connexion \xE0 votre compte SIMIX",
+    description: "Connectez-vous \xE0 votre compte SIMIX pour g\xE9rer vos num\xE9ros virtuels, vos SMS et votre portefeuille.",
+    heading: "Connexion \xE0 votre compte SIMIX",
+    summary: "Retrouvez votre espace personnel pour suivre vos commandes, consulter vos SMS et g\xE9rer votre compte.",
+    sections: [
+      { title: "Acc\xE9der \xE0 votre espace", text: "Saisissez vos identifiants SIMIX. Si vous avez oubli\xE9 votre mot de passe, utilisez la proc\xE9dure de r\xE9cup\xE9ration." }
+    ],
+    links: [
+      { label: "Mot de passe oubli\xE9", href: "/forgot-password" },
+      { label: "Cr\xE9er un compte", href: "/register" },
+      { label: "Accueil SIMIX", href: "/" }
+    ]
+  },
+  {
+    path: "/forgot-password",
+    title: "R\xE9initialiser le mot de passe SIMIX",
+    description: "R\xE9cup\xE9rez l\u2019acc\xE8s \xE0 votre compte SIMIX en demandant un code de r\xE9initialisation avec votre t\xE9l\xE9phone, e-mail ou nom d\u2019utilisateur.",
+    heading: "R\xE9cup\xE9rer l\u2019acc\xE8s \xE0 votre compte",
+    summary: "Demandez un code de r\xE9initialisation \xE0 l\u2019aide des informations associ\xE9es \xE0 votre compte SIMIX, puis suivez les \xE9tapes indiqu\xE9es.",
+    sections: [
+      { title: "Besoin d\u2019aide ?", text: "Apr\xE8s avoir demand\xE9 un code, consultez votre bo\xEEte de r\xE9ception et vos courriers ind\xE9sirables. Le formulaire de r\xE9cup\xE9ration est prot\xE9g\xE9 contre les abus automatis\xE9s." }
+    ],
+    links: [
+      { label: "Retour \xE0 la connexion", href: "/login" },
+      { label: "Cr\xE9er un compte", href: "/register" },
+      { label: "Accueil SIMIX", href: "/" }
+    ]
+  },
+  {
+    path: "/legal/cgu",
+    title: "Conditions g\xE9n\xE9rales d\u2019utilisation | SIMIX",
+    description: "Consultez les conditions g\xE9n\xE9rales qui encadrent l\u2019acc\xE8s \xE0 SIMIX et l\u2019utilisation de ses services de num\xE9ros virtuels.",
+    heading: "Conditions g\xE9n\xE9rales d\u2019utilisation",
+    summary: "Les pr\xE9sentes conditions d\xE9crivent les r\xE8gles d\u2019acc\xE8s et d\u2019utilisation des services SIMIX, notamment les num\xE9ros virtuels, les comptes et les paiements.",
+    sections: [
+      { title: "Pr\xE9sentation du service", text: "SIMIX permet d\u2019acqu\xE9rir des num\xE9ros de t\xE9l\xE9phone virtuels temporaires pour recevoir des codes de v\xE9rification SMS aupr\xE8s de services en ligne." },
+      { title: "Acc\xE8s et utilisation", text: "Les utilisateurs doivent fournir des informations exactes, prot\xE9ger leurs identifiants et utiliser le service conform\xE9ment \xE0 la loi. Les usages frauduleux ou malveillants sont interdits." },
+      { title: "Portefeuille et remboursements", text: "Les r\xE8gles applicables aux rechargements, aux achats et aux remboursements sont d\xE9taill\xE9es dans les conditions affich\xE9es dans l\u2019application." }
+    ],
+    links: [
+      { label: "Politique de confidentialit\xE9", href: "/legal/privacy" },
+      { label: "Mentions l\xE9gales", href: "/legal/mentions-legales" },
+      { label: "Accueil SIMIX", href: "/" }
+    ]
+  },
+  {
+    path: "/legal/politique-confidentialite",
+    title: "Politique de confidentialit\xE9 | SIMIX",
+    description: "D\xE9couvrez les donn\xE9es personnelles trait\xE9es par SIMIX, les finalit\xE9s du traitement et les moyens d\u2019exercer vos droits.",
+    heading: "Politique de confidentialit\xE9",
+    summary: "Cette politique explique comment SIMIX collecte, utilise, conserve et prot\xE8ge les donn\xE9es personnelles li\xE9es \xE0 l\u2019utilisation de la plateforme.",
+    sections: [
+      { title: "Donn\xE9es concern\xE9es", text: "Les donn\xE9es peuvent inclure les informations de compte, les coordonn\xE9es, les op\xE9rations effectu\xE9es sur la plateforme et les donn\xE9es techniques n\xE9cessaires \xE0 la s\xE9curit\xE9 du service." },
+      { title: "Utilisation et protection", text: "SIMIX utilise ces donn\xE9es pour fournir le service, s\xE9curiser les comptes, traiter les op\xE9rations et r\xE9pondre aux demandes d\u2019assistance." },
+      { title: "Vos droits", text: "La page de confidentialit\xE9 de l\u2019application pr\xE9cise les modalit\xE9s de contact pour toute demande relative aux donn\xE9es personnelles." }
+    ],
+    links: [
+      { label: "Conditions d\u2019utilisation", href: "/legal/terms" },
+      { label: "Mentions l\xE9gales", href: "/legal/mentions-legales" },
+      { label: "Accueil SIMIX", href: "/" }
+    ]
+  },
+  {
+    path: "/legal/mentions-legales",
+    title: "Mentions l\xE9gales | SIMIX",
+    description: "Retrouvez les informations l\xE9gales concernant l\u2019\xE9diteur, l\u2019h\xE9bergement et la publication du site SIMIX.",
+    heading: "Mentions l\xE9gales",
+    summary: "Cette page pr\xE9sente les informations relatives \xE0 l\u2019\xE9diteur de SIMIX, \xE0 la publication du site et \xE0 son h\xE9bergement.",
+    sections: [
+      { title: "\xC9diteur et publication", text: "Les informations d\u2019identification de l\u2019\xE9diteur et du responsable de publication sont disponibles dans les mentions l\xE9gales affich\xE9es sur SIMIX." },
+      { title: "H\xE9bergement et contact", text: "Les informations relatives \xE0 l\u2019h\xE9bergement et les coordonn\xE9es de contact sont consultables dans l\u2019application." }
+    ],
+    links: [
+      { label: "Accueil SIMIX", href: "/" },
+      { label: "Politique de confidentialit\xE9", href: "/legal/privacy" },
+      { label: "Conditions d\u2019utilisation", href: "/legal/terms" }
+    ]
+  },
+  {
+    path: "/legal/cookies",
+    title: "Politique des cookies | SIMIX",
+    description: "D\xE9couvrez comment SIMIX utilise les cookies n\xE9cessaires au fonctionnement, \xE0 la s\xE9curit\xE9 et aux pr\xE9f\xE9rences de la plateforme.",
+    heading: "Politique des cookies",
+    summary: "SIMIX utilise des cookies et technologies similaires pour maintenir les sessions, s\xE9curiser l\u2019application et m\xE9moriser certaines pr\xE9f\xE9rences.",
+    sections: [
+      { title: "Cookies n\xE9cessaires", text: "Certains cookies sont indispensables au maintien d\u2019une session et \xE0 la protection des fonctionnalit\xE9s du compte." },
+      { title: "Pr\xE9f\xE9rences et mesure", text: "Les pr\xE9f\xE9rences enregistr\xE9es et les \xE9ventuels cookies optionnels sont d\xE9crits dans la page de confidentialit\xE9 de l\u2019application." }
+    ],
+    links: [
+      { label: "Politique de confidentialit\xE9", href: "/legal/privacy" },
+      { label: "Mentions l\xE9gales", href: "/legal/mentions-legales" },
+      { label: "Accueil SIMIX", href: "/" }
+    ]
+  }
+];
+
+// artifacts/api-server/src/routes/seo.ts
 var router35 = (0, import_express36.Router)();
+var SEO_CANONICAL_ORIGIN = "https://www.simix.site";
+var OG_IMAGE = `${SEO_CANONICAL_ORIGIN}/opengraph.jpg`;
+var FAVICON = `${SEO_CANONICAL_ORIGIN}/favicon.svg`;
+var LOGO = `${SEO_CANONICAL_ORIGIN}/logo.svg`;
+var FACEBOOK_PAGE = "https://www.facebook.com/profile.php?id=61590144794438";
+var SEO_PUBLIC_PAGES = seo_public_pages_default;
+var PAGE_BY_PATH = new Map(SEO_PUBLIC_PAGES.map((page) => [page.path, page]));
+var NON_INDEXABLE_ROOTS = /* @__PURE__ */ new Set([
+  "admin",
+  "console",
+  "admin-login",
+  "toast-demo",
+  "api",
+  "dashboard",
+  "profile",
+  "wallet",
+  "history",
+  "numbers",
+  "services",
+  "countries",
+  "notifications",
+  "pin",
+  "verify-email",
+  "reset-password",
+  "splash",
+  "bienvenue",
+  "crypto-history"
+]);
+if (PAGE_BY_PATH.size !== SEO_PUBLIC_PAGES.length) {
+  throw new Error("Duplicate route in the public SEO allowlist.");
+}
+for (const page of SEO_PUBLIC_PAGES) {
+  const rootSegment = page.path.startsWith("/") ? page.path.slice(1).split("/")[0].toLowerCase() : "";
+  if (!page.path.startsWith("/") || page.path.startsWith("//") || /[?#]/.test(page.path) || NON_INDEXABLE_ROOTS.has(rootSegment)) {
+    throw new Error(`Non-public route in the SEO allowlist: ${page.path}`);
+  }
+}
+function getSeoPublicPage(requestPath) {
+  return PAGE_BY_PATH.get(requestPath);
+}
+function escapeHtml2(value) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character] ?? character);
+}
+function schemasFor(page) {
+  const organization = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${SEO_CANONICAL_ORIGIN}/#organization`,
+    name: "SIMIX",
+    url: `${SEO_CANONICAL_ORIGIN}/`,
+    logo: LOGO,
+    sameAs: [FACEBOOK_PAGE]
+  };
+  const website = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${SEO_CANONICAL_ORIGIN}/#website`,
+    name: "SIMIX",
+    url: `${SEO_CANONICAL_ORIGIN}/`,
+    publisher: { "@id": `${SEO_CANONICAL_ORIGIN}/#organization` }
+  };
+  if (!page.path.startsWith("/legal/")) return [organization, website];
+  return [
+    organization,
+    website,
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Accueil",
+          item: `${SEO_CANONICAL_ORIGIN}/`
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: page.heading,
+          item: `${SEO_CANONICAL_ORIGIN}${page.path}`
+        }
+      ]
+    }
+  ];
+}
+function renderSeoHead(page) {
+  const canonical = `${SEO_CANONICAL_ORIGIN}${page.path}`;
+  const title = escapeHtml2(page.title);
+  const description = escapeHtml2(page.description);
+  const jsonLd = schemasFor(page).map((schema) => `<script type="application/ld+json" data-rh="true">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script>`).join("\n    ");
+  return [
+    `<title>${title}</title>`,
+    `<meta name="description" content="${description}" />`,
+    '<meta name="robots" content="index,follow" />',
+    `<link rel="canonical" href="${canonical}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:url" content="${canonical}" />`,
+    '<meta property="og:type" content="website" />',
+    '<meta property="og:site_name" content="SIMIX" />',
+    `<meta property="og:image" content="${OG_IMAGE}" />`,
+    '<meta property="og:image:width" content="1280" />',
+    '<meta property="og:image:height" content="720" />',
+    '<meta property="og:image:alt" content="SIMIX \u2014 num\xE9ros virtuels et SMS de v\xE9rification" />',
+    '<meta property="og:locale" content="fr_FR" />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${description}" />`,
+    `<meta name="twitter:image" content="${OG_IMAGE}" />`,
+    `<link rel="icon" type="image/svg+xml" href="${FAVICON}" />`,
+    jsonLd
+  ].join("\n    ");
+}
+function renderSeoSnapshot(page) {
+  const sections = page.sections.map(({ title, text: text2 }) => `<section class="mt-8"><h2 class="text-xl font-semibold">${escapeHtml2(title)}</h2><p class="mt-2 leading-7 text-zinc-300">${escapeHtml2(text2)}</p></section>`).join("");
+  const links = page.links.map(({ label, href }) => `<a class="underline underline-offset-4 text-violet-300 hover:text-violet-200" href="${escapeHtml2(href)}">${escapeHtml2(label)}</a>`).join('<span aria-hidden="true" class="text-zinc-600"> \xB7 </span>');
+  return `<main class="mx-auto min-h-screen w-full max-w-4xl px-5 py-10 text-white sm:px-8">
+    <a class="font-bold tracking-wide text-violet-300" href="/">SIMIX</a>
+    <article class="mt-10">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">${escapeHtml2(page.heading)}</h1>
+      <p class="mt-5 max-w-3xl text-lg leading-8 text-zinc-300">${escapeHtml2(page.summary)}</p>
+      ${sections}
+    </article>
+    <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">${links}</nav>
+  </main>`;
+}
+function renderSeoDocument(template, requestPath) {
+  const page = getSeoPublicPage(requestPath);
+  const head = page ? renderSeoHead(page) : '<title>SIMIX \u2014 espace s\xE9curis\xE9</title><meta name="robots" content="noindex,nofollow" />';
+  const body = page ? renderSeoSnapshot(page) : "";
+  return template.replace(/<!--\s*SEO_HEAD\s*-->|<meta\s+name=["']simix-seo-head-slot["']\s*\/?>/i, head).replace(/<!--\s*SEO_BODY\s*-->|<div\s+data-simix-seo-body-slot><\/div>/i, body);
+}
+function buildSitemapXml() {
+  const urls = SEO_PUBLIC_PAGES.map(({ path: pagePath }) => `  <url><loc>${SEO_CANONICAL_ORIGIN}${pagePath}</loc></url>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls}
+</urlset>
+`;
+}
+function buildRobotsTxt() {
+  return [
+    "User-agent: *",
+    "Allow: /",
+    "",
+    `Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`
+  ].join("\n");
+}
 router35.get("/manifest.webmanifest", (req, res) => {
   const currentDir = globalThis.__dirname ?? __dirname;
   const publicDir = (0, import_fs3.existsSync)(import_path2.default.join(currentDir, "public")) ? import_path2.default.join(currentDir, "public") : import_path2.default.join(currentDir, "..", "public");
@@ -147682,94 +148296,119 @@ router35.get("/manifest.webmanifest", (req, res) => {
     res.status(500).send("error reading manifest");
   }
 });
-var SITEMAP_PAGES = [
-  { path: "/", priority: "1.0", changefreq: "weekly" },
-  { path: "/register", priority: "0.9", changefreq: "monthly" },
-  { path: "/login", priority: "0.8", changefreq: "monthly" },
-  { path: "/forgot-password", priority: "0.3", changefreq: "yearly" },
-  { path: "/legal/cgu", priority: "0.5", changefreq: "yearly" },
-  { path: "/legal/politique-confidentialite", priority: "0.5", changefreq: "yearly" },
-  { path: "/legal/mentions-legales", priority: "0.5", changefreq: "yearly" },
-  { path: "/legal/cookies", priority: "0.4", changefreq: "yearly" }
-];
-function buildSitemap(baseUrl) {
-  const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-  const urls = SITEMAP_PAGES.map(({ path: path6, priority, changefreq }) => {
-    const loc = `${baseUrl}${path6}`;
-    return [
-      "  <url>",
-      `    <loc>${loc}</loc>`,
-      `    <lastmod>${today}</lastmod>`,
-      `    <changefreq>${changefreq}</changefreq>`,
-      `    <priority>${priority}</priority>`,
-      "  </url>"
-    ].join("\n");
-  }).join("\n");
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
-    '        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
-    '        xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9',
-    '          http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">',
-    urls,
-    "</urlset>"
-  ].join("\n");
-}
 router35.get("/sitemap.xml", (_req, res) => {
-  const baseUrl = getAppUrl();
-  const xml = buildSitemap(baseUrl);
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
-  res.status(200).send(xml);
+  res.status(200).send(buildSitemapXml());
 });
 router35.get("/robots.txt", (_req, res) => {
-  const baseUrl = getAppUrl();
-  const content = [
-    "User-agent: *",
-    "",
-    "# Pages publiques indexables",
-    "Allow: /$",
-    "Allow: /register$",
-    "Allow: /login$",
-    "Allow: /forgot-password$",
-    "Allow: /legal/",
-    "",
-    "# Pages priv\xE9es \u2014 espace utilisateur",
-    "Disallow: /dashboard",
-    "Disallow: /profile",
-    "Disallow: /wallet",
-    "Disallow: /history",
-    "Disallow: /numbers",
-    "Disallow: /services",
-    "Disallow: /countries",
-    "Disallow: /notifications",
-    "Disallow: /pin",
-    "Disallow: /verify-email",
-    "Disallow: /reset-password",
-    "Disallow: /splash",
-    "Disallow: /bienvenue",
-    "Disallow: /crypto-history",
-    "",
-    "# Pages admin \u2014 acc\xE8s interdit",
-    "Disallow: /admin",
-    "Disallow: /console",
-    "Disallow: /admin-login",
-    "Disallow: /admin/secure-login",
-    "Disallow: /toast-demo",
-    "",
-    "# API",
-    "Disallow: /api/",
-    "",
-    `Sitemap: ${baseUrl}/sitemap.xml`
-  ].join("\n");
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=86400");
-  res.status(200).send(content);
+  res.status(200).send(buildRobotsTxt());
 });
+router35.get("/legal/privacy", (_req, res) => res.redirect(301, "/legal/politique-confidentialite"));
+router35.get("/legal/terms", (_req, res) => res.redirect(301, "/legal/cgu"));
 var seo_default = router35;
 
 // artifacts/api-server/src/app.ts
 init_logger2();
+
+// artifacts/api-server/src/middlewares/request-shape.ts
+var MAX_INPUT_DEPTH = 24;
+var MAX_INPUT_NODES = 2e4;
+var MAX_OBJECT_KEYS = 5e3;
+var MAX_ARRAY_ITEMS = 1e4;
+var MAX_KEY_LENGTH = 128;
+var MAX_BODY_STRING_LENGTH = 1e7;
+var MAX_QUERY_STRING_LENGTH = 4096;
+var FORBIDDEN_KEYS = /* @__PURE__ */ new Set(["__proto__", "prototype", "constructor"]);
+function getInputShapeError(value, maxStringLength = MAX_BODY_STRING_LENGTH) {
+  let visited = 0;
+  const inspect = (current, depth) => {
+    visited += 1;
+    if (visited > MAX_INPUT_NODES) return "too_many_values";
+    if (depth > MAX_INPUT_DEPTH) return "too_deep";
+    if (current === null || typeof current === "boolean") return null;
+    if (typeof current === "string") {
+      return current.length <= maxStringLength && !current.includes("\0") ? null : "invalid_string";
+    }
+    if (typeof current === "number") {
+      return Number.isFinite(current) ? null : "invalid_number";
+    }
+    if (Buffer.isBuffer(current)) {
+      return current.length <= MAX_BODY_STRING_LENGTH ? null : "too_large";
+    }
+    if (Array.isArray(current)) {
+      if (current.length > MAX_ARRAY_ITEMS) return "too_many_items";
+      for (const item of current) {
+        const error62 = inspect(item, depth + 1);
+        if (error62) return error62;
+      }
+      return null;
+    }
+    if (typeof current !== "object") return "unsupported_value";
+    const prototype = Object.getPrototypeOf(current);
+    if (prototype !== Object.prototype && prototype !== null) {
+      return "unsupported_object";
+    }
+    const entries = Object.entries(current);
+    if (entries.length > MAX_OBJECT_KEYS) return "too_many_keys";
+    for (const [key, item] of entries) {
+      if (key.length === 0 || key.length > MAX_KEY_LENGTH || key.includes("\0") || FORBIDDEN_KEYS.has(key)) {
+        return "invalid_key";
+      }
+      const error62 = inspect(item, depth + 1);
+      if (error62) return error62;
+    }
+    return null;
+  };
+  return inspect(value, 0);
+}
+var validateApiInputShape = (req, res, next) => {
+  if (req.originalUrl.length > 8192) {
+    res.status(400).json({ error: "Param\xE8tres de requ\xEAte invalides." });
+    return;
+  }
+  const hasInvalidPathSegment = req.path.split("/").some((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return decoded.length > 512 || decoded.includes("\0");
+    } catch {
+      return true;
+    }
+  });
+  if (hasInvalidPathSegment) {
+    res.status(400).json({ error: "Chemin de requ\xEAte invalide." });
+    return;
+  }
+  const queryError = getInputShapeError(req.query, MAX_QUERY_STRING_LENGTH);
+  if (queryError) {
+    res.status(400).json({ error: "Param\xE8tres de requ\xEAte invalides." });
+    return;
+  }
+  const body = req.body;
+  if (body !== void 0 && (body === null || typeof body !== "object")) {
+    res.status(400).json({ error: "Corps de requ\xEAte invalide." });
+    return;
+  }
+  if (body !== void 0 && !Buffer.isBuffer(body) && !Array.isArray(body)) {
+    const prototype = Object.getPrototypeOf(body);
+    if (prototype !== Object.prototype && prototype !== null) {
+      res.status(400).json({ error: "Corps de requ\xEAte invalide." });
+      return;
+    }
+  }
+  if (body !== void 0) {
+    const bodyError = getInputShapeError(body);
+    if (bodyError) {
+      res.status(400).json({ error: "Corps de requ\xEAte invalide." });
+      return;
+    }
+  }
+  next();
+};
+
+// artifacts/api-server/src/app.ts
 init_src();
 init_src();
 init_drizzle_orm();
@@ -147966,6 +148605,10 @@ function checkUserBlocked(req, res, next) {
 init_settings();
 var app = (0, import_express37.default)();
 app.disable("x-powered-by");
+app.use("/api", (_req, res, next) => {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
 app.use((_req, res, next) => {
   res.removeHeader("Server");
   next();
@@ -148223,6 +148866,7 @@ app.use((req, res, next) => {
 });
 app.use(import_express37.default.urlencoded({ extended: true, limit: "64kb" }));
 app.use((0, import_cookie_parser.default)());
+app.use("/api", validateApiInputShape);
 app.use(seo_default);
 app.use(globalRateLimit);
 app.use(checkMaintenanceMode);
@@ -148377,7 +149021,7 @@ app.get("/api/public/registration-countries", async (_req, res) => {
 app.use("/api", routes_default);
 app.use((err, _req, res, _next) => {
   const status = err?.status ?? err?.statusCode ?? 500;
-  const message = err?.message ?? "Une erreur interne est survenue.";
+  const message = getPublicErrorMessage(err, status);
   logger.error({ err }, "[app] Unhandled error");
   if (!res.headersSent) {
     res.status(status).json({ error: message });
@@ -148388,14 +149032,31 @@ if (process.env.NODE_ENV !== "development") {
   if (currentDir) {
     const publicDir = (0, import_fs4.existsSync)(import_path3.default.join(currentDir, "public")) ? import_path3.default.join(currentDir, "public") : import_path3.default.join(currentDir, "..", "public");
     if ((0, import_fs4.existsSync)(publicDir)) {
-      app.use(import_express37.default.static(publicDir));
+      app.get("/index.html", (_req, res) => res.redirect(301, `${SEO_CANONICAL_ORIGIN}/`));
+      app.use(import_express37.default.static(publicDir, { index: false }));
       app.use(async (req, res) => {
+        const normalizedPath = req.path === "/" ? "/" : req.path.replace(/\/+$/, "");
+        const page = getSeoPublicPage(normalizedPath);
+        if (!page) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        }
+        if (page && normalizedPath !== req.path) {
+          res.redirect(301, `${normalizedPath}${req.url.slice(req.path.length)}`);
+          return;
+        }
         const isAdminRoute = req.path.startsWith("/admin") || req.path === "/admin-login" || req.path === "/console";
         if (!isAdminRoute && await isMaintenanceMode()) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
           res.status(503).send(MAINTENANCE_HTML);
           return;
         }
-        res.sendFile(import_path3.default.join(publicDir, "index.html"));
+        const templatePath = import_path3.default.join(publicDir, "index.html");
+        if (!(0, import_fs4.existsSync)(templatePath)) {
+          res.status(404).type("text/plain").send("Frontend not found");
+          return;
+        }
+        const template = (0, import_fs4.readFileSync)(templatePath, "utf-8");
+        res.status(200).type("html").send(renderSeoDocument(template, req.path));
       });
     } else {
       logger.warn({ publicDir }, "Frontend public dir not found \u2014 static serving disabled");
@@ -149059,12 +149720,12 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 async function start() {
-  const isReplitDevEnvironment = Boolean(process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]);
+  const isReplitDevEnvironment2 = Boolean(process.env["REPL_ID"] || process.env["REPLIT_DEV_DOMAIN"]);
   const currentDir = globalThis.__dirname ?? __dirname;
   const migrationsFolder = import_node_path2.default.join(currentDir, "migrations");
-  if (!isReplitDevEnvironment) try {
+  if (!isReplitDevEnvironment2) try {
     logger.info({ migrationsFolder }, "[startup] Running database migrations\u2026");
-    await migrate(db, { migrationsFolder });
+    await migrate(migrationDb, { migrationsFolder });
     logger.info("[startup] Database migrations applied \u2713");
   } catch (err) {
     const msg = err?.message ?? "";
@@ -149082,7 +149743,7 @@ async function start() {
       logger.info({ url: getAppUrl() }, "[startup] app_url loaded from DB \u2713");
     } else {
       const defaultUrl = process.env["APP_URL"] ?? "https://simix.site";
-      if (!isReplitDevEnvironment) {
+      if (!isReplitDevEnvironment2) {
         await db.insert(systemSettingsTable).values({ key: "app_url", value: defaultUrl, description: "URL publique de l'application (ex: https://simix.site)" }).onConflictDoNothing();
       }
       setAppUrl(defaultUrl);
@@ -149091,12 +149752,12 @@ async function start() {
   } catch (e2) {
     logger.warn({ err: e2.message }, "[startup] app_url DB load failed \u2014 using env/default");
   }
-  if (!isReplitDevEnvironment) {
+  if (!isReplitDevEnvironment2) {
     void seedPaymentMethods();
     void seedCountryPaymentConfigs();
     void seedRoutingData();
   }
-  if (isReplitDevEnvironment) {
+  if (isReplitDevEnvironment2) {
     logger.warn(
       "[startup] Environnement Replit d\xE9tect\xE9 \u2014 migrations, seeds et workers de fond d\xE9sactiv\xE9s pour prot\xE9ger la base partag\xE9e avec Plesk"
     );

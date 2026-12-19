@@ -65,6 +65,10 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 ## Production Plesk
 
 - Simix production runs on `https://simix.site` from the Plesk server.
+- SEO canonicals use `https://www.simix.site` because the live non-www host redirects to `www`. Keep one canonical host across page metadata, sitemap and robots.txt.
+- Keep indexable routes in `artifacts/api-server/src/routes/seo-public-pages.json`; the runtime sitemap and generated public sitemap must use this explicit allowlist, never enumerate arbitrary frontend routes.
+- `robots.txt` allows crawling. Mark private/admin/API responses with `X-Robots-Tag` and private HTML with a `noindex,nofollow` meta tag instead of blocking those paths.
+- Google retired the sitemap ping endpoint; do not add a startup request to `google.com/ping`. Publish the sitemap through robots.txt and submit it in Search Console.
 - Production changes must be validated with the complete root build: `pnpm run build`.
 - The Plesk deployment uses `startup.js`; it rebuilds `dist/` and the root `public/` frontend when source files are newer.
 - The shared Supabase `email_providers` table is the source of truth for email credentials, activation, and priority. Plesk environment provider keys are bootstrap-only and must not overwrite database credentials.

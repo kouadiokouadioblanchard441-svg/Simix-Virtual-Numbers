@@ -241,10 +241,9 @@ export default function Login() {
   return (
     <div className="min-h-[100dvh] bg-background flex flex-col px-6 py-6 relative overflow-hidden">
       <SeoMeta
-        title="Connexion — SIMIX"
-        description="Connectez-vous à votre compte SIMIX pour accéder à vos numéros virtuels et recevoir vos codes SMS de vérification en FCFA."
+        title="Connexion à votre compte SIMIX"
+        description="Connectez-vous à votre compte SIMIX pour gérer vos numéros virtuels, vos SMS et votre portefeuille."
         path="/login"
-        noIndex
       />
       <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 blur-[100px] rounded-full pointer-events-none" />
 

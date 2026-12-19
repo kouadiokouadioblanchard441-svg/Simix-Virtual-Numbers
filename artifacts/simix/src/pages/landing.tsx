@@ -1914,8 +1914,8 @@ function Footer() {
           <div>
             <div className="text-xs font-semibold text-zinc-300 uppercase tracking-widest mb-3">Produit</div>
             <ul className="space-y-2 text-sm text-zinc-400">
-              <li><button onClick={() => setLocation("/register")} className="hover:text-white transition-colors">S'inscrire</button></li>
-              <li><button onClick={() => setLocation("/login")} className="hover:text-white transition-colors">Se connecter</button></li>
+              <li><a href="/register" className="hover:text-white transition-colors">S'inscrire</a></li>
+              <li><a href="/login" className="hover:text-white transition-colors">Se connecter</a></li>
               <li><a href="#services" className="hover:text-white transition-colors">Services</a></li>
               <li><a href="#operateurs" className="hover:text-white transition-colors">Opérateurs</a></li>
             </ul>
@@ -1948,8 +1948,8 @@ function Footer() {
         <div className="border-t border-zinc-800/50 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-xs text-zinc-500">© 2026 Simix. Tous droits réservés.</p>
           <div className="flex gap-4 text-xs text-zinc-500">
-            <a href="/legal/politique-confidentialite" className="hover:text-zinc-300 cursor-pointer transition-colors">Confidentialité</a>
-            <a href="/legal/cgu" className="hover:text-zinc-300 cursor-pointer transition-colors">CGU</a>
+            <a href="/legal/privacy" className="hover:text-zinc-300 cursor-pointer transition-colors">Confidentialité</a>
+            <a href="/legal/terms" className="hover:text-zinc-300 cursor-pointer transition-colors">CGU</a>
             <a href="/legal/mentions-legales" className="hover:text-zinc-300 cursor-pointer transition-colors">Mentions légales</a>
           </div>
           <p className="text-xs text-zinc-500">Conçu pour l'Afrique 🌍</p>
@@ -1994,8 +1994,8 @@ export default function Landing() {
   return (
     <div className="min-h-[100dvh] bg-black text-white overflow-x-hidden">
       <SeoMeta
-        title="Simix"
-        description="Achetez des numéros virtuels temporaires pour recevoir vos codes SMS de vérification. WhatsApp, Telegram, Google, Instagram et +500 services. Payez en FCFA via Orange Money, MTN Money ou Wave."
+        title="Numéros virtuels et SMS de vérification en Afrique | SIMIX"
+        description="Achetez un numéro virtuel et recevez vos SMS de vérification pour WhatsApp, Telegram et plus de 500 services. Paiement en FCFA."
         path="/"
       />
       <Navbar />

@@ -5,9 +5,13 @@ import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import helmet from "helmet";
 import path from "path";
-import { existsSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import router from "./routes";
-import seoRouter from "./routes/seo";
+import seoRouter, {
+  getSeoPublicPage,
+  renderSeoDocument,
+  SEO_CANONICAL_ORIGIN,
+} from "./routes/seo";
 import { logger } from "./lib/logger";
 import { getPublicErrorMessage } from "./lib/http-errors";
 import { validateApiInputShape } from "./middlewares/request-shape";
@@ -26,6 +30,13 @@ const app: Express = express();
  * Belt-and-suspenders: helmet also removes it, but being explicit
  * ensures it's gone even if helmet config changes in the future.  */
 app.disable("x-powered-by");
+
+/* API responses are not search results. Keep the crawler directive on every
+ * API response, including errors, without blocking Google from seeing it. */
+app.use("/api", (_req, res, next) => {
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
 
 /* ── Strip Server header (set by node-http/Express internals) ── */
 app.use((_req, res, next) => {
@@ -458,21 +469,40 @@ if (process.env.NODE_ENV !== "development") {
       ? path.join(currentDir, "public")
       : path.join(currentDir, "..", "public");
     if (existsSync(publicDir)) {
-      app.use(express.static(publicDir));
+      app.get("/index.html", (_req, res) => res.redirect(301, `${SEO_CANONICAL_ORIGIN}/`));
+      app.use(express.static(publicDir, { index: false }));
       /* SPA fallback — serve maintenance page instead of index.html when active.
        * Admin panel routes (/admin*, /admin-login, /console) are always served
        * normally so the React app can load and MaintenanceGuard can verify the
        * admin session before granting access. */
       app.use(async (req, res) => {
+        const normalizedPath = req.path === "/" ? "/" : req.path.replace(/\/+$/, "");
+        const page = getSeoPublicPage(normalizedPath);
+        if (!page) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
+        }
+        if (page && normalizedPath !== req.path) {
+          res.redirect(301, `${normalizedPath}${req.url.slice(req.path.length)}`);
+          return;
+        }
+
         const isAdminRoute =
           req.path.startsWith("/admin") ||
           req.path === "/admin-login" ||
           req.path === "/console";
         if (!isAdminRoute && await isMaintenanceMode()) {
+          res.setHeader("X-Robots-Tag", "noindex, nofollow");
           res.status(503).send(MAINTENANCE_HTML);
           return;
         }
-        res.sendFile(path.join(publicDir, "index.html"));
+
+        const templatePath = path.join(publicDir, "index.html");
+        if (!existsSync(templatePath)) {
+          res.status(404).type("text/plain").send("Frontend not found");
+          return;
+        }
+        const template = readFileSync(templatePath, "utf-8");
+        res.status(200).type("html").send(renderSeoDocument(template, req.path));
       });
     } else {
       logger.warn({ publicDir }, "Frontend public dir not found — static serving disabled");

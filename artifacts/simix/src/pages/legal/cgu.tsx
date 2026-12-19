@@ -22,8 +22,8 @@ export default function LegalCGU() {
   return (
     <div className="min-h-[100dvh] bg-background">
       <SeoMeta
-        title="Conditions Générales d'Utilisation — SIMIX"
-        description="Lisez les Conditions Générales d'Utilisation de la plateforme SIMIX. Régissent l'accès et l'utilisation du service de numéros virtuels."
+        title="Conditions générales d’utilisation | SIMIX"
+        description="Consultez les conditions générales qui encadrent l’accès à SIMIX et l’utilisation de ses services de numéros virtuels."
         path="/legal/cgu"
       />
       <div className="flex justify-center">

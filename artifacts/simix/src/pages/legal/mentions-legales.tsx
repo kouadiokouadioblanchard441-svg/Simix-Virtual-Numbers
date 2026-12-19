@@ -39,8 +39,8 @@ export default function LegalMentionsLegales() {
   return (
     <div className="min-h-[100dvh] bg-background">
       <SeoMeta
-        title="Mentions Légales — SIMIX"
-        description="Mentions légales de la plateforme SIMIX — informations sur l'éditeur, l'hébergeur et les responsables de publication du service."
+        title="Mentions légales | SIMIX"
+        description="Retrouvez les informations légales concernant l’éditeur, l’hébergement et la publication du site SIMIX."
         path="/legal/mentions-legales"
       />
       <div className="flex justify-center">

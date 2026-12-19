@@ -29,8 +29,8 @@ export default function LegalPolitiqueConfidentialite() {
   return (
     <div className="min-h-[100dvh] bg-background">
       <SeoMeta
-        title="Politique de Confidentialité — SIMIX"
-        description="Découvrez comment SIMIX protège vos données personnelles. Politique de confidentialité conforme au RGPD pour les utilisateurs de la plateforme."
+        title="Politique de confidentialité | SIMIX"
+        description="Découvrez les données personnelles traitées par SIMIX, les finalités du traitement et les moyens d’exercer vos droits."
         path="/legal/politique-confidentialite"
       />
       <div className="flex justify-center">

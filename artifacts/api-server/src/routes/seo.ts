@@ -1,9 +1,181 @@
 import { Router } from "express";
 import { readFileSync, existsSync } from "fs";
 import path from "path";
-import { getAppUrl } from "../lib/app-url";
+import publicPages from "./seo-public-pages.json";
 
 const router = Router();
+export const SEO_CANONICAL_ORIGIN = "https://www.simix.site";
+const OG_IMAGE = `${SEO_CANONICAL_ORIGIN}/opengraph.jpg`;
+const FAVICON = `${SEO_CANONICAL_ORIGIN}/favicon.svg`;
+const LOGO = `${SEO_CANONICAL_ORIGIN}/logo.svg`;
+const FACEBOOK_PAGE = "https://www.facebook.com/profile.php?id=61590144794438";
+
+export interface SeoPublicPage {
+  path: string;
+  title: string;
+  description: string;
+  heading: string;
+  summary: string;
+  sections: Array<{ title: string; text: string }>;
+  links: Array<{ label: string; href: string }>;
+}
+
+const SEO_PUBLIC_PAGES = publicPages as SeoPublicPage[];
+const PAGE_BY_PATH = new Map(SEO_PUBLIC_PAGES.map((page) => [page.path, page]));
+const NON_INDEXABLE_ROOTS = new Set([
+  "admin", "console", "admin-login", "toast-demo", "api",
+  "dashboard", "profile", "wallet", "history", "numbers", "services",
+  "countries", "notifications", "pin", "verify-email", "reset-password",
+  "splash", "bienvenue", "crypto-history",
+]);
+
+if (PAGE_BY_PATH.size !== SEO_PUBLIC_PAGES.length) {
+  throw new Error("Duplicate route in the public SEO allowlist.");
+}
+for (const page of SEO_PUBLIC_PAGES) {
+  const rootSegment = page.path.startsWith("/") ? page.path.slice(1).split("/")[0].toLowerCase() : "";
+  if (!page.path.startsWith("/") || page.path.startsWith("//") || /[?#]/.test(page.path) || NON_INDEXABLE_ROOTS.has(rootSegment)) {
+    throw new Error(`Non-public route in the SEO allowlist: ${page.path}`);
+  }
+}
+
+export function getSeoPublicPage(requestPath: string): SeoPublicPage | undefined {
+  return PAGE_BY_PATH.get(requestPath);
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;",
+  })[character] ?? character);
+}
+
+function schemasFor(page: SeoPublicPage): unknown[] {
+  const organization = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "@id": `${SEO_CANONICAL_ORIGIN}/#organization`,
+    name: "SIMIX",
+    url: `${SEO_CANONICAL_ORIGIN}/`,
+    logo: LOGO,
+    sameAs: [FACEBOOK_PAGE],
+  };
+  const website = {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": `${SEO_CANONICAL_ORIGIN}/#website`,
+    name: "SIMIX",
+    url: `${SEO_CANONICAL_ORIGIN}/`,
+    publisher: { "@id": `${SEO_CANONICAL_ORIGIN}/#organization` },
+  };
+
+  if (!page.path.startsWith("/legal/")) return [organization, website];
+
+  return [
+    organization,
+    website,
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Accueil",
+          item: `${SEO_CANONICAL_ORIGIN}/`,
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: page.heading,
+          item: `${SEO_CANONICAL_ORIGIN}${page.path}`,
+        },
+      ],
+    },
+  ];
+}
+
+function renderSeoHead(page: SeoPublicPage): string {
+  const canonical = `${SEO_CANONICAL_ORIGIN}${page.path}`;
+  const title = escapeHtml(page.title);
+  const description = escapeHtml(page.description);
+  const jsonLd = schemasFor(page)
+    .map((schema) => `<script type="application/ld+json" data-rh="true">${JSON.stringify(schema).replace(/</g, "\\u003c")}</script>`)
+    .join("\n    ");
+
+  return [
+    `<title>${title}</title>`,
+    `<meta name="description" content="${description}" />`,
+    '<meta name="robots" content="index,follow" />',
+    `<link rel="canonical" href="${canonical}" />`,
+    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:description" content="${description}" />`,
+    `<meta property="og:url" content="${canonical}" />`,
+    '<meta property="og:type" content="website" />',
+    '<meta property="og:site_name" content="SIMIX" />',
+    `<meta property="og:image" content="${OG_IMAGE}" />`,
+    '<meta property="og:image:width" content="1280" />',
+    '<meta property="og:image:height" content="720" />',
+    '<meta property="og:image:alt" content="SIMIX — numéros virtuels et SMS de vérification" />',
+    '<meta property="og:locale" content="fr_FR" />',
+    '<meta name="twitter:card" content="summary_large_image" />',
+    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:description" content="${description}" />`,
+    `<meta name="twitter:image" content="${OG_IMAGE}" />`,
+    `<link rel="icon" type="image/svg+xml" href="${FAVICON}" />`,
+    jsonLd,
+  ].join("\n    ");
+}
+
+function renderSeoSnapshot(page: SeoPublicPage): string {
+  const sections = page.sections
+    .map(({ title, text }) => `<section class="mt-8"><h2 class="text-xl font-semibold">${escapeHtml(title)}</h2><p class="mt-2 leading-7 text-zinc-300">${escapeHtml(text)}</p></section>`)
+    .join("");
+  const links = page.links
+    .map(({ label, href }) => `<a class="underline underline-offset-4 text-violet-300 hover:text-violet-200" href="${escapeHtml(href)}">${escapeHtml(label)}</a>`)
+    .join('<span aria-hidden="true" class="text-zinc-600"> · </span>');
+
+  return `<main class="mx-auto min-h-screen w-full max-w-4xl px-5 py-10 text-white sm:px-8">
+    <a class="font-bold tracking-wide text-violet-300" href="/">SIMIX</a>
+    <article class="mt-10">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">${escapeHtml(page.heading)}</h1>
+      <p class="mt-5 max-w-3xl text-lg leading-8 text-zinc-300">${escapeHtml(page.summary)}</p>
+      ${sections}
+    </article>
+    <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">${links}</nav>
+  </main>`;
+}
+
+export function renderSeoDocument(template: string, requestPath: string): string {
+  const page = getSeoPublicPage(requestPath);
+  const head = page
+    ? renderSeoHead(page)
+    : '<title>SIMIX — espace sécurisé</title><meta name="robots" content="noindex,nofollow" />';
+  const body = page ? renderSeoSnapshot(page) : "";
+  return template
+    .replace(/<!--\s*SEO_HEAD\s*-->|<meta\s+name=["']simix-seo-head-slot["']\s*\/?>/i, head)
+    .replace(/<!--\s*SEO_BODY\s*-->|<div\s+data-simix-seo-body-slot><\/div>/i, body);
+}
+
+export function buildSitemapXml(): string {
+  const urls = SEO_PUBLIC_PAGES
+    .map(({ path: pagePath }) => `  <url><loc>${SEO_CANONICAL_ORIGIN}${pagePath}</loc></url>`)
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
+export function buildRobotsTxt(): string {
+  return [
+    "User-agent: *",
+    "Allow: /",
+    "",
+    `Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`,
+  ].join("\n");
+}
 
 /* ── GET /manifest.webmanifest — correct MIME type for PWA ──────────────
  * Express static middleware may serve .webmanifest as application/octet-stream
@@ -37,97 +209,22 @@ router.get("/manifest.webmanifest", (req, res) => {
   }
 });
 
-/* ── Public pages included in the sitemap ── */
-const SITEMAP_PAGES = [
-  { path: "/",                                   priority: "1.0", changefreq: "weekly"  },
-  { path: "/register",                           priority: "0.9", changefreq: "monthly" },
-  { path: "/login",                              priority: "0.8", changefreq: "monthly" },
-  { path: "/forgot-password",                    priority: "0.3", changefreq: "yearly"  },
-  { path: "/legal/cgu",                          priority: "0.5", changefreq: "yearly"  },
-  { path: "/legal/politique-confidentialite",    priority: "0.5", changefreq: "yearly"  },
-  { path: "/legal/mentions-legales",             priority: "0.5", changefreq: "yearly"  },
-  { path: "/legal/cookies",                      priority: "0.4", changefreq: "yearly"  },
-];
-
-function buildSitemap(baseUrl: string): string {
-  const today = new Date().toISOString().slice(0, 10);
-  const urls = SITEMAP_PAGES.map(({ path, priority, changefreq }) => {
-    const loc = `${baseUrl}${path}`;
-    return [
-      "  <url>",
-      `    <loc>${loc}</loc>`,
-      `    <lastmod>${today}</lastmod>`,
-      `    <changefreq>${changefreq}</changefreq>`,
-      `    <priority>${priority}</priority>`,
-      "  </url>",
-    ].join("\n");
-  }).join("\n");
-
-  return [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
-    '        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"',
-    '        xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9',
-    '          http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">',
-    urls,
-    "</urlset>",
-  ].join("\n");
-}
-
 /* GET /sitemap.xml */
 router.get("/sitemap.xml", (_req, res) => {
-  const baseUrl = getAppUrl();
-  const xml = buildSitemap(baseUrl);
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400");
-  res.status(200).send(xml);
+  res.status(200).send(buildSitemapXml());
 });
 
 /* GET /robots.txt */
 router.get("/robots.txt", (_req, res) => {
-  const baseUrl = getAppUrl();
-  const content = [
-    "User-agent: *",
-    "",
-    "# Pages publiques indexables",
-    "Allow: /$",
-    "Allow: /register$",
-    "Allow: /login$",
-    "Allow: /forgot-password$",
-    "Allow: /legal/",
-    "",
-    "# Pages privées — espace utilisateur",
-    "Disallow: /dashboard",
-    "Disallow: /profile",
-    "Disallow: /wallet",
-    "Disallow: /history",
-    "Disallow: /numbers",
-    "Disallow: /services",
-    "Disallow: /countries",
-    "Disallow: /notifications",
-    "Disallow: /pin",
-    "Disallow: /verify-email",
-    "Disallow: /reset-password",
-    "Disallow: /splash",
-    "Disallow: /bienvenue",
-    "Disallow: /crypto-history",
-    "",
-    "# Pages admin — accès interdit",
-    "Disallow: /admin",
-    "Disallow: /console",
-    "Disallow: /admin-login",
-    "Disallow: /admin/secure-login",
-    "Disallow: /toast-demo",
-    "",
-    "# API",
-    "Disallow: /api/",
-    "",
-    `Sitemap: ${baseUrl}/sitemap.xml`,
-  ].join("\n");
-
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "public, max-age=86400");
-  res.status(200).send(content);
+  res.status(200).send(buildRobotsTxt());
 });
+
+/* Friendly aliases redirect to the existing French legal routes. */
+router.get("/legal/privacy", (_req, res) => res.redirect(301, "/legal/politique-confidentialite"));
+router.get("/legal/terms", (_req, res) => res.redirect(301, "/legal/cgu"));
 
 export default router;

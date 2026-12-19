@@ -73,9 +73,21 @@ export const validateApiInputShape: RequestHandler = (req, res, next) => {
     return;
   }
 
+  const hasInvalidPathSegment = req.path.split("/").some((segment) => {
+    try {
+      const decoded = decodeURIComponent(segment);
+      return decoded.length > 512 || decoded.includes("\0");
+    } catch {
+      return true;
+    }
+  });
+  if (hasInvalidPathSegment) {
+    res.status(400).json({ error: "Chemin de requête invalide." });
+    return;
+  }
+
   const queryError = getInputShapeError(req.query, MAX_QUERY_STRING_LENGTH);
-  const paramsError = getInputShapeError(req.params, 512);
-  if (queryError || paramsError) {
+  if (queryError) {
     res.status(400).json({ error: "Paramètres de requête invalides." });
     return;
   }

@@ -39,8 +39,8 @@ export default function LegalCookies() {
   return (
     <div className="min-h-[100dvh] bg-background">
       <SeoMeta
-        title="Politique de Cookies — SIMIX"
-        description="Comment SIMIX utilise les cookies pour améliorer votre expérience. Gérez vos préférences de cookies sur la plateforme de numéros virtuels."
+        title="Politique des cookies | SIMIX"
+        description="Découvrez comment SIMIX utilise les cookies nécessaires au fonctionnement, à la sécurité et aux préférences de la plateforme."
         path="/legal/cookies"
       />
       <div className="flex justify-center">
