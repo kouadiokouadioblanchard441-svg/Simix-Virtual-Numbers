@@ -5,17 +5,18 @@ description: How this project (Simix) deploys to Plesk hosting outside Replit �
 
 ## Entry point
 - `package.json` "start" script runs `node startup.js`, NOT directly `node dist/index.cjs`.
-- `startup.js` self-builds on demand: checks required env vars (DATABASE_URL/SUPABASE_DATABASE_URL, SESSION_SECRET, ADMIN_JWT_SECRET), compares source dirs' mtimes against `dist/index.cjs`, and runs `pnpm install` + `node artifacts/api-server/build.mjs` + `vite build` automatically if stale. Falls back to a diagnostic HTML page on port PORT if config/build fails, instead of crashing silently.
+- `startup.js` self-builds on demand: checks required env vars, compares source dirs' mtimes against `dist/index.cjs`, and runs `scripts/ensure-pnpm-build-deps.cjs` + backend build + Vite build automatically if stale. Falls back to a diagnostic HTML page on port PORT if config/build fails, instead of crashing silently.
 - `server.js` (`require('./dist/index.cjs')`) and `ecosystem.config.js` (pm2) are alternate/legacy entry points — `startup.js` is the one wired to `npm start`.
 
 **Why:** Two deployment docs exist (DEPLOIEMENT.md/DEPLOY.md) describing an older "prebuild dist/ then git push, Plesk just runs node dist/index.cjs, no build on server" workflow. startup.js supersedes that with self-building — both are compatible since it skips rebuilding when the bundle is already fresh, but don't assume Plesk needs a manual prebuild step; it doesn't.
 
 ## Plesk auto-build and pnpm workspaces
 - Plesk Auto-configure can invoke the root `npm run build` without installing workspace-local build dependencies. Before compiling, npm-triggered builds must bootstrap the pinned pnpm workspace with Corepack and include dev dependencies; plain root `npm install` leaves packages such as `esbuild` unavailable.
+- The Passenger startup path must use the same `scripts/ensure-pnpm-build-deps.cjs` helper rather than calling `pnpm install` directly. The helper uses Corepack and explicitly installs dev dependencies, which the backend and frontend builders require even when `NODE_ENV=production`.
 
-**Why:** Plesk's auto-build failed importing `esbuild` even though the project builds when pnpm installs the workspace.
+**Why:** Plesk's auto-build failed importing `esbuild` even though the project builds when pnpm installs the workspace. A direct startup install can fail under Passenger when pnpm is not on PATH or production mode omits build dependencies.
 
-**How to apply:** Preserve the root prebuild bootstrap for npm-triggered Plesk builds; verify both `npm run build` and the normal pnpm build path after changing it.
+**How to apply:** Preserve the root prebuild bootstrap for npm-triggered Plesk builds and call the shared helper from `startup.js`; verify the helper with `NODE_ENV=production` and run the full build.
 
 ## Secrets source of truth
 - Production credentials must be configured in Plesk's Node.js environment settings, not as literal values in source files or `.replit`. Keep code and PM2 configuration limited to reading/pass-through of environment variables.

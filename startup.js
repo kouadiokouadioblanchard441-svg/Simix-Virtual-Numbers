@@ -244,7 +244,7 @@ let buildError = null;
 if (needsBuild()) {
   console.log("\n[build] Fichiers sources modifiés — recompilation en cours...");
   try {
-    run("pnpm install --frozen-lockfile 2>/dev/null || pnpm install", "Installation des dépendances");
+    run("node scripts/ensure-pnpm-build-deps.cjs", "Installation des dépendances du workspace");
     run("node scripts/generate-sitemap.cjs", "Génération du sitemap public");
     run("node artifacts/api-server/build.mjs", "Compilation backend (esbuild)");
     run(
