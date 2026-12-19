@@ -131,6 +131,9 @@ async function updateCampaignRecipient(
 ): Promise<void> {
   const campaignId = payload.metadata?.["campaignId"];
   if (payload.metadata?.["type"] !== "admin_campaign" || typeof campaignId !== "string") return;
+  const recipientCondition = typeof payload.metadata["userId"] === "string"
+    ? eq(emailLogsTable.userId, payload.metadata["userId"])
+    : eq(emailLogsTable.email, payload.to);
 
   await db
     .update(emailLogsTable)
@@ -142,7 +145,7 @@ async function updateCampaignRecipient(
     })
     .where(and(
       eq(emailLogsTable.campaignId, campaignId),
-      eq(emailLogsTable.email, payload.to),
+      recipientCondition,
       eq(emailLogsTable.status, "pending"),
     ));
 

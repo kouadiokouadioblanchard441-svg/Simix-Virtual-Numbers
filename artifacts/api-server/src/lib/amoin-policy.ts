@@ -19,6 +19,28 @@ export function remainingCampaignDailyAllowance(dailyLimit: number, queuedToday:
   return Math.max(0, safeLimit - safeQueued);
 }
 
+export function missingAmoinRecipientIds<T extends { id: string }>(
+  recipients: T[],
+  existingUserIds: Set<string>,
+): T[] {
+  const seen = new Set(existingUserIds);
+  return recipients.filter(recipient => {
+    if (seen.has(recipient.id)) return false;
+    seen.add(recipient.id);
+    return true;
+  });
+}
+
+export function requiredAmoinDailyCapacity(input: {
+  pendingBacklog: number;
+  untrackedCurrentRecipients: number;
+  daysRemaining: number;
+}): number {
+  const days = Math.max(1, Math.floor(input.daysRemaining));
+  const workload = Math.max(0, input.pendingBacklog) + Math.max(0, input.untrackedCurrentRecipients);
+  return Math.ceil(workload / days);
+}
+
 export function paymentFollowupIdempotencyKey(transactionId: string): string {
   return `amoin-deposit-${transactionId}`;
 }

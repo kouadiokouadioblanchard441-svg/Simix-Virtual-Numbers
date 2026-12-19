@@ -4,7 +4,9 @@ import {
   campaignMonthKey,
   campaignRecipientIdempotencyKey,
   classifyPaymentFollowup,
+  missingAmoinRecipientIds,
   paymentFollowupIdempotencyKey,
+  requiredAmoinDailyCapacity,
   remainingCampaignDailyAllowance,
 } from "../src/lib/amoin-policy";
 
@@ -36,6 +38,27 @@ test("monthly batches respect the configured daily recipient cap", () => {
   assert.equal(remainingCampaignDailyAllowance(10, 7), 3);
   assert.equal(remainingCampaignDailyAllowance(10, 10), 0);
   assert.equal(remainingCampaignDailyAllowance(10, 12), 0);
+});
+
+test("monthly roster reconciliation selects only newly eligible user ids once", () => {
+  const missing = missingAmoinRecipientIds(
+    [{ id: "user-a" }, { id: "user-b" }, { id: "user-b" }, { id: "user-c" }],
+    new Set(["user-a"]),
+  );
+  assert.deepEqual(missing, [{ id: "user-b" }, { id: "user-c" }]);
+});
+
+test("monthly capacity forecasts the daily rate needed to clear backlog", () => {
+  assert.equal(requiredAmoinDailyCapacity({
+    pendingBacklog: 20,
+    untrackedCurrentRecipients: 10,
+    daysRemaining: 10,
+  }), 3);
+  assert.equal(requiredAmoinDailyCapacity({
+    pendingBacklog: 1,
+    untrackedCurrentRecipients: 0,
+    daysRemaining: 0,
+  }), 1);
 });
 
 test("Amoin identifiers are stable for retries and scoped to a recipient", () => {

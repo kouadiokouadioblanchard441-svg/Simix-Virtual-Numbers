@@ -26,7 +26,9 @@ import {
   campaignMonthKey,
   campaignRecipientIdempotencyKey,
   classifyPaymentFollowup,
+  missingAmoinRecipientIds,
   paymentFollowupIdempotencyKey,
+  requiredAmoinDailyCapacity,
   remainingCampaignDailyAllowance,
 } from "./amoin-policy";
 
@@ -52,6 +54,7 @@ export const AMOIN_SETTING_KEYS = {
   groqApiKeyMasked: "amoin_groq_api_key_masked",
   lastCampaignMonth: "amoin_last_monthly_campaign_month",
   lastCampaignAttempt: "amoin_last_monthly_campaign_attempt_at",
+  lastMonthlyRosterSync: "amoin_last_monthly_roster_sync_at",
 } as const;
 
 type AmoinDraft = { subject: string; body: string };
@@ -73,6 +76,7 @@ type RecipientRow = {
 
 const AMOIN_INTRODUCTION = "Je suis Amoin, responsable des ressources humaines chez Simix.";
 const AMOIN_SIGNATURE = "Amoin\nService des ressources humaines — Simix";
+const MONTHLY_ROSTER_SYNC_INTERVAL_MS = 60 * 60 * 1000;
 
 let workerTimer: ReturnType<typeof setInterval> | null = null;
 let cycleRunning = false;
@@ -397,7 +401,8 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
       ne(usersTable.status, "Bloqué"),
       isNotNull(usersTable.email),
       isNull(emailMarketingPreferencesTable.unsubscribedAt),
-    ));
+    ))
+    .orderBy(asc(usersTable.createdAt), asc(usersTable.id));
   const recipients: RecipientRow[] = users.flatMap(user => {
     const email = normalizeCampaignRecipientEmail(user.email);
     return email ? [{ id: user.id, email, fullName: user.fullName }] : [];
@@ -446,8 +451,107 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
   logger.info({ monthKey, recipientCount: recipients.length }, "[amoin] Monthly campaign created");
 }
 
+async function syncMonthlyCampaignRecipients(
+  campaign: typeof emailCampaignsTable.$inferSelect,
+): Promise<void> {
+  const nextMonth = new Date(Date.UTC(
+    campaign.createdAt.getUTCFullYear(),
+    campaign.createdAt.getUTCMonth() + 1,
+    1,
+  ));
+  const users = await db
+    .select({ id: usersTable.id, email: usersTable.email, fullName: usersTable.fullName })
+    .from(usersTable)
+    .leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id))
+    .where(and(
+      ne(usersTable.status, "Bloqué"),
+      isNotNull(usersTable.email),
+      isNull(emailMarketingPreferencesTable.unsubscribedAt),
+      lt(usersTable.createdAt, nextMonth),
+    ))
+    .orderBy(asc(usersTable.createdAt), asc(usersTable.id));
+  const recipients: RecipientRow[] = users.flatMap(user => {
+    const email = normalizeCampaignRecipientEmail(user.email);
+    return email ? [{ id: user.id, email, fullName: user.fullName }] : [];
+  });
+
+  const existingLogs = await db.select({
+    id: emailLogsTable.id,
+    userId: emailLogsTable.userId,
+    status: emailLogsTable.status,
+    error: emailLogsTable.error,
+  }).from(emailLogsTable).where(eq(emailLogsTable.campaignId, campaign.id));
+  const existingUserIds = new Set(existingLogs.flatMap(row => row.userId ? [row.userId] : []));
+  const missingRecipients = missingAmoinRecipientIds(recipients, existingUserIds);
+  for (let index = 0; index < missingRecipients.length; index += 200) {
+    const batch = missingRecipients.slice(index, index + 200);
+    await db.insert(emailLogsTable).values(batch.map(recipient => ({
+      campaignId: campaign.id,
+      userId: recipient.id,
+      email: recipient.email,
+      status: "pending",
+    }))).onConflictDoNothing();
+  }
+
+  const eligibleIds = new Set(recipients.map(recipient => recipient.id));
+  const recoverableLogIds = existingLogs
+    .filter(row => row.status === "failed"
+      && !!row.userId
+      && eligibleIds.has(row.userId)
+      && ["Destinataire désinscrit avant l’envoi", "Adresse e-mail indisponible", "Utilisateur bloqué avant l’envoi"].includes(row.error ?? ""))
+    .map(row => row.id);
+  if (recoverableLogIds.length > 0) {
+    await db.update(emailLogsTable)
+      .set({ status: "pending", error: null, sentAt: null })
+      .where(inArray(emailLogsTable.id, recoverableLogIds));
+  }
+
+  if (missingRecipients.length > 0 || recoverableLogIds.length > 0) {
+    await refreshCampaignProgress(campaign.id);
+    logger.info({
+      campaignId: campaign.id,
+      month: campaignMonthKey(campaign.createdAt),
+      addedRecipients: missingRecipients.length,
+      restoredRecipients: recoverableLogIds.length,
+    }, "[amoin] Monthly recipient roster synchronized");
+  }
+}
+
+async function syncCurrentMonthCampaignRecipients(): Promise<void> {
+  if (!await isAmoinEnabled()) return;
+  const now = new Date();
+  const [syncRow] = await db.select({ value: systemSettingsTable.value })
+    .from(systemSettingsTable)
+    .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastMonthlyRosterSync))
+    .limit(1);
+  const lastSync = syncRow?.value ? Date.parse(syncRow.value) : 0;
+  if (Number.isFinite(lastSync) && now.getTime() - lastSync < MONTHLY_ROSTER_SYNC_INTERVAL_MS) return;
+
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const [campaign] = await db.select().from(emailCampaignsTable)
+    .where(and(
+      eq(emailCampaignsTable.templateType, "amoin_monthly"),
+      gte(emailCampaignsTable.createdAt, monthStart),
+      lt(emailCampaignsTable.createdAt, nextMonth),
+    ))
+    .orderBy(sql`${emailCampaignsTable.createdAt} DESC`)
+    .limit(1);
+  if (campaign) await syncMonthlyCampaignRecipients(campaign);
+
+  await db.insert(systemSettingsTable).values({
+    key: AMOIN_SETTING_KEYS.lastMonthlyRosterSync,
+    value: now.toISOString(),
+    description: "Dernière synchronisation des destinataires mensuels Amoin",
+  }).onConflictDoUpdate({
+    target: systemSettingsTable.key,
+    set: { value: now.toISOString(), updatedAt: now },
+  });
+}
+
 async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void> {
   if (!await isAmoinEnabled()) return;
+  await syncCurrentMonthCampaignRecipients();
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [campaign] = await db
@@ -490,6 +594,7 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
       email: emailLogsTable.email,
       fullName: usersTable.fullName,
       currentEmail: usersTable.email,
+      userStatus: usersTable.status,
       unsubscribedAt: emailMarketingPreferencesTable.unsubscribedAt,
     })
     .from(emailLogsTable)
@@ -504,13 +609,20 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
 
   const candidates: Array<typeof pendingLogs[number]> = [];
   for (const row of pendingLogs) {
-    if (row.unsubscribedAt || !row.userId || !normalizeCampaignRecipientEmail(row.currentEmail)) {
+    const exclusionReason = row.unsubscribedAt
+      ? "Destinataire désinscrit avant l’envoi"
+      : !row.userId
+        ? "Compte utilisateur indisponible"
+        : row.userStatus === "Bloqué"
+          ? "Utilisateur bloqué avant l’envoi"
+          : !normalizeCampaignRecipientEmail(row.currentEmail)
+            ? "Adresse e-mail indisponible"
+            : null;
+    if (exclusionReason) {
       await db.update(emailLogsTable)
         .set({
           status: "failed",
-          error: row.unsubscribedAt
-            ? "Destinataire désinscrit avant l’envoi"
-            : "Adresse e-mail indisponible",
+          error: exclusionReason,
         })
         .where(eq(emailLogsTable.id, row.logId));
       continue;
@@ -589,7 +701,7 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
           }),
           text: `${greetingFor(row.fullName)}\n\n${AMOIN_INTRODUCTION}\n\n${campaign.textContent ?? ""}\n\nDésabonnement : ${unsubscribeUrl}\n\n${AMOIN_SIGNATURE}`,
           idempotencyKey: campaignRecipientIdempotencyKey(campaign.id, userId),
-          metadata: { type: "admin_campaign", campaignId: campaign.id, source: "amoin" },
+          metadata: { type: "admin_campaign", campaignId: campaign.id, source: "amoin", userId },
         });
       } catch (error) {
         logger.warn({ campaignId: campaign.id, userId, reason: error instanceof Error ? error.message : "unknown" }, "[amoin] Campaign recipient skipped");
@@ -675,14 +787,36 @@ export async function getAmoinReadiness(): Promise<{
   };
 }
 
-export async function getAmoinStats(paymentFollowupHours: number = AMOIN_DEFAULTS.paymentFollowupHours): Promise<{
+export async function getAmoinStats(
+  paymentFollowupHours: number = AMOIN_DEFAULTS.paymentFollowupHours,
+  monthlyDailyLimit: number = AMOIN_DEFAULTS.monthlyDailyLimit,
+): Promise<{
   stalePendingDeposits: number;
   failedRecentDeposits: number;
   activeCampaigns: number;
   latestCampaignAt: Date | null;
+  monthlyProgress: {
+    month: string;
+    campaignExists: boolean;
+    campaignSubject: string | null;
+    sent: number;
+    pending: number;
+    failed: number;
+    total: number;
+    eligibleAccounts: number;
+    pendingBacklog: number;
+    daysRemaining: number;
+    requiredPerDay: number;
+    dailyLimit: number;
+    capacitySufficient: boolean;
+  };
 }> {
   const cutoff = new Date(Date.now() - paymentFollowupHours * 60 * 60 * 1000);
   const failedAfter = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+  const daysRemaining = Math.max(1, Math.ceil((nextMonth.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)));
   const [pending] = await db.select({ total: count() }).from(transactionsTable).where(and(
     eq(transactionsTable.type, "recharge"),
     eq(transactionsTable.status, "pending"),
@@ -701,12 +835,77 @@ export async function getAmoinStats(paymentFollowupHours: number = AMOIN_DEFAULT
     .where(eq(emailCampaignsTable.templateType, "amoin_monthly"))
     .orderBy(sql`${emailCampaignsTable.createdAt} DESC`)
     .limit(1);
+  const [monthCampaign] = await db.select({
+    id: emailCampaignsTable.id,
+    subject: emailCampaignsTable.subject,
+  }).from(emailCampaignsTable)
+    .where(and(
+      eq(emailCampaignsTable.templateType, "amoin_monthly"),
+      gte(emailCampaignsTable.createdAt, monthStart),
+      lt(emailCampaignsTable.createdAt, nextMonth),
+    ))
+    .orderBy(sql`${emailCampaignsTable.createdAt} DESC`)
+    .limit(1);
+  const [eligible] = await db.select({ total: count() }).from(usersTable)
+    .leftJoin(emailMarketingPreferencesTable, eq(emailMarketingPreferencesTable.userId, usersTable.id))
+    .where(and(
+      ne(usersTable.status, "Bloqué"),
+      isNotNull(usersTable.email),
+      isNull(emailMarketingPreferencesTable.unsubscribedAt),
+      lt(usersTable.createdAt, nextMonth),
+    ));
+  const [backlog] = await db.select({ total: count() })
+    .from(emailLogsTable)
+    .innerJoin(emailCampaignsTable, eq(emailLogsTable.campaignId, emailCampaignsTable.id))
+    .where(and(
+      eq(emailCampaignsTable.templateType, "amoin_monthly"),
+      eq(emailLogsTable.status, "pending"),
+    ));
+  const monthLogStats = monthCampaign
+    ? await db.select({
+        status: emailLogsTable.status,
+        total: count(),
+      }).from(emailLogsTable)
+        .where(eq(emailLogsTable.campaignId, monthCampaign.id))
+        .groupBy(emailLogsTable.status)
+    : [];
+  const getStatusCount = (status: string) =>
+    Number(monthLogStats.find(row => row.status === status)?.total ?? 0);
+  const sent = getStatusCount("sent");
+  const monthPending = getStatusCount("pending");
+  const failedCount = getStatusCount("failed");
+  const total = monthCampaign
+    ? monthLogStats.reduce((sum, row) => sum + Number(row.total), 0)
+    : Number(eligible?.total ?? 0);
+  const eligibleAccounts = Number(eligible?.total ?? 0);
+  const pendingBacklog = Number(backlog?.total ?? 0);
+  const untrackedCurrentRecipients = Math.max(0, eligibleAccounts - total);
+  const requiredPerDay = requiredAmoinDailyCapacity({
+    pendingBacklog,
+    untrackedCurrentRecipients,
+    daysRemaining,
+  });
 
   return {
     stalePendingDeposits: Number(pending?.total ?? 0),
     failedRecentDeposits: Number(failed?.total ?? 0),
     activeCampaigns: Number(active?.total ?? 0),
     latestCampaignAt: latest?.at ?? null,
+    monthlyProgress: {
+      month: campaignMonthKey(now),
+      campaignExists: Boolean(monthCampaign),
+      campaignSubject: monthCampaign?.subject ?? null,
+      sent,
+      pending: monthPending,
+      failed: failedCount,
+      total,
+      eligibleAccounts,
+      pendingBacklog,
+      daysRemaining,
+      requiredPerDay,
+      dailyLimit: monthlyDailyLimit,
+      capacitySufficient: requiredPerDay <= monthlyDailyLimit,
+    },
   };
 }
 
