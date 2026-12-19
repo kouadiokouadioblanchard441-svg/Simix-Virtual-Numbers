@@ -1,4 +1,5 @@
 /* Helpers for direct (API mode) Clapay wallet payments. Never stores operatorOtp. */
+import { neutralizePaymentAggregatorNames } from "./payment-copy";
 
 export const PENDING_KEY = "simix_pending_deposit";
 
@@ -189,12 +190,12 @@ export async function confirmFeexpayOtp(depositId: string, otp: string): Promise
     body: JSON.stringify({ otp }),
   });
   if (!res.ok) {
-    let message = "Impossible de confirmer ce code FeexPay.";
+    let message = "Impossible de confirmer le code reçu.";
     try {
       const body = await res.json() as { error?: string; message?: string };
       message = body.error || body.message || message;
     } catch { /* retain safe fallback */ }
-    const error = new Error(message) as Error & { status?: number };
+    const error = new Error(neutralizePaymentAggregatorNames(message)) as Error & { status?: number };
     error.status = res.status;
     throw error;
   }

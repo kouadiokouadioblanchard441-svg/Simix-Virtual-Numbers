@@ -23,6 +23,7 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { WalletPendingOverlay } from "@/components/wallet-pending-overlay";
 import { rechargeOutcome } from "@/lib/recharge-outcome";
+import { neutralizePaymentAggregatorNames } from "@/lib/payment-copy";
 import {
   clearPendingDeposit, loadPendingDeposit, savePendingDeposit, fetchPaymentOptions,
   readRechargeError, safeHttpsUrl, toDirectAction, type DirectAction,
@@ -840,7 +841,7 @@ function DepositContent() {
         if (info.requiresOtp && (info.status === 400 || info.status === 422)) {
           setOtpRequestedFor(paymentSelectionKey);
         }
-        toast({ variant: "destructive", title: "Paiement non abouti", description: info.message });
+        toast({ variant: "destructive", title: "Paiement non abouti", description: neutralizePaymentAggregatorNames(info.message) });
       }
     } finally {
       setConfirming(false);
@@ -1138,7 +1139,7 @@ function DepositContent() {
               ) : optionsQuery.isError ? (
                 <div className="flex items-center gap-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30" data-testid="status-options-error">
                   <AlertCircle className="w-4 h-4 text-rose-300 flex-shrink-0" />
-                  <p className="text-xs text-rose-300 flex-1 break-words">{(optionsQuery.error as Error)?.message || "Vérification impossible."}</p>
+                  <p className="text-xs text-rose-300 flex-1 break-words">{neutralizePaymentAggregatorNames((optionsQuery.error as Error)?.message || "Vérification impossible.")}</p>
                   <button type="button" onClick={() => optionsQuery.refetch()} data-testid="button-retry-options"
                     className="flex items-center gap-1 text-xs font-bold text-rose-200 underline underline-offset-2">
                     <RefreshCw className="w-3 h-3" /> Réessayer
@@ -1148,7 +1149,7 @@ function DepositContent() {
                 <>
                   {payOptions?.instruction && (
                     <div className="p-3 rounded-2xl bg-secondary/40 border border-card-border/60" data-testid="text-operator-instruction">
-                      <p className="text-xs text-foreground/90 whitespace-pre-line break-words">{payOptions.instruction}</p>
+                      <p className="text-xs text-foreground/90 whitespace-pre-line break-words">{neutralizePaymentAggregatorNames(payOptions.instruction)}</p>
                     </div>
                   )}
                 </>

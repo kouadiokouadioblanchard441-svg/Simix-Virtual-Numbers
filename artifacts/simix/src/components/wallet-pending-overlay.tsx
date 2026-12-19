@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { motion } from "framer-motion";
 import { Clock, ExternalLink, Loader2, AlertCircle, Copy, CheckCircle2 } from "lucide-react";
 import { formatFCFA } from "@/lib/format";
+import { neutralizePaymentAggregatorNames } from "@/lib/payment-copy";
 import {
   cancelDeposit, CancelError, clearPendingDeposit, confirmFeexpayOtp, fetchDepositStatus, loadPendingDeposit,
   mergeDirectActions, savePendingDeposit, toDirectAction, type DirectAction,
@@ -138,7 +139,7 @@ export function WalletPendingOverlay(p: Props) {
         const d = await fetchDepositStatus(p.depositId);
         if (d.status === "completed") { clearPendingDeposit(); p.onSuccess(); return; }
       } catch { /* ignore */ }
-      setCancelError(ce.message || "Annulation impossible. Le paiement reste en attente.");
+      setCancelError(neutralizePaymentAggregatorNames(ce.message || "Annulation impossible. Le paiement reste en attente."));
     } finally {
       setCancelling(false);
     }
@@ -168,7 +169,7 @@ export function WalletPendingOverlay(p: Props) {
       }
     } catch (error) {
       const status = (error as Error & { status?: number }).status;
-      setOtpError((error as Error).message || "Impossible de confirmer le code.");
+      setOtpError(neutralizePaymentAggregatorNames((error as Error).message || "Impossible de confirmer le code."));
       if (status === 502 || status === 409 || status === 410) setOtpBlocked(true);
     } finally {
       setOtpSubmitting(false);
@@ -252,7 +253,7 @@ export function WalletPendingOverlay(p: Props) {
 
           {action.message && !action.bankTransfer && (
             <div className="mt-4 p-3 bg-white/5 border border-white/10 rounded-2xl text-left" data-testid="text-pending-message">
-              <p className="text-sm text-white/90 whitespace-pre-line break-words">{action.message}</p>
+              <p className="text-sm text-white/90 whitespace-pre-line break-words">{neutralizePaymentAggregatorNames(action.message)}</p>
             </div>
           )}
 
@@ -304,7 +305,7 @@ export function WalletPendingOverlay(p: Props) {
                 </p>
               </div>
               <p className="text-xs text-emerald-100/80">
-                Le solde sera crédité après confirmation du virement par FeexPay.
+                Le solde sera crédité après confirmation du virement.
               </p>
             </div>
           )}
@@ -318,7 +319,7 @@ export function WalletPendingOverlay(p: Props) {
                 {otpChallenge.state === "awaiting_otp"
                   ? "Saisissez le code reçu par SMS, jamais votre code PIN Mobile Money."
                   : otpChallenge.state === "initiating"
-                    ? "FeexPay prépare l'envoi du code."
+                    ? "Le code de confirmation est en cours de préparation."
                     : "Le code a été transmis; attendez la vérification sans le renvoyer."}
               </p>
               {otpSecondsRemaining !== null && (

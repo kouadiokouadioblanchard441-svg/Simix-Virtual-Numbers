@@ -1869,23 +1869,11 @@ function SectionWebhooks() {
 
       <div className="bg-card border border-card-border rounded-2xl overflow-hidden">
         <div className="px-4 py-3 border-b border-card-border/50">
-          <p className="text-sm font-bold text-foreground">Endpoints Webhook</p>
+          <p className="text-sm font-bold text-foreground">Configuration pour votre compte</p>
         </div>
-        {[
-          { method: "POST" as HttpMethod, path: "/wallet/clapay/webhook", label: "Clapay Dépôt", badge: "Signature HMAC-SHA256" },
-          { method: "POST" as HttpMethod, path: "/wallet/feexpay/webhook", label: "FeexPay Dépôt", badge: "Statut vérifié par API" },
-        ].map(e => (
-          <div key={e.path} className="px-4 py-3 border-b border-card-border/40 last:border-0">
-            <div className="flex items-center gap-2 mb-1">
-              <MethodBadge method={e.method} />
-              <span className="font-mono text-[11px] text-violet-300">{e.path}</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] text-foreground">{e.label}</span>
-              <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full">{e.badge}</span>
-            </div>
-          </div>
-        ))}
+        <p className="px-4 py-3 text-[12px] text-muted-foreground leading-relaxed">
+          Les notifications de paiement sont traitées automatiquement par Simix. Aucun endpoint webhook n’est à configurer depuis votre compte.
+        </p>
       </div>
 
       <div className="bg-amber-500/8 border border-amber-500/20 rounded-2xl p-4">
