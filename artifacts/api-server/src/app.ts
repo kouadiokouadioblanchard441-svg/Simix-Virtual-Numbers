@@ -9,6 +9,7 @@ import { existsSync } from "fs";
 import router from "./routes";
 import seoRouter from "./routes/seo";
 import { logger } from "./lib/logger";
+import { getPublicErrorMessage } from "./lib/http-errors";
 import { attachUser } from "./lib/auth";
 import { getAppUrl } from "./lib/app-url";
 import { db } from "@workspace/db";
@@ -439,9 +440,7 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   const status = (err as { status?: number; statusCode?: number })?.status
     ?? (err as { status?: number; statusCode?: number })?.statusCode
     ?? 500;
-  const message =
-    (err as { message?: string })?.message ??
-    "Une erreur interne est survenue.";
+  const message = getPublicErrorMessage(err, status);
   logger.error({ err }, "[app] Unhandled error");
   if (!res.headersSent) {
     res.status(status).json({ error: message });

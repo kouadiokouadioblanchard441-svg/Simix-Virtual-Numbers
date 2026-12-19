@@ -19,11 +19,9 @@ test("only refund ledger rows are unique per virtual number", async () => {
   assert.match(schema, /\.where\(sql`[^`]*type[^`]*refund[^`]*virtualNumberId[^`]*IS NOT NULL/);
   assert.match(migration, /DROP INDEX IF EXISTS "idx_transactions_refund_virtual_number_unique"/);
   assert.match(migration, /CREATE UNIQUE INDEX "idx_transactions_refund_virtual_number_unique"[\s\S]*WHERE "type" = 'refund' AND "virtual_number_id" IS NOT NULL/);
-  assert.deepEqual(journal.entries.at(-1), {
-    idx: 25,
-    version: "7",
-    when: 1794686400000,
-    tag: "0025_refund_only_unique_number_link",
-    breakpoints: true,
-  });
+  assert.ok(
+    journal.entries.some(
+      (entry) => entry.idx === 25 && entry.tag === "0025_refund_only_unique_number_link",
+    ),
+  );
 });

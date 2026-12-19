@@ -17,6 +17,7 @@ import {
 } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import { getAppUrl } from "../lib/app-url";
 import { emailService } from "../lib/email-service";
 import { refreshCampaignProgress } from "../lib/email-router/manager";
@@ -482,7 +483,7 @@ router.post("/admin/emails/test", requireAdmin, async (req: Request, res: Respon
     res.json({ success: true, message: `Email envoyé avec succès à ${email}`, latencyMs, id: result.messageId, provider: result.provider });
   } catch (err) {
     const latencyMs = Date.now() - start;
-    const msg = err instanceof Error ? err.message : "Erreur inconnue";
+    const msg = getSafeErrorMessage(err);
     logger.error({ err: msg, email, latencyMs }, "[admin] Test email failed");
     res.status(500).json({ success: false, error: msg, latencyMs });
   }

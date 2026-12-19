@@ -638,8 +638,7 @@ function CustomLogoIcon({
             const span = document.createElement("span");
             span.style.cssText = `color:white;font-weight:700;font-size:${Math.round(size * 0.42)}px;user-select:none`;
             span.textContent = name.charAt(0).toUpperCase();
-            parent.innerHTML = "";
-            parent.appendChild(span);
+            parent.replaceChildren(span);
           }
         }}
       />

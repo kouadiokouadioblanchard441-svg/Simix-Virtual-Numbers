@@ -15,6 +15,7 @@ import {
 } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import {
   getGatewayRouteCompatibilityError,
   validateGatewayRouteAssignment,
@@ -421,7 +422,7 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
         gatewayId: gw.id, eventType: "test", status: "error",
         responseTimeMs, errorMessage: (err as Error).message, adminId: adminId(req),
       });
-      res.json({ status: "error", responseTimeMs, message: `Erreur Clapay: ${(err as Error).message}` });
+      res.json({ status: "error", responseTimeMs, message: `Erreur Clapay: ${getSafeErrorMessage(err)}` });
     }
     return;
   }
@@ -459,7 +460,7 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
       res.json({
         status: "error",
         responseTimeMs,
-        message: `Erreur BanffPay: ${(err as Error).message}`,
+        message: `Erreur BanffPay: ${getSafeErrorMessage(err)}`,
       });
     }
     return;
@@ -498,7 +499,7 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
       res.json({
         status: "error",
         responseTimeMs,
-        message: `Erreur FeexPay: ${(err as Error).message}`,
+        message: `Erreur FeexPay: ${getSafeErrorMessage(err)}`,
       });
     }
     return;
@@ -548,7 +549,7 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
     res.json({
       status: isTimeout ? "timeout" : "error",
       responseTimeMs,
-      message: isTimeout ? "Timeout (>8s)" : `Erreur: ${(err as Error).message}`,
+      message: isTimeout ? "Timeout (>8s)" : `Erreur: ${getSafeErrorMessage(err)}`,
     });
   }
 });

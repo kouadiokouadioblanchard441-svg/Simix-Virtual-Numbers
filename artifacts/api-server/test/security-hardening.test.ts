@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { imageSignatureMatches } from "../src/lib/upload-validation";
+import { getPublicErrorMessage } from "../src/lib/http-errors";
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 
@@ -17,6 +18,14 @@ test("image upload validation checks actual signatures, not just MIME headers", 
   assert.equal(imageSignatureMatches("image/webp", webp), true);
   assert.equal(imageSignatureMatches("image/png", Buffer.from("not an image")), false);
   assert.equal(imageSignatureMatches("image/svg+xml", png), false);
+});
+
+test("internal server failures never expose SQL details to API clients", () => {
+  const response = getPublicErrorMessage(
+    { name: "DrizzleQueryError", query: "SELECT * FROM private_table", params: ["sensitive"], cause: { code: "42P01" } },
+    500,
+  );
+  assert.equal(response, "Une erreur interne est survenue.");
 });
 
 test("authentication limits and account locks use shared persistent storage", async () => {
@@ -66,6 +75,14 @@ test("support conversations enforce account ownership without changing message d
   assert.match(support, /sendSupportMessageAlert/);
   assert.match(support, /data\.imageData \? \{ imageData: data\.imageData \}/);
   assert.doesNotMatch(support, /Access-Control-Allow-Origin", "\*"/);
+});
+
+test("notification read actions only resolve owned or global notification IDs", async () => {
+  const notifications = await read("../src/routes/notifications.ts");
+  assert.match(
+    notifications,
+    /\.where\(and\(eq\(notificationsTable\.id, id\), userNotifWhere\(userId\)\)\)/,
+  );
 });
 
 test("uploads require admin access, enforce quotas, validate bytes, and check object ACLs", async () => {

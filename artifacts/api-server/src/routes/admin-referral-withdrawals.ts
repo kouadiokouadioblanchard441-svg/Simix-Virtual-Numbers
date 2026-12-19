@@ -18,6 +18,7 @@ import {
 } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import { randomUUID } from "node:crypto";
 import {
   initiatePayout,
@@ -268,11 +269,11 @@ router.post("/admin/referral-withdrawals/:id/send", requireAdmin, async (req, re
     res.json(normalizeReferralPayout(current ?? outcome.payout));
   } catch (err) {
     if (err instanceof PayoutValidationError) {
-      res.status(err.httpStatus).json({ error: err.message });
+      res.status(err.httpStatus).json({ error: getSafeErrorMessage(err) });
       return;
     }
     logger.error({ err: (err as Error).message, withdrawalId: id }, "[referral-payout] Send failed");
-    res.status(503).json({ error: (err as Error).message });
+    res.status(503).json({ error: getSafeErrorMessage(err) });
   }
 });
 

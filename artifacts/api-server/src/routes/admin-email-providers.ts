@@ -22,6 +22,7 @@ import {
 } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import { encrypt, decrypt, maskApiKey } from "../lib/email-router/crypto";
 import { getProviderEnvironmentApiKey, resolveProviderApiKey } from "../lib/email-router/provider-credentials";
 import { SUPPORTED_PROVIDERS } from "../lib/email-router";
@@ -289,7 +290,7 @@ router.post("/admin/email-providers/:id/test", async (req: Request<{ id: string 
     res.json({ success: true, messageId: result.messageId, latencyMs, provider: row.slug });
   } catch (err) {
     const latencyMs = Date.now() - start;
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = getSafeErrorMessage(err);
     logger.error({ slug: row.slug, email, err: msg }, "[admin] Test email échoué");
     res.status(500).json({ success: false, error: msg, latencyMs, provider: row.slug });
   }

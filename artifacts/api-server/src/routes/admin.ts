@@ -30,6 +30,7 @@ import { FiveSimClient } from "../lib/fivesim";
 import { blockUser, logSecurityEvent } from "../lib/fraud-detection";
 import { sendDepositConfirmationEmail } from "../lib/email";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import { clearSettingsCache, getSettingInt } from "../lib/settings";
 import { setAppUrl, clearAppUrlCache } from "../lib/app-url";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
@@ -878,7 +879,7 @@ router.post("/admin/countries/sync-5sim", requireAdmin, async (req, res): Promis
     await logAdminAction(adminId(req), "sync_countries_5sim", req.ip, "countries", "bulk", result);
     res.json({ success: true, added: result.added, updated: result.updated, total: result.total, message: `${result.added} ajoutés · ${result.updated} mis à jour · ${result.total} pays au total` });
   } catch (e) {
-    res.status(503).json({ error: (e as Error).message });
+    res.status(503).json({ error: getSafeErrorMessage(e) });
   }
 });
 
@@ -1218,7 +1219,7 @@ router.post("/admin/api-providers", requireAdmin, async (req, res): Promise<void
     res.status(201).json(provider);
   } catch (e) {
     logger.error({ err: e }, "Failed to create/upsert provider");
-    res.status(500).json({ error: "Erreur lors de la création du fournisseur : " + (e as Error).message });
+    res.status(500).json({ error: "Erreur lors de la création du fournisseur : " + getSafeErrorMessage(e) });
   }
 });
 
@@ -1243,7 +1244,7 @@ router.put("/admin/api-providers/:providerId", requireAdmin, async (req, res): P
     res.json({ success: true });
   } catch (e) {
     logger.error({ err: e }, "Failed to update provider");
-    res.status(500).json({ error: "Erreur lors de la mise à jour : " + (e as Error).message });
+    res.status(500).json({ error: "Erreur lors de la mise à jour : " + getSafeErrorMessage(e) });
   }
 });
 
@@ -1255,7 +1256,7 @@ router.delete("/admin/api-providers/:providerId", requireAdmin, async (req, res)
     res.json({ success: true });
   } catch (e) {
     logger.error({ err: e }, "Failed to delete provider");
-    res.status(500).json({ error: "Erreur lors de la suppression : " + (e as Error).message });
+    res.status(500).json({ error: "Erreur lors de la suppression : " + getSafeErrorMessage(e) });
   }
 });
 
@@ -1285,7 +1286,7 @@ router.post("/admin/api-providers/:providerId/test", requireAdmin, async (req, r
         details: { email: profile.email, vendor: profile.vendor, rating: profile.rating },
       });
     } catch (e) {
-      res.json({ success: false, message: (e as Error).message, latencyMs: Date.now() - start });
+      res.json({ success: false, message: getSafeErrorMessage(e), latencyMs: Date.now() - start });
     }
     return;
   }
@@ -1298,7 +1299,7 @@ router.post("/admin/api-providers/:providerId/test", requireAdmin, async (req, r
     const latencyMs = Date.now() - start;
     res.json({ success: resp.ok || resp.status < 500, message: `HTTP ${resp.status} (${latencyMs}ms)`, latencyMs });
   } catch (e) {
-    res.json({ success: false, message: (e as Error).message, latencyMs: Date.now() - start });
+    res.json({ success: false, message: getSafeErrorMessage(e), latencyMs: Date.now() - start });
   }
 });
 
@@ -1316,7 +1317,7 @@ router.get("/admin/api-providers/:providerId/balance", requireAdmin, async (req,
       res.json({ balance: profile.balance, currency: "USD" });
       return;
     } catch (e) {
-      res.status(503).json({ error: (e as Error).message });
+      res.status(503).json({ error: getSafeErrorMessage(e) });
       return;
     }
   }
@@ -1342,7 +1343,7 @@ router.post("/admin/api-providers/:providerId/sync-products", requireAdmin, asyn
     await logAdminAction(adminId(req), "sync_products", req.ip, "provider", providerId, result);
     res.json({ synced: result.added + result.updated, added: result.added, updated: result.updated, total: result.total, message: `${result.added} ajoutés · ${result.updated} mis à jour (${result.total} total)` });
   } catch (e) {
-    res.status(503).json({ error: (e as Error).message });
+    res.status(503).json({ error: getSafeErrorMessage(e) });
   }
 });
 
@@ -1416,7 +1417,7 @@ router.put("/admin/settings", requireAdmin, async (req, res): Promise<void> => {
     res.json({ success: true });
   } catch (e) {
     logger.error({ err: e }, "Failed to update settings");
-    res.status(500).json({ error: "Erreur lors de la sauvegarde : " + (e as Error).message });
+    res.status(500).json({ error: "Erreur lors de la sauvegarde : " + getSafeErrorMessage(e) });
   }
 });
 
@@ -1456,7 +1457,7 @@ router.post("/admin/clapay/test", requireAdmin, async (req, res): Promise<void> 
     res.json({
       success: false,
       latencyMs: Date.now() - start,
-      message: (e as Error).message,
+      message: getSafeErrorMessage(e),
     });
   }
 });
@@ -2092,7 +2093,7 @@ router.get("/admin/live-prices/services", requireAdmin, async (req, res): Promis
       }));
     res.json({ services, markup, total: services.length, country: "france" });
   } catch (e) {
-    res.status(500).json({ error: (e as Error).message });
+    res.status(500).json({ error: getSafeErrorMessage(e) });
   }
 });
 
@@ -2201,7 +2202,7 @@ router.post("/admin/sync/services", requireAdmin, async (req, res): Promise<void
     });
   } catch (e) {
     logger.error({ err: e }, "[sync] Manual services sync failed");
-    res.status(503).json({ success: false, error: (e as Error).message });
+    res.status(503).json({ success: false, error: getSafeErrorMessage(e) });
   }
 });
 
@@ -2217,7 +2218,7 @@ router.post("/admin/sync/countries", requireAdmin, async (req, res): Promise<voi
     });
   } catch (e) {
     logger.error({ err: e }, "[sync] Manual countries sync failed");
-    res.status(503).json({ success: false, error: (e as Error).message });
+    res.status(503).json({ success: false, error: getSafeErrorMessage(e) });
   }
 });
 
@@ -2233,7 +2234,7 @@ router.post("/admin/sync/full", requireAdmin, async (req, res): Promise<void> =>
     });
   } catch (e) {
     logger.error({ err: e }, "[sync] Manual full sync failed");
-    res.status(503).json({ success: false, error: (e as Error).message });
+    res.status(503).json({ success: false, error: getSafeErrorMessage(e) });
   }
 });
 
@@ -2467,7 +2468,7 @@ router.get("/admin/diagnostics", requireAdmin, async (_req, res): Promise<void> 
     await db.execute(sql`SELECT 1`);
     checks.push({ name: "database", label: "Base de données", status: "ok", detail: "Connexion PostgreSQL active", latencyMs: Date.now() - t0 });
   } catch (e) {
-    checks.push({ name: "database", label: "Base de données", status: "error", detail: String(e) });
+    checks.push({ name: "database", label: "Base de données", status: "error", detail: getSafeErrorMessage(e) });
   }
 
   /* ── Google OAuth ── */
@@ -2496,7 +2497,7 @@ router.get("/admin/diagnostics", requireAdmin, async (_req, res): Promise<void> 
       checks.push({ name: "fivesim", label: "5sim", status: "ok", detail: `Connecté — solde: ${profile.balance?.toFixed(2) ?? "?"} USD`, latencyMs: Date.now() - t0 });
     }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = getSafeErrorMessage(e);
     checks.push({ name: "fivesim", label: "5sim", status: "error", detail: `Erreur: ${msg.slice(0, 120)}` });
   }
 

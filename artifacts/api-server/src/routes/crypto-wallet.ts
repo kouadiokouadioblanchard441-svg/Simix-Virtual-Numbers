@@ -3,6 +3,7 @@ import { eq, and, sql } from "drizzle-orm";
 import { db, transactionsTable, usersTable } from "@workspace/db";
 import { requireAuth } from "../lib/auth";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import {
   getNowPaymentsSDK,
   getFcfaToUsdRate,
@@ -214,7 +215,7 @@ router.post("/wallet/crypto/initiate", requireAuth, async (req, res): Promise<vo
       return;
     }
 
-    res.status(502).json({ error: `Impossible de créer l'adresse de dépôt : ${err.message}` });
+    res.status(502).json({ error: `Impossible de créer l'adresse de dépôt : ${getSafeErrorMessage(err)}` });
     return;
   }
 

@@ -168,7 +168,7 @@ router.patch("/notifications/:id/read", requireAuth, async (req: Request, res: R
   const [notif] = await db
     .select()
     .from(notificationsTable)
-    .where(eq(notificationsTable.id, id))
+    .where(and(eq(notificationsTable.id, id), userNotifWhere(userId)))
     .limit(1);
 
   if (!notif) { res.status(404).json({ error: "Not found" }); return; }

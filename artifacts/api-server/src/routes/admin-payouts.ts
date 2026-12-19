@@ -16,6 +16,7 @@ import {
 } from "../lib/clapay";
 import { resolveClapayCredentials } from "../lib/gateway-credentials";
 import { logger } from "../lib/logger";
+import { getSafeErrorMessage } from "../lib/http-errors";
 import { db, payoutsTable } from "@workspace/db";
 import {
   getPayoutById,
@@ -76,7 +77,7 @@ router.get("/admin/payouts/clapay/countries", requireAdmin, async (req, res): Pr
     res.json({ countries });
   } catch (err) {
     logger.error({ err }, "[admin-payouts] Clapay countries fetch failed");
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: getSafeErrorMessage(err) });
   }
 });
 
@@ -112,7 +113,7 @@ router.get("/admin/payouts/clapay/operators/:country", requireAdmin, async (req,
     res.json({ operators: payoutOperators });
   } catch (err) {
     logger.error({ err, country }, "[admin-payouts] Clapay operators fetch failed");
-    res.status(500).json({ error: (err as Error).message });
+    res.status(500).json({ error: getSafeErrorMessage(err) });
   }
 });
 
@@ -205,7 +206,7 @@ router.post("/admin/payouts/clapay", requireAdmin, async (req, res): Promise<voi
     res.json(normalizePayoutRecord(payout ?? registered.payout));
   } catch (err) {
     logger.error({ err: (err as Error).message }, "[admin-payouts] Clapay payout validation failed");
-    res.status(503).json({ error: (err as Error).message });
+    res.status(503).json({ error: getSafeErrorMessage(err) });
   }
 });
 
