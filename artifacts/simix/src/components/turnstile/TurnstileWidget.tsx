@@ -12,7 +12,7 @@ declare global {
           action: string;
           callback?: (token: string) => void;
           "expired-callback"?: () => void;
-          "error-callback"?: () => void;
+          "error-callback"?: (errorCode?: string) => void;
           theme?: "light" | "dark" | "auto";
           size?: "normal" | "compact" | "invisible";
           appearance?: "always" | "execute" | "interaction-only";
@@ -93,6 +93,7 @@ export function TurnstileWidget({
   const callbacksRef = useRef({ onSuccess, onExpire, onError, onStatusChange });
   const [siteKey, setSiteKey] = useState<string | null>(null);
   const [scriptReady, setScriptReady] = useState(Boolean(typeof window !== "undefined" && window.turnstile));
+  const [widgetErrorCode, setWidgetErrorCode] = useState<string | null>(null);
 
   useEffect(() => {
     callbacksRef.current = { onSuccess, onExpire, onError, onStatusChange };
@@ -100,6 +101,7 @@ export function TurnstileWidget({
 
   useEffect(() => {
     let cancelled = false;
+    setWidgetErrorCode(null);
     callbacksRef.current.onStatusChange("loading");
 
     void getSiteKey()
@@ -131,7 +133,10 @@ export function TurnstileWidget({
       action,
       callback: token => callbacksRef.current.onSuccess(token),
       "expired-callback": () => callbacksRef.current.onExpire(),
-      "error-callback": () => callbacksRef.current.onError(),
+      "error-callback": (errorCode) => {
+        setWidgetErrorCode(errorCode ?? null);
+        callbacksRef.current.onError();
+      },
       theme: "dark",
       size: "invisible",
       execution: "execute",
@@ -143,7 +148,11 @@ export function TurnstileWidget({
     };
   }, [action, refreshKey, scriptReady, siteKey]);
 
-  const message = status === "unavailable"
+  const message = status === "error" && widgetErrorCode === "110200"
+    ? "Ce domaine n’est pas autorisé dans Cloudflare Turnstile. Autorisez l’hôte du site puis réessayez."
+    : status === "error" && ["110100", "110110"].includes(widgetErrorCode ?? "")
+      ? "La clé publique Turnstile est invalide ou introuvable. Vérifiez-la dans Cloudflare."
+      : status === "unavailable"
     ? "La protection anti-robot n’est pas configurée. Réessayez plus tard."
     : status === "error"
       ? "Cloudflare Turnstile ne répond pas. Vérifiez votre connexion puis réessayez."
