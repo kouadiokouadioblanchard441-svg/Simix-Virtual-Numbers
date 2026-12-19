@@ -1,8 +1,9 @@
 /**
  * Simix — Plesk startup entry point
  *
- * Plesk Node.js hosting calls this file on every app restart.
- * It compiles the backend + frontend, then hands off to index.cjs.
+ * Plesk Passenger calls this file when the application starts.
+ * Build artifacts must be generated before startup; this file never installs
+ * dependencies or compiles code.
  *
  * Plesk config:
  *   Application startup file: startup.js

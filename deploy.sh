@@ -12,7 +12,7 @@ echo ""
 echo "══════════════════════════════════════"
 echo "  🔨 Build en cours (API + Frontend)"
 echo "══════════════════════════════════════"
-pnpm run build
+npm run build
 
 echo ""
 echo "══════════════════════════════════════"

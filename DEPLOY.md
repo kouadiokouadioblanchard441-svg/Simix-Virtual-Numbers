@@ -56,8 +56,10 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"      # 
 
 ### 4. Premier démarrage
 
-Plesk démarre automatiquement `node startup.js`. Ce point d'entrée vérifie la configuration,
-reconstruit le backend et le frontend si nécessaire, puis charge `dist/index.cjs`.
+Avant le redémarrage Plesk, le déploiement doit exécuter `npm run build`. Le hook `prebuild`
+installe le workspace pnpm épinglé avec Corepack (ou `npm exec` si Corepack est absent), puis
+génère le backend et `public/index.html`. `startup.js` vérifie les fichiers précompilés puis
+charge `dist/index.cjs` sans tenter d'installation ni de compilation.
 
 Au premier démarrage, le serveur :
 - Exécute les migrations de la base de données automatiquement
@@ -66,16 +68,19 @@ Au premier démarrage, le serveur :
 - Configure le provider 5sim depuis `FIVESIM_API_KEY`
 - Configure les routes de dépôt depuis les identifiants des passerelles activées
 
-**Aucune commande manuelle nécessaire.**
+Si les artefacts de build sont absents, la page de diagnostic demande de lancer `npm run build`;
+le serveur ne relance pas automatiquement une compilation à chaque redémarrage Passenger.
 
 ### 5. Mise à jour (déploiement continu)
 
 ```bash
 cd /var/www/simix && git pull
+npm run build
 # Puis redémarrer l'application depuis Plesk
 ```
 
-Le `dist/` est versionné — aucun build nécessaire sur le serveur.
+Après chaque mise à jour du code, exécuter `npm run build` sur le serveur ou dans l'action de
+déploiement avant le redémarrage. La sortie frontend est servie depuis le dossier racine `public/`.
 
 ## Panneau d'administration
 

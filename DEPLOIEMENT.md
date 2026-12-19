@@ -3,11 +3,13 @@
 ## Workflow quotidien (après configuration initiale)
 
 ```
-Replit → ./deploy.sh "message"  →  GitHub  →  Plesk : Deploy Now  →  ✅ Live
+Replit → ./deploy.sh "message"  →  GitHub  →  Plesk : Pull + npm run build + restart  →  ✅ Live
 ```
 
-Le dépôt contient les fichiers compilés pour un démarrage immédiat. `startup.js` peut aussi
-reconstruire automatiquement le backend et le frontend après une mise à jour des sources.
+Le build complet est exécuté pendant le déploiement avec `npm run build`. Le hook `prebuild`
+installe le workspace pnpm épinglé avec Corepack (ou `npm exec` si Corepack manque), puis génère
+`dist/` et `public/`. `startup.js` ne compile et n'installe rien : il vérifie les fichiers produits
+et démarre le serveur.
 
 ---
 
@@ -22,8 +24,9 @@ reconstruire automatiquement le backend et le frontend après une mise à jour d
 | **Node.js version** | `20.x` ou supérieur |
 | **Application mode** | `production` |
 
-> ⚠️ **Le démarrage standard est `startup.js`.** Une étape de build Plesk séparée
-> n'est pas nécessaire : le point d'entrée vérifie lui-même si le bundle doit être reconstruit.
+> Le build doit s'exécuter après chaque mise à jour du code et avant le redémarrage :
+> `npm run build`. Le point d'entrée Passenger ne lance aucune installation ni compilation.
+> La sortie frontend est `public/index.html` à la racine du dépôt.
 
 ---
 
@@ -137,7 +140,8 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 Dans **Plesk → Domaine → Git** :
 1. Coller l'URL du dépôt GitHub
 2. Sélectionner la branche `main`
-3. **Actions de déploiement** — laisser vide (Plesk utilise `npm start` → `node startup.js`)
+3. Après le pull, exécuter `npm run build`, puis redémarrer l'application Node.js.
+   Le build installe pnpm via Corepack (ou `npm exec`) et régénère `dist/` + `public/`.
 
 ### 4. Reverse Proxy
 
@@ -239,8 +243,8 @@ Le frontend React est généré séparément dans `public/` à la racine du proj
 
 ## Ce qui se passe au démarrage du serveur
 
-Au lancement de `node startup.js`, le bundle est vérifié/reconstruit si nécessaire,
-puis `dist/index.cjs` démarre automatiquement les services dans cet ordre :
+Après `npm run build`, `node startup.js` vérifie les fichiers précompilés, puis
+`dist/index.cjs` démarre automatiquement les services dans cet ordre :
 
 1. Connexion à la base de données via `DATABASE_URL`
 2. Migrations SQL appliquées (nouvelles tables uniquement, idempotent)
@@ -252,7 +256,8 @@ puis `dist/index.cjs` démarre automatiquement les services dans cet ordre :
 8. Démarrage de la réconciliation Clapay (intervalle : 5min)
 9. Frontend React servi depuis `public/`
 
-**Aucune étape manuelle nécessaire.**
+Si `dist/index.cjs` ou `public/index.html` manque, le démarrage affiche un diagnostic
+et ne relance pas le build. Exécuter `npm run build`, puis redémarrer.
 
 ---
 
@@ -276,12 +281,13 @@ L'accès admin requiert **deux étapes** de sécurité :
 | Commande | Usage |
 |---|---|
 | `./deploy.sh "msg"` | Build + commit + push en une commande |
+| `npm run build` | Build Plesk : installe le workspace pnpm et génère API + frontend |
 | `pnpm run build` | Build complet (API + frontend) |
 | `pnpm --filter @workspace/db run push` | Appliquer les changements de schéma DB |
 | `pnpm --filter @workspace/scripts run seed` | Remettre les données de démonstration |
 | `pnpm --filter @workspace/api-spec run codegen` | Regénérer les hooks API après modification de openapi.yaml |
 | `node dist/index.cjs` | Démarrer le serveur (production) |
-| `npm start` | Lance `startup.js`, qui charge `dist/index.cjs` |
+| `npm start` | Lance `startup.js`, qui vérifie les artefacts et charge `dist/index.cjs` |
 
 ---
 
@@ -289,6 +295,8 @@ L'accès admin requiert **deux étapes** de sécurité :
 
 | Symptôme | Cause probable | Solution |
 |---|---|---|
+| `pnpm: command not found` pendant le build | Plesk n'expose pas pnpm globalement | Utiliser `npm run build` : le hook `prebuild` utilise Corepack ou `npm exec` avec la version épinglée |
+| HTTP 503 avec fichiers de build absents | Le build de déploiement n'a pas été exécuté | Exécuter `npm run build`, vérifier `public/index.html`, puis redémarrer l'application |
 | Page blanche | `NODE_ENV` non défini ou frontend non buildé | Vérifier `NODE_ENV=production` + que `public/index.html` existe |
 | Erreur base de données | `DATABASE_URL` incorrect | Vérifier la chaîne de connexion PostgreSQL |
 | Port déjà utilisé | Un autre processus utilise le port | Changer `PORT=3001` et mettre à jour le reverse proxy |
