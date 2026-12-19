@@ -926,6 +926,13 @@ function AmoinControlPanel() {
     && (!!data?.readiness.groqKeyConfigured || !!groqApiKeyDraft.trim())
     && !!form?.groqModel.trim()
     && !!data?.readiness.emailConfigured;
+  const monthlyProgress = data?.stats.monthlyProgress;
+  const monthlyTarget = monthlyProgress
+    ? monthlyProgress.campaignExists ? monthlyProgress.total : monthlyProgress.eligibleAccounts
+    : 0;
+  const monthlyPercent = monthlyTarget > 0
+    ? Math.min(100, Math.round((monthlyProgress!.sent / monthlyTarget) * 100))
+    : 0;
   const saveConfig = (config: AmoinConfig, includeDraftKey = true) => {
     saveMutation.mutate({
       config,
@@ -981,6 +988,53 @@ function AmoinControlPanel() {
               <p className="text-lg font-semibold text-white mt-1">{data.stats.activeCampaigns.toLocaleString("fr-FR")}</p>
             </div>
           </div>
+
+          {monthlyProgress && (
+            <div className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-4 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-white">Diffusion mensuelle — {monthlyProgress.month}</p>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    {monthlyProgress.campaignSubject ?? (monthlyProgress.campaignExists
+                      ? "Message de campagne en cours"
+                      : "La campagne sera générée à partir du thème enregistré.")}
+                  </p>
+                </div>
+                <p className="text-sm font-semibold text-violet-200">
+                  {monthlyProgress.sent.toLocaleString("fr-FR")} / {monthlyTarget.toLocaleString("fr-FR")} envoyés
+                </p>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Progression de la diffusion mensuelle d’Amoin"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={monthlyPercent}
+                className="h-2 overflow-hidden rounded-full bg-zinc-800"
+              >
+                <div
+                  className="h-full rounded-full bg-violet-500 transition-all"
+                  style={{ width: `${monthlyPercent}%` }}
+                />
+              </div>
+              <div className="grid gap-2 text-xs text-zinc-400 sm:grid-cols-4">
+                <p>En attente : <strong className="text-white">{monthlyProgress.pending.toLocaleString("fr-FR")}</strong></p>
+                <p>Échecs : <strong className="text-white">{monthlyProgress.failed.toLocaleString("fr-FR")}</strong></p>
+                <p>Stock en attente : <strong className="text-white">{monthlyProgress.pendingBacklog.toLocaleString("fr-FR")}</strong></p>
+                <p>Comptes avec e-mail : <strong className="text-white">{monthlyProgress.eligibleAccounts.toLocaleString("fr-FR")}</strong></p>
+              </div>
+              <div className={cn(
+                "rounded-lg border px-3 py-2 text-xs",
+                monthlyProgress.capacitySufficient
+                  ? "border-green-500/20 bg-green-500/5 text-green-200"
+                  : "border-amber-500/20 bg-amber-500/5 text-amber-200"
+              )}>
+                {monthlyProgress.capacitySufficient
+                  ? `Rythme estimé : ${monthlyProgress.requiredPerDay}/jour. Plafond : ${monthlyProgress.dailyLimit}/jour, sur ${monthlyProgress.daysRemaining} jours restants.`
+                  : `Capacité insuffisante estimée : ${monthlyProgress.requiredPerDay}/jour nécessaires, plafond strict de ${monthlyProgress.dailyLimit}/jour. Les campagnes en attente continueront le mois suivant.`}
+              </div>
+            </div>
+          )}
 
           <div className={cn(
             "rounded-xl border px-3 py-2.5 text-xs",
@@ -1091,7 +1145,7 @@ function AmoinControlPanel() {
                 />
                 Campagne promotionnelle mensuelle
               </label>
-              <p className="text-[11px] leading-relaxed text-zinc-500">Amoin prépare une campagne chaque mois et la distribue par lots quotidiens jusqu’à traiter les destinataires éligibles.</p>
+              <p className="text-[11px] leading-relaxed text-zinc-500">Amoin prépare une campagne chaque mois, ajoute les nouveaux inscrits du mois et distribue les lots 24 h/24. Les utilisateurs désabonnés, bloqués ou sans e-mail valide sont exclus.</p>
               <label className="block text-xs text-zinc-400">
                 Destinataires maximum par jour
                 <input

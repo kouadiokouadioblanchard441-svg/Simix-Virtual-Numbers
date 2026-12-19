@@ -32,3 +32,17 @@ test("the worker and its queued payment retries honor the persisted switches", a
   assert.match(emailManager, /metadata\}->>'source' IS DISTINCT FROM 'amoin'/);
   assert.match(emailManager, /metadata\}->>'type' = 'amoin_payment_followup'/);
 });
+
+test("monthly delivery synchronizes late signups, enforces per-month uniqueness, and keeps the quota global", async () => {
+  const worker = await readFile(new URL("../src/lib/amoin-agent.ts", import.meta.url), "utf8");
+  const emailManager = await readFile(new URL("../src/lib/email-router/manager.ts", import.meta.url), "utf8");
+  assert.match(worker, /async function syncRecentMonthlyCampaignRecipients\(\)/);
+  assert.match(worker, /async function syncMonthlyCampaignRecipients\(/);
+  assert.match(worker, /missingAmoinRecipientIds\(recipients, existingUserIds\)/);
+  assert.match(worker, /lt\(usersTable\.createdAt, nextMonth\)/);
+  assert.match(worker, /sent_monthly_log\.sent_at >= \$\{monthStart\}/);
+  assert.match(worker, /metadata: \{ type: "admin_campaign", campaignId: campaign\.id, source: "amoin", userId \}/);
+  assert.match(worker, /metadata\}->>'type' = 'admin_campaign'/);
+  assert.match(emailManager, /totalRecipients: total/);
+  assert.match(emailManager, /emailCampaignProgressStatus\(\{ pending, failed \}\)/);
+});

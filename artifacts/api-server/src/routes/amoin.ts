@@ -139,7 +139,7 @@ adminRouter.get("/admin/amoin", requireAdmin, async (_req, res): Promise<void> =
   const config = await getConfigValues();
   const [readiness, stats, lastCampaignMonth] = await Promise.all([
     getAmoinReadiness(),
-    getAmoinStats(config.paymentFollowupHours),
+    getAmoinStats(config.paymentFollowupHours, config.monthlyDailyLimit),
     db.select({ value: systemSettingsTable.value })
       .from(systemSettingsTable)
       .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastCampaignMonth))

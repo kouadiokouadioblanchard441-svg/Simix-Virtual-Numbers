@@ -69,7 +69,7 @@ type WorkerConfig = {
 };
 
 type RecipientRow = {
-  id: string | null;
+  id: string;
   email: string;
   fullName: string | null;
 };
@@ -517,7 +517,7 @@ async function syncMonthlyCampaignRecipients(
   }
 }
 
-async function syncCurrentMonthCampaignRecipients(): Promise<void> {
+async function syncRecentMonthlyCampaignRecipients(): Promise<void> {
   if (!await isAmoinEnabled()) return;
   const now = new Date();
   const [syncRow] = await db.select({ value: systemSettingsTable.value })
@@ -525,19 +525,27 @@ async function syncCurrentMonthCampaignRecipients(): Promise<void> {
     .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.lastMonthlyRosterSync))
     .limit(1);
   const lastSync = syncRow?.value ? Date.parse(syncRow.value) : 0;
-  if (Number.isFinite(lastSync) && now.getTime() - lastSync < MONTHLY_ROSTER_SYNC_INTERVAL_MS) return;
+  const lastSyncMonth = Number.isFinite(lastSync) ? campaignMonthKey(new Date(lastSync)) : "";
+  if (
+    Number.isFinite(lastSync)
+    && lastSyncMonth === campaignMonthKey(now)
+    && now.getTime() - lastSync < MONTHLY_ROSTER_SYNC_INTERVAL_MS
+  ) return;
 
+  const previousMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const [campaign] = await db.select().from(emailCampaignsTable)
+  const campaigns = await db.select().from(emailCampaignsTable)
     .where(and(
       eq(emailCampaignsTable.templateType, "amoin_monthly"),
-      gte(emailCampaignsTable.createdAt, monthStart),
+      gte(emailCampaignsTable.createdAt, previousMonthStart),
       lt(emailCampaignsTable.createdAt, nextMonth),
     ))
-    .orderBy(sql`${emailCampaignsTable.createdAt} DESC`)
-    .limit(1);
-  if (campaign) await syncMonthlyCampaignRecipients(campaign);
+    .orderBy(asc(emailCampaignsTable.createdAt));
+  for (const campaign of campaigns) {
+    if (!await isAmoinEnabled()) return;
+    await syncMonthlyCampaignRecipients(campaign);
+  }
 
   await db.insert(systemSettingsTable).values({
     key: AMOIN_SETTING_KEYS.lastMonthlyRosterSync,
@@ -551,8 +559,9 @@ async function syncCurrentMonthCampaignRecipients(): Promise<void> {
 
 async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void> {
   if (!await isAmoinEnabled()) return;
-  await syncCurrentMonthCampaignRecipients();
+  await syncRecentMonthlyCampaignRecipients();
   const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [campaign] = await db
     .select()
@@ -570,8 +579,8 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
     .from(emailQueueTable)
     .where(and(
       gte(emailQueueTable.createdAt, dayStart),
-      sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
       sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+      sql`${emailQueueTable.metadata}->>'type' = 'admin_campaign'`,
     ));
   const [retriedEarlierRow] = await db
     .select({ total: sql<number>`count(distinct ${emailSendLogsTable.queueId})::int` })
@@ -580,8 +589,8 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
     .where(and(
       gte(emailSendLogsTable.attemptedAt, dayStart),
       lt(emailQueueTable.createdAt, dayStart),
-      sql`${emailQueueTable.metadata}->>'campaignId' = ${campaign.id}`,
       sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+      sql`${emailQueueTable.metadata}->>'type' = 'admin_campaign'`,
     ));
   const sentOrQueuedToday = Number(queuedTodayRow?.total ?? 0) + Number(retriedEarlierRow?.total ?? 0);
   const remaining = remainingCampaignDailyAllowance(config.monthlyDailyLimit, sentOrQueuedToday);
@@ -603,6 +612,16 @@ async function dispatchMonthlyCampaignBatch(config: WorkerConfig): Promise<void>
     .where(and(
       eq(emailLogsTable.campaignId, campaign.id),
       eq(emailLogsTable.status, "pending"),
+      sql`NOT EXISTS (
+        SELECT 1
+        FROM email_logs AS sent_monthly_log
+        INNER JOIN email_campaigns AS sent_monthly_campaign
+          ON sent_monthly_campaign.id = sent_monthly_log.campaign_id
+        WHERE sent_monthly_log.user_id = ${emailLogsTable.userId}
+          AND sent_monthly_log.status = 'sent'
+          AND sent_monthly_log.sent_at >= ${monthStart}
+          AND sent_monthly_campaign.template_type = 'amoin_monthly'
+      )`,
     ))
     .orderBy(asc(emailLogsTable.createdAt))
     .limit(Math.min(remaining * 5, 1000));
@@ -861,6 +880,16 @@ export async function getAmoinStats(
       eq(emailCampaignsTable.templateType, "amoin_monthly"),
       eq(emailLogsTable.status, "pending"),
     ));
+  const [sentThisMonth] = await db.select({
+    total: sql<number>`count(distinct ${emailLogsTable.userId})::int`,
+  }).from(emailLogsTable)
+    .innerJoin(emailCampaignsTable, eq(emailLogsTable.campaignId, emailCampaignsTable.id))
+    .where(and(
+      eq(emailCampaignsTable.templateType, "amoin_monthly"),
+      eq(emailLogsTable.status, "sent"),
+      isNotNull(emailLogsTable.userId),
+      gte(emailLogsTable.sentAt, monthStart),
+    ));
   const monthLogStats = monthCampaign
     ? await db.select({
         status: emailLogsTable.status,
@@ -871,12 +900,12 @@ export async function getAmoinStats(
     : [];
   const getStatusCount = (status: string) =>
     Number(monthLogStats.find(row => row.status === status)?.total ?? 0);
-  const sent = getStatusCount("sent");
+  const sent = Number(sentThisMonth?.total ?? 0);
   const monthPending = getStatusCount("pending");
   const failedCount = getStatusCount("failed");
   const total = monthCampaign
     ? monthLogStats.reduce((sum, row) => sum + Number(row.total), 0)
-    : Number(eligible?.total ?? 0);
+    : 0;
   const eligibleAccounts = Number(eligible?.total ?? 0);
   const pendingBacklog = Number(backlog?.total ?? 0);
   const untrackedCurrentRecipients = Math.max(0, eligibleAccounts - total);

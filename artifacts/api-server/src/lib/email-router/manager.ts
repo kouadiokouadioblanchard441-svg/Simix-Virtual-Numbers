@@ -21,6 +21,7 @@ import {
 import { logger } from "../logger";
 import { encrypt, decrypt } from "./crypto";
 import { resolveProviderApiKey } from "./provider-credentials";
+import { emailCampaignProgressStatus } from "../email-campaign-progress";
 import {
   SEND_TIMEOUT_MS,
   CONSECUTIVE_ERROR_THRESHOLD,
@@ -116,7 +117,8 @@ export async function refreshCampaignProgress(campaignId: string): Promise<void>
   await db
     .update(emailCampaignsTable)
     .set({
-      status: pending > 0 ? "pending" : sent === 0 && failed > 0 ? "failed" : "sent",
+      status: emailCampaignProgressStatus({ pending, failed }),
+      totalRecipients: total,
       sentCount: sent,
       failedCount: failed,
       sentAt: pending === 0 ? new Date() : null,

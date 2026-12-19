@@ -371,6 +371,21 @@ export const adminApi = {
       failedRecentDeposits: number;
       activeCampaigns: number;
       latestCampaignAt: string | null;
+      monthlyProgress: {
+        month: string;
+        campaignExists: boolean;
+        campaignSubject: string | null;
+        sent: number;
+        pending: number;
+        failed: number;
+        total: number;
+        eligibleAccounts: number;
+        pendingBacklog: number;
+        daysRemaining: number;
+        requiredPerDay: number;
+        dailyLimit: number;
+        capacitySufficient: boolean;
+      };
     };
     lastCampaignMonth: string | null;
   }>("GET", "/admin/amoin"),

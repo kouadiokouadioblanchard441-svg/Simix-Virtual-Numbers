@@ -86,6 +86,9 @@ que `python3` (Python 3.10 ou plus récent) soit disponible sur l’hôte Plesk.
 Replit ne démarre jamais ce worker et n’envoie aucun e-mail automatique.
 
 Les campagnes mensuelles reprennent leur file chaque jour selon la limite définie.
+Le worker peut envoyer à toute heure (24 h/24) et synchronise périodiquement les
+nouveaux comptes du mois dans la campagne. Le plafond quotidien configuré reste
+strict; le panneau admin affiche si la capacité estimée est insuffisante.
 Les liens de désabonnement sont signés avec `SESSION_SECRET`; les adresses désabonnées
 sont exclues des prochains lots.
 
