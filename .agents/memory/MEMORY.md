@@ -35,3 +35,4 @@
 - [Login lockout policy](login-lockout-policy.md) — lock an account for 10 minutes after its sixth failed password attempt; keep the limit server-side and account-scoped.
 - [Server-side account security](server-account-security.md) — PIN checks, email 2FA, and admin sessions stay server-side; browser state is only a display hint.
 - [Production database connection](runtime-database-connection.md) — use the existing Supabase URL for runtime and migrations; do not require a separate runtime variable.
+- [Visible Turnstile widgets](turnstile-visible-widgets.md) — keep Cloudflare challenges visible on every form already protected by Turnstile; never switch them to invisible.

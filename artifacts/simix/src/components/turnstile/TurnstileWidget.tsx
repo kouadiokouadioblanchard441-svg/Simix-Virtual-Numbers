@@ -15,14 +15,12 @@ declare global {
           "expired-callback"?: () => void;
           "error-callback"?: (errorCode?: string) => void;
           theme?: "light" | "dark" | "auto";
-          size?: "normal" | "compact" | "invisible";
+          size?: "normal" | "compact";
           appearance?: "always" | "execute" | "interaction-only";
-          execution?: "render" | "execute";
         },
       ) => string;
       reset: (widgetId?: string) => void;
       remove: (widgetId?: string) => void;
-      execute: (widgetId?: string) => void;
     };
     onTurnstileLoad?: () => void;
   }
@@ -32,6 +30,8 @@ interface TurnstileWidgetProps {
   action: string;
   refreshKey: number;
   status: TurnstileStatus;
+  size?: "normal" | "compact";
+  theme?: "light" | "dark" | "auto";
   onSuccess: (token: string) => void;
   onExpire: () => void;
   onError: () => void;
@@ -83,12 +83,14 @@ export function TurnstileWidget({
   action,
   refreshKey,
   status,
+  size = "normal",
+  theme = "light",
   onSuccess,
   onExpire,
   onError,
   onStatusChange,
   onRetry,
-  className,
+  className = "flex w-full flex-col items-center gap-2",
 }: TurnstileWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const callbacksRef = useRef({ onSuccess, onExpire, onError, onStatusChange });
@@ -152,16 +154,14 @@ export function TurnstileWidget({
         setWidgetErrorCode(errorCode ?? null);
         callbacksRef.current.onError();
       },
-      theme: "dark",
-      size: "invisible",
-      execution: "execute",
+      theme,
+      size,
     });
-    window.turnstile.execute(widgetId);
 
     return () => {
       window.turnstile?.remove(widgetId);
     };
-  }, [action, refreshKey, scriptReady, siteKey]);
+  }, [action, refreshKey, scriptReady, siteKey, size, theme]);
 
   const message = status === "error" && widgetErrorCode === "110200"
     ? "Ce domaine n’est pas autorisé dans Cloudflare Turnstile. Autorisez l’hôte du site puis réessayez."
@@ -182,7 +182,7 @@ export function TurnstileWidget({
               : null;
 
   return (
-    <div className={className} aria-live="polite">
+    <div className={className} aria-live="polite" data-testid="turnstile-widget">
       <div ref={containerRef} />
       {message && (
         <div className={`flex items-center justify-between gap-3 text-xs ${status === "loading" ? "text-muted-foreground" : "text-amber-300"}`}>

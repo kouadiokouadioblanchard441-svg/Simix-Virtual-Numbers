@@ -294,11 +294,14 @@ export default function Login() {
               action="login_2fa"
               refreshKey={turnstile.refreshKey}
               status={turnstile.status}
+              size="normal"
+              theme="light"
               onSuccess={turnstile.handleSuccess}
               onExpire={turnstile.handleExpire}
               onError={turnstile.handleError}
               onStatusChange={turnstile.handleStatusChange}
               onRetry={turnstile.refresh}
+              className="flex w-full flex-col items-center gap-2"
             />
             <Button
               type="button"
@@ -451,11 +454,14 @@ export default function Login() {
               action="login"
               refreshKey={turnstile.refreshKey}
               status={turnstile.status}
+              size="normal"
+              theme="light"
               onSuccess={turnstile.handleSuccess}
               onExpire={turnstile.handleExpire}
               onError={turnstile.handleError}
               onStatusChange={turnstile.handleStatusChange}
               onRetry={turnstile.refresh}
+              className="flex w-full flex-col items-center gap-2"
             />
             <Button type="submit" className="w-full h-14 rounded-2xl text-base font-semibold bg-gradient-to-r from-violet-600 to-indigo-600 hover:opacity-90 text-white shadow-lg shadow-primary/25" disabled={loginMutation.isPending || !turnstile.token}>
               {loginMutation.isPending ? "Connexion en cours..." : "Se connecter"}
