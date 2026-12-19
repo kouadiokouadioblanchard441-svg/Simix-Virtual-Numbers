@@ -46,3 +46,14 @@ test("monthly delivery synchronizes late signups, enforces per-month uniqueness,
   assert.match(emailManager, /totalRecipients: total/);
   assert.match(emailManager, /emailCampaignProgressStatus\(\{ pending, failed \}\)/);
 });
+
+test("monthly campaign themes are selected and written by Amoin without an admin topic", async () => {
+  const worker = await readFile(new URL("../src/lib/amoin-agent.ts", import.meta.url), "utf8");
+  const route = await readFile(new URL("../src/routes/amoin.ts", import.meta.url), "utf8");
+  const page = await readFile(new URL("../../simix/src/pages/admin/emails.tsx", import.meta.url), "utf8");
+
+  assert.match(worker, /generateDraft\("monthly_campaign", \{\s*month:/);
+  assert.doesNotMatch(worker, /monthlyTopic/);
+  assert.doesNotMatch(route, /monthlyTopic/);
+  assert.doesNotMatch(page, /monthlyTopic|Thème que Groq doit développer/);
+});

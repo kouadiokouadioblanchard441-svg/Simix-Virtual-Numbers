@@ -15,9 +15,14 @@ class AmoinAgentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid_payment_status"):
             build_messages("payment_followup", {"payment_status": "completed"})
 
-    def test_campaign_requires_a_topic(self):
-        with self.assertRaisesRegex(ValueError, "missing_campaign_topic"):
-            build_messages("monthly_campaign", {"topic": " "})
+    def test_campaign_agent_selects_its_own_topic_without_admin_input(self):
+        messages = build_messages("monthly_campaign", {"month": "janvier 2027"})
+
+        self.assertIn("Tu es autonome", messages[0]["content"])
+        self.assertIn("choisis", messages[0]["content"])
+        self.assertIn("fabrique aucun prix", messages[0]["content"])
+        self.assertNotIn("topic", messages[1]["content"])
+        self.assertIn("janvier 2027", messages[1]["content"])
 
     def test_draft_is_plain_text_and_bounded(self):
         draft = validate_draft({

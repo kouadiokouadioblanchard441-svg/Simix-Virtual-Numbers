@@ -31,7 +31,6 @@ const AmoinConfigBody = z.object({
   paymentFollowupHours: z.number().int().min(1).max(72),
   monthlyCampaignsEnabled: z.boolean(),
   monthlyDailyLimit: z.number().int().min(1).max(500),
-  monthlyTopic: z.string().trim().min(8).max(500),
   groqModel: z.string().trim().max(100).optional().default(""),
   groqApiKey: z.string().trim().max(500).optional(),
 }).strict();
@@ -117,7 +116,6 @@ async function getConfigValues(): Promise<{
   paymentFollowupHours: number;
   monthlyCampaignsEnabled: boolean;
   monthlyDailyLimit: number;
-  monthlyTopic: string;
   groqModel: string;
 }> {
   const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, [
@@ -126,7 +124,6 @@ async function getConfigValues(): Promise<{
     AMOIN_SETTING_KEYS.paymentFollowupHours,
     AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
     AMOIN_SETTING_KEYS.monthlyDailyLimit,
-    AMOIN_SETTING_KEYS.monthlyTopic,
     AMOIN_SETTING_KEYS.groqModel,
   ]));
   const values = new Map(rows.map(row => [row.key, row.value]));
@@ -141,7 +138,6 @@ async function getConfigValues(): Promise<{
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).slice(0, 500),
     groqModel: (values.get(AMOIN_SETTING_KEYS.groqModel) ?? AMOIN_DEFAULTS.groqModel).slice(0, 100),
   };
 }
@@ -268,7 +264,6 @@ adminRouter.put("/admin/amoin", requireAdmin, async (req: Request, res: Response
     [AMOIN_SETTING_KEYS.paymentFollowupHours, String(config.paymentFollowupHours), "Délai avant relance d'une recharge en attente"],
     [AMOIN_SETTING_KEYS.monthlyCampaignsEnabled, String(config.monthlyCampaignsEnabled), "Campagnes mensuelles Amoin"],
     [AMOIN_SETTING_KEYS.monthlyDailyLimit, String(config.monthlyDailyLimit), "Nombre maximum de destinataires Amoin par jour"],
-    [AMOIN_SETTING_KEYS.monthlyTopic, config.monthlyTopic, "Thème de la campagne mensuelle Amoin"],
     [AMOIN_SETTING_KEYS.groqModel, config.groqModel.trim(), "Modèle Groq propre à Amoin"],
   ];
 

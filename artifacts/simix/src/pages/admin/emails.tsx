@@ -877,7 +877,6 @@ type AmoinConfig = {
   paymentFollowupHours: number;
   monthlyCampaignsEnabled: boolean;
   monthlyDailyLimit: number;
-  monthlyTopic: string;
   groqModel: string;
 };
 
@@ -1145,7 +1144,7 @@ function AmoinControlPanel() {
                 />
                 Campagne promotionnelle mensuelle
               </label>
-              <p className="text-[11px] leading-relaxed text-zinc-500">Amoin prépare une campagne chaque mois, ajoute les nouveaux inscrits du mois et distribue les lots 24 h/24. Les utilisateurs désabonnés, bloqués ou sans e-mail valide sont exclus.</p>
+              <p className="text-[11px] leading-relaxed text-zinc-500">Amoin choisit elle-même une idée de campagne et rédige l’e-mail chaque mois. Elle peut créer un angle promotionnel, mais ne doit pas inventer de prix, de remise ni de conditions commerciales. Les envois se poursuivent 24 h/24; les utilisateurs désabonnés, bloqués ou sans e-mail valide sont exclus.</p>
               <label className="block text-xs text-zinc-400">
                 Destinataires maximum par jour
                 <input
@@ -1161,18 +1160,6 @@ function AmoinControlPanel() {
             </div>
           </div>
 
-          <label className="block text-xs text-zinc-400">
-            Thème que Groq doit développer
-            <textarea
-              value={form.monthlyTopic}
-              disabled={!form.enabled || !form.monthlyCampaignsEnabled}
-              onChange={event => update("monthlyTopic", event.target.value.slice(0, 500))}
-              maxLength={500}
-              rows={3}
-              className="mt-1.5 block w-full resize-y rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60 disabled:opacity-50"
-            />
-          </label>
-
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-700/40 pt-4">
             <p className="text-[11px] text-zinc-500">
               Dernière campagne : {data.lastCampaignMonth ?? "aucune"}
@@ -1180,7 +1167,7 @@ function AmoinControlPanel() {
             <button
               type="button"
               onClick={() => saveConfig(form)}
-              disabled={saveMutation.isPending || !form.monthlyTopic.trim()}
+              disabled={saveMutation.isPending}
               className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saveMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Settings className="w-4 h-4" />}

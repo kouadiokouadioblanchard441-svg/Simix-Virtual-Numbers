@@ -38,7 +38,6 @@ export const AMOIN_DEFAULTS = {
   paymentFollowupHours: 3,
   monthlyCampaignsEnabled: false,
   monthlyDailyLimit: 10,
-  monthlyTopic: "Présenter les avantages des numéros virtuels et du parrainage Simix",
   groqModel: "",
 } as const;
 
@@ -48,7 +47,6 @@ export const AMOIN_SETTING_KEYS = {
   paymentFollowupHours: "amoin_payment_followup_hours",
   monthlyCampaignsEnabled: "amoin_monthly_campaigns_enabled",
   monthlyDailyLimit: "amoin_monthly_daily_limit",
-  monthlyTopic: "amoin_monthly_topic",
   groqModel: "amoin_groq_model",
   groqApiKeyEncrypted: "amoin_groq_api_key_enc",
   groqApiKeyMasked: "amoin_groq_api_key_masked",
@@ -65,7 +63,6 @@ type WorkerConfig = {
   paymentFollowupHours: number;
   monthlyCampaignsEnabled: boolean;
   monthlyDailyLimit: number;
-  monthlyTopic: string;
 };
 
 type RecipientRow = {
@@ -101,7 +98,6 @@ async function loadSettings(): Promise<WorkerConfig> {
     AMOIN_SETTING_KEYS.paymentFollowupHours,
     AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
     AMOIN_SETTING_KEYS.monthlyDailyLimit,
-    AMOIN_SETTING_KEYS.monthlyTopic,
   ];
   const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, keys));
   const values = new Map(rows.map(row => [row.key, row.value]));
@@ -116,7 +112,6 @@ async function loadSettings(): Promise<WorkerConfig> {
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled), AMOIN_DEFAULTS.monthlyCampaignsEnabled),
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).trim().slice(0, 500),
   };
 }
 
@@ -388,7 +383,6 @@ async function createMonthlyCampaignIfDue(config: WorkerConfig, groq: { apiKey: 
   }
 
   const draft = await generateDraft("monthly_campaign", {
-    topic: config.monthlyTopic,
     month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }),
   }, groq);
   if (!await isAmoinEnabled()) return;

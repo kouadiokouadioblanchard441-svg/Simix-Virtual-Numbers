@@ -143175,7 +143175,6 @@ var AMOIN_DEFAULTS = {
   paymentFollowupHours: 3,
   monthlyCampaignsEnabled: false,
   monthlyDailyLimit: 10,
-  monthlyTopic: "Pr\xE9senter les avantages des num\xE9ros virtuels et du parrainage Simix",
   groqModel: ""
 };
 var AMOIN_SETTING_KEYS = {
@@ -143184,7 +143183,6 @@ var AMOIN_SETTING_KEYS = {
   paymentFollowupHours: "amoin_payment_followup_hours",
   monthlyCampaignsEnabled: "amoin_monthly_campaigns_enabled",
   monthlyDailyLimit: "amoin_monthly_daily_limit",
-  monthlyTopic: "amoin_monthly_topic",
   groqModel: "amoin_groq_model",
   groqApiKeyEncrypted: "amoin_groq_api_key_enc",
   groqApiKeyMasked: "amoin_groq_api_key_masked",
@@ -143211,8 +143209,7 @@ async function loadSettings() {
     AMOIN_SETTING_KEYS.paymentFollowupsEnabled,
     AMOIN_SETTING_KEYS.paymentFollowupHours,
     AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
-    AMOIN_SETTING_KEYS.monthlyDailyLimit,
-    AMOIN_SETTING_KEYS.monthlyTopic
+    AMOIN_SETTING_KEYS.monthlyDailyLimit
   ];
   const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, keys));
   const values = new Map(rows.map((row) => [row.key, row.value]));
@@ -143225,8 +143222,7 @@ async function loadSettings() {
     paymentFollowupsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.paymentFollowupsEnabled), AMOIN_DEFAULTS.paymentFollowupsEnabled),
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: parseBoolean(values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled), AMOIN_DEFAULTS.monthlyCampaignsEnabled),
-    monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).trim().slice(0, 500)
+    monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500)
   };
 }
 async function loadGroqConfig() {
@@ -143435,7 +143431,6 @@ async function createMonthlyCampaignIfDue(config2, groq) {
     return;
   }
   const draft = await generateDraft("monthly_campaign", {
-    topic: config2.monthlyTopic,
     month: now.toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
   }, groq);
   if (!await isAmoinEnabled()) return;
@@ -143859,7 +143854,6 @@ var AmoinConfigBody = external_exports.object({
   paymentFollowupHours: external_exports.number().int().min(1).max(72),
   monthlyCampaignsEnabled: external_exports.boolean(),
   monthlyDailyLimit: external_exports.number().int().min(1).max(500),
-  monthlyTopic: external_exports.string().trim().min(8).max(500),
   groqModel: external_exports.string().trim().max(100).optional().default(""),
   groqApiKey: external_exports.string().trim().max(500).optional()
 }).strict();
@@ -143942,7 +143936,6 @@ async function getConfigValues() {
     AMOIN_SETTING_KEYS.paymentFollowupHours,
     AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
     AMOIN_SETTING_KEYS.monthlyDailyLimit,
-    AMOIN_SETTING_KEYS.monthlyTopic,
     AMOIN_SETTING_KEYS.groqModel
   ]));
   const values = new Map(rows.map((row) => [row.key, row.value]));
@@ -143956,7 +143949,6 @@ async function getConfigValues() {
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).slice(0, 500),
     groqModel: (values.get(AMOIN_SETTING_KEYS.groqModel) ?? AMOIN_DEFAULTS.groqModel).slice(0, 100)
   };
 }
@@ -144061,7 +144053,6 @@ adminRouter.put("/admin/amoin", requireAdmin6, async (req, res) => {
     [AMOIN_SETTING_KEYS.paymentFollowupHours, String(config2.paymentFollowupHours), "D\xE9lai avant relance d'une recharge en attente"],
     [AMOIN_SETTING_KEYS.monthlyCampaignsEnabled, String(config2.monthlyCampaignsEnabled), "Campagnes mensuelles Amoin"],
     [AMOIN_SETTING_KEYS.monthlyDailyLimit, String(config2.monthlyDailyLimit), "Nombre maximum de destinataires Amoin par jour"],
-    [AMOIN_SETTING_KEYS.monthlyTopic, config2.monthlyTopic, "Th\xE8me de la campagne mensuelle Amoin"],
     [AMOIN_SETTING_KEYS.groqModel, config2.groqModel.trim(), "Mod\xE8le Groq propre \xE0 Amoin"]
   ];
   if (groqApiKey) {

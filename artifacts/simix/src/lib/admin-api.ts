@@ -355,7 +355,6 @@ export const adminApi = {
       paymentFollowupHours: number;
       monthlyCampaignsEnabled: boolean;
       monthlyDailyLimit: number;
-      monthlyTopic: string;
       groqModel: string;
     };
     readiness: {
@@ -426,7 +425,6 @@ export const adminApi = {
     paymentFollowupHours: number;
     monthlyCampaignsEnabled: boolean;
     monthlyDailyLimit: number;
-    monthlyTopic: string;
     groqModel: string;
     groqApiKey?: string;
   }) => req<{ success: boolean; config: Omit<typeof data, "groqApiKey">; readiness: {
