@@ -14,10 +14,12 @@ description: How this project (Simix) deploys to Plesk hosting outside Replit â€
 - Plesk Auto-configure can invoke the root `npm run build` without installing workspace-local build dependencies. Before compiling, npm-triggered builds must bootstrap the pinned pnpm workspace with Corepack and include dev dependencies; plain root `npm install` leaves packages such as `esbuild` unavailable.
 - The Plesk deployment build must run `npm run build`; its `prebuild` uses `scripts/ensure-pnpm-build-deps.cjs` to install the pinned pnpm workspace and dev dependencies through Corepack, with an npm-exec fallback if Corepack is missing.
 - Passenger startup must not invoke pnpm or compile the app. It only checks the generated API bundle and root `public/` outputs before launching.
+- Vite 7 requires Node.js 20.19+ or 22.12+; Node 22.18+ is the preferred Plesk runtime. Keep `@babel/core` below 8 because Rollup's Babel plugin requires Babel 7.
+- Verify the Node version printed by the build process itself; the version shown in Plesk's application settings may not match the runtime executing `npm run build`.
 
-**Why:** Plesk's auto-build failed importing `esbuild`, and the Passenger startup path also returned 503 when direct `pnpm` was absent. Rebuilding during startup caused Passenger restart loops to repeat the failing install.
+**Why:** Plesk's auto-build failed importing `esbuild`, the Passenger startup path returned 503 when direct `pnpm` was absent, and Node 21.7.3 failed Vite/Rollup with `ERR_REQUIRE_ESM`. The workspace override allowed Babel 8 even though `@rollup/plugin-babel` requires Babel 7. A Plesk settings response reported Node 26.15.1 while the actual build log printed Node 21.7.3 and continued past the repository's current version guard, indicating the build was using stale or different project/runtime files.
 
-**How to apply:** Keep dependency installation and compilation in the deployment build step; verify `NODE_ENV=production npm run build`, then verify `startup.js` only validates outputs and launches.
+**How to apply:** Keep dependency installation and compilation in the deployment build step; verify `NODE_ENV=production npm run build`, the effective `node -v` in that environment, and `startup.js` only validating outputs and launching. If the build resolves Babel 8 or skips the current Node 21 guard, confirm Plesk pulled the current `pnpm-workspace.yaml`, `pnpm-lock.yaml`, and startup/build scripts.
 
 ## Secrets source of truth
 - Production credentials must be configured in Plesk's Node.js environment settings, not as literal values in source files or `.replit`. Keep code and PM2 configuration limited to reading/pass-through of environment variables.

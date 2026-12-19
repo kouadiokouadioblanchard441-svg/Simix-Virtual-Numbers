@@ -13,7 +13,7 @@
 - [Referral balance isolation & withdrawal reservation](referral-balance-isolation.md) — referral bonuses stay isolated from wallet; withdrawal reserves balance on request, admin reject refunds, guard status transitions with row locks.
 - [Migration source of truth](migration-source-of-truth.md) — lib/db/drizzle/ (+meta/_journal.json) is the real migration source, not the root migrations/ copy; build.mjs copies from lib/db/drizzle to dist; keep both in sync when hand-writing new SQL files.
 - [Email Router Infrastructure](email-router-infra.md) — multi-provider failover system; workers must start at boot; emailProvidersRouter must mount BEFORE adminRouter; SESSION_SECRET is the AES key.
-- [Plesk deployment architecture](plesk-deployment.md) — build with pinned pnpm before Passenger startup; runtime only loads dist/ and root public/, never recompiles.
+- [Plesk deployment architecture](plesk-deployment.md) — use Node 22.18+, keep Babel 7 compatible with Rollup, build before Passenger starts.
 - [Email provider table empty despite valid key](email-provider-empty-table.md) — Resend auto-seed can silently never fire; check email_providers directly and seed manually if empty; resending old queued emails is useless since OTP codes expire in 10min, use resend-otps.ts for fresh codes.
 - [BanffPay collection contract](banffpay-collection-contract.md) — status lookup returns only final status and merchant ID; reconcile against the stored unique reference, and never infer API coverage from pricing.
 - [FeexPay direct Payins](feexpay-direct-payins.md) — card KYB is approved for this shop; PI SPI remains gated on separate FeexPay activation.

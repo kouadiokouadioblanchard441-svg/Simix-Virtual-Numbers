@@ -14,6 +14,7 @@
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
+const { getUnsupportedNodeMessage } = require("./scripts/check-node-version.cjs");
 
 const root = __dirname;
 const PORT = Number(process.env.PORT || 3000);
@@ -191,6 +192,13 @@ function getMissingBuildFiles() {
 }
 
 /* ── VÉRIFICATION ENVIRONNEMENT ────────────────────────────────── */
+const unsupportedNodeMessage = getUnsupportedNodeMessage();
+if (unsupportedNodeMessage) {
+  console.error(`[startup] ${unsupportedNodeMessage}`);
+  startDiagnosticServer([], unsupportedNodeMessage);
+  return;
+}
+
 const missingVars = checkEnv();
 if (missingVars.length > 0) {
   startDiagnosticServer(missingVars, null);

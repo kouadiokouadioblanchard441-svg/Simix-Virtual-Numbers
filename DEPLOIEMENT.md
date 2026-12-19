@@ -21,9 +21,11 @@ et démarre le serveur.
 |---|---|
 | **Application root** | `/` (racine du repo) |
 | **Application startup file** | `startup.js` |
-| **Node.js version** | `20.x` ou supérieur |
+| **Node.js version** | `22.18+` recommandé; `20.19+` en secours — pas la branche 21.x |
 | **Application mode** | `production` |
 
+> **Node 21.x est incompatible avec Vite 7.** Choisir Node 22.18+ dans Plesk
+> (Node 20.19+ est également pris en charge).
 > Le build doit s'exécuter après chaque mise à jour du code et avant le redémarrage :
 > `npm run build`. Le point d'entrée Passenger ne lance aucune installation ni compilation.
 > La sortie frontend est `public/index.html` à la racine du dépôt.

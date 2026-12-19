@@ -24,7 +24,7 @@ git clone https://github.com/VOTRE_REPO/simix.git /var/www/simix
 | Application Root       | `/var/www/simix`        |
 | Application Startup File | `startup.js`          |
 | Application Mode       | `production`            |
-| Node.js version        | `20.x` ou plus récent   |
+| Node.js version        | `22.18+` recommandé; `20.19+` compatible (pas 21.x) |
 
 ### 3. Variables d'environnement (Plesk → Node.js → Environment Variables)
 

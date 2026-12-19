@@ -3,10 +3,16 @@
 const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
+const { getUnsupportedNodeMessage } = require("./check-node-version.cjs");
 const packageJson = require(path.join(root, "package.json"));
 const userAgent = process.env.npm_config_user_agent ?? "";
 const execPath = process.env.npm_execpath ?? "";
 const isPnpm = userAgent.startsWith("pnpm/") || /(?:^|[/\\])pnpm(?:\.cjs)?$/.test(execPath);
+
+const unsupportedNodeMessage = getUnsupportedNodeMessage();
+if (unsupportedNodeMessage) {
+  throw new Error(unsupportedNodeMessage);
+}
 
 if (isPnpm) {
   process.exit(0);
