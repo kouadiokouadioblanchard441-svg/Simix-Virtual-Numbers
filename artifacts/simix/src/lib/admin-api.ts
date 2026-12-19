@@ -389,6 +389,37 @@ export const adminApi = {
     };
     lastCampaignMonth: string | null;
   }>("GET", "/admin/amoin"),
+  getAmoinFollowups: (params?: { limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit) q.set("limit", String(params.limit));
+    if (params?.offset !== undefined) q.set("offset", String(params.offset));
+    return req<{
+      followups: Array<{
+        id: string;
+        email: string;
+        subject: string;
+        status: string;
+        attempts: number;
+        createdAt: string;
+        sentAt: string | null;
+        nextRetryAt: string | null;
+        fullName: string | null;
+        transactionId: string | null;
+        transactionStatus: string | null;
+        transactionAmount: number | null;
+        transactionCreatedAt: string | null;
+        latestAttempt: {
+          queueId: string | null;
+          attemptedAt: string;
+          status: string;
+        } | null;
+      }>;
+      total: number;
+      limit: number;
+      offset: number;
+      hasMore: boolean;
+    }>("GET", `/admin/amoin/followups?${q}`);
+  },
   updateAmoinConfig: (data: {
     enabled: boolean;
     paymentFollowupsEnabled: boolean;

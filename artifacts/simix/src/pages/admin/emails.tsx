@@ -1193,6 +1193,157 @@ function AmoinControlPanel() {
   );
 }
 
+function formatAmoinHistoryDate(value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "—"
+    : date.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+
+function AmoinFollowupHistory() {
+  const {
+    data,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+    refetch,
+  } = useInfiniteQuery({
+    queryKey: ["amoin-followup-history"],
+    queryFn: ({ pageParam }) => adminApi.getAmoinFollowups({ limit: 25, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: lastPage => lastPage.hasMore
+      ? lastPage.offset + lastPage.followups.length
+      : undefined,
+    refetchInterval: 30000,
+  });
+  const followups = data?.pages.flatMap(page => page.followups) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-zinc-700/40 bg-zinc-800/40">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-700/40 px-5 py-4">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Clock className="h-4 w-4 text-violet-400" />
+            Historique des relances de recharge
+          </h3>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            État des e-mails envoyés, en attente ou en échec, avec le dépôt concerné.
+          </p>
+        </div>
+        <span className="shrink-0 text-xs text-zinc-500">{total.toLocaleString("fr-FR")} relance(s)</span>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-8">
+          <Loader2 className="h-5 w-5 animate-spin text-violet-400" />
+        </div>
+      ) : isError ? (
+        <div className="py-8 text-center text-sm text-red-300" role="alert">
+          Impossible de charger l’historique des relances.
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="ml-2 underline hover:text-red-200"
+          >
+            Réessayer
+          </button>
+        </div>
+      ) : followups.length === 0 ? (
+        <div className="py-9 text-center">
+          <Mail className="mx-auto mb-2 h-7 w-7 text-zinc-600" />
+          <p className="text-sm text-zinc-400">Aucune relance de paiement enregistrée</p>
+          <p className="mt-1 text-xs text-zinc-600">Les prochains envois d’Amoin apparaîtront ici.</p>
+        </div>
+      ) : (
+        <>
+          <div className="divide-y divide-zinc-700/30">
+            {followups.map(item => {
+              const status = item.status === "sent"
+                ? { label: "Envoyé", icon: CheckCircle2, className: "text-green-300 bg-green-500/10 border-green-500/20" }
+                : item.status === "failed"
+                  ? { label: "Échec définitif", icon: XCircle, className: "text-red-300 bg-red-500/10 border-red-500/20" }
+                  : item.status === "processing"
+                    ? { label: "En cours", icon: Loader2, className: "text-violet-300 bg-violet-500/10 border-violet-500/20" }
+                    : item.status === "cancelled"
+                      ? { label: "Annulé", icon: XCircle, className: "text-zinc-300 bg-zinc-500/10 border-zinc-500/20" }
+                      : { label: "En attente", icon: Clock, className: "text-amber-200 bg-amber-500/10 border-amber-500/20" };
+              const StatusIcon = status.icon;
+              const transactionStatus = item.transactionStatus === "completed"
+                ? "confirmé"
+                : item.transactionStatus === "failed"
+                  ? "échoué"
+                  : item.transactionStatus === "pending"
+                    ? "en attente"
+                    : item.transactionStatus ?? "indisponible";
+
+              return (
+                <article key={item.id} className="space-y-2 px-4 py-3 sm:px-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-white">
+                        {item.fullName || item.email}
+                      </p>
+                      <p className="truncate text-xs text-zinc-500">{item.email}</p>
+                    </div>
+                    <span className={cn(
+                      "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-medium",
+                      status.className,
+                    )}>
+                      <StatusIcon className={cn("h-3 w-3", item.status === "processing" && "animate-spin")} />
+                      {status.label}
+                    </span>
+                  </div>
+                  <p className="text-xs text-zinc-300">{item.subject}</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-zinc-500">
+                    <span>
+                      Dépôt : {item.transactionId ? item.transactionId.slice(0, 8) : "introuvable"}
+                      {" · "}{transactionStatus}
+                    </span>
+                    {item.transactionAmount !== null && (
+                      <span>{item.transactionAmount.toLocaleString("fr-FR")} FCFA</span>
+                    )}
+                    <span>Mis en file : {formatAmoinHistoryDate(item.createdAt)}</span>
+                    {item.sentAt && <span>Envoyé : {formatAmoinHistoryDate(item.sentAt)}</span>}
+                    {item.latestAttempt && (
+                      <span>
+                        Dernier essai : {formatAmoinHistoryDate(item.latestAttempt.attemptedAt)}
+                        {" · "}{item.attempts} tentative(s)
+                        {item.latestAttempt.status === "failure" ? " · échec" : ""}
+                      </span>
+                    )}
+                    {!item.sentAt && item.nextRetryAt && (
+                      <span>Nouvel essai prévu : {formatAmoinHistoryDate(item.nextRetryAt)}</span>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-zinc-700/30 bg-zinc-800/30 px-4 py-3 sm:px-5">
+            <span className="text-[10px] text-zinc-500">
+              {followups.length.toLocaleString("fr-FR")} sur {total.toLocaleString("fr-FR")} affichées
+            </span>
+            {hasNextPage && (
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                disabled={isFetchingNextPage}
+                className="text-xs font-medium text-violet-300 hover:text-violet-200 disabled:opacity-50"
+              >
+                {isFetchingNextPage ? "Chargement…" : "Charger les suivantes"}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function AdminEmails() {
   return (
     <AdminGuard>
@@ -1210,6 +1361,7 @@ export default function AdminEmails() {
 
           <EmailProviderWarning />
           <AmoinControlPanel />
+          <AmoinFollowupHistory />
           <StatsSection />
           <ComposeForm />
           <CampaignsList />

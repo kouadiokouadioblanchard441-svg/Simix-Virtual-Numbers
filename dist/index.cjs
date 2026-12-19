@@ -143863,6 +143863,10 @@ var AmoinConfigBody = external_exports.object({
   groqModel: external_exports.string().trim().max(100).optional().default(""),
   groqApiKey: external_exports.string().trim().max(500).optional()
 }).strict();
+var AmoinFollowupsQuery = external_exports.object({
+  limit: external_exports.coerce.number().int().min(1).max(100).default(25),
+  offset: external_exports.coerce.number().int().min(0).max(1e6).default(0)
+});
 function setNoIndexHeaders(res) {
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("Cache-Control", "no-store");
@@ -143968,6 +143972,57 @@ adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
     readiness,
     stats,
     lastCampaignMonth: lastCampaignMonth[0]?.value ?? null
+  });
+});
+adminRouter.get("/admin/amoin/followups", requireAdmin6, async (req, res) => {
+  const parsed = AmoinFollowupsQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Param\xE8tres d\u2019historique invalides." });
+    return;
+  }
+  const { limit, offset } = parsed.data;
+  const where = and(
+    sql`${emailQueueTable.metadata}->>'source' = 'amoin'`,
+    sql`${emailQueueTable.metadata}->>'type' = 'amoin_payment_followup'`
+  );
+  const [totalRow] = await db.select({ total: count() }).from(emailQueueTable).where(where);
+  const rows = await db.select({
+    id: emailQueueTable.id,
+    email: emailQueueTable.toEmail,
+    subject: emailQueueTable.subject,
+    status: emailQueueTable.status,
+    attempts: emailQueueTable.attempts,
+    createdAt: emailQueueTable.createdAt,
+    sentAt: emailQueueTable.sentAt,
+    nextRetryAt: emailQueueTable.nextRetryAt,
+    fullName: usersTable.fullName,
+    transactionId: transactionsTable.id,
+    transactionStatus: transactionsTable.status,
+    transactionAmount: transactionsTable.amount,
+    transactionCreatedAt: transactionsTable.createdAt
+  }).from(emailQueueTable).leftJoin(usersTable, sql`${usersTable.id}::text = ${emailQueueTable.metadata}->>'userId'`).leftJoin(transactionsTable, sql`${transactionsTable.id}::text = ${emailQueueTable.metadata}->>'transactionId'`).where(where).orderBy(desc(emailQueueTable.createdAt), desc(emailQueueTable.id)).limit(limit).offset(offset);
+  const queueIds = rows.map((row) => row.id);
+  const attempts = queueIds.length > 0 ? await db.select({
+    queueId: emailSendLogsTable.queueId,
+    attemptedAt: emailSendLogsTable.attemptedAt,
+    status: emailSendLogsTable.status
+  }).from(emailSendLogsTable).where(inArray(emailSendLogsTable.queueId, queueIds)).orderBy(desc(emailSendLogsTable.attemptedAt), desc(emailSendLogsTable.id)) : [];
+  const latestAttemptByQueue = /* @__PURE__ */ new Map();
+  for (const attempt of attempts) {
+    if (attempt.queueId && !latestAttemptByQueue.has(attempt.queueId)) {
+      latestAttemptByQueue.set(attempt.queueId, attempt);
+    }
+  }
+  const total = Number(totalRow?.total ?? 0);
+  res.json({
+    followups: rows.map((row) => ({
+      ...row,
+      latestAttempt: latestAttemptByQueue.get(row.id) ?? null
+    })),
+    total,
+    limit,
+    offset,
+    hasMore: offset + rows.length < total
   });
 });
 adminRouter.put("/admin/amoin", requireAdmin6, async (req, res) => {
