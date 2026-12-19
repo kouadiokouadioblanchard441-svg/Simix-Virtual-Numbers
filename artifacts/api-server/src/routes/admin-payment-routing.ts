@@ -3,6 +3,7 @@
  * All routes: /api/admin/payment-routing/*
  */
 import { Router, type IRouter, type Request, type Response } from "express";
+import { z } from "zod";
 import { eq, desc, and, asc, count, gte, sql } from "drizzle-orm";
 import {
   db,
@@ -23,6 +24,24 @@ import {
 
 const router: IRouter = Router();
 router.use(requireAdminJwt);
+const RouteIdParams = z.object({ id: z.string().uuid() }).strict();
+const CountryRouteQuery = z.object({
+  country: z.string().regex(/^[a-z]{2}$/i).optional(),
+  operator: z.string().trim().max(80).optional(),
+  type: z.enum(["deposit", "withdrawal"]).optional(),
+}).strict();
+const GatewayRouteAssignment = z.object({
+  countryCode: z.string().trim().regex(/^[a-z]{2}$/i),
+  operatorSlug: z.string().trim().min(1).max(80),
+  transactionType: z.enum(["deposit", "withdrawal"]).optional(),
+  primaryGatewayId: z.string().uuid().nullable().optional(),
+  secondaryGatewayId: z.string().uuid().nullable().optional(),
+  tertiaryGatewayId: z.string().uuid().nullable().optional(),
+  active: z.boolean().optional(),
+  maintenanceMode: z.boolean().optional(),
+  maintenanceMessage: z.string().max(500).nullable().optional(),
+  notes: z.string().max(2_000).nullable().optional(),
+}).strict();
 
 function requireAdmin(req: Request, res: Response, next: () => void): void {
   if (req.adminPayload) { next(); return; }
@@ -559,9 +578,9 @@ router.post("/admin/payment-routing/gateways/:id/test", requireAdmin, async (req
    ═══════════════════════════════════════════════════════ */
 
 router.get("/admin/payment-routing/routes", requireAdmin, async (req: Request, res: Response): Promise<void> => {
-  const countryCode = req.query.country as string | undefined;
-  const operatorSlug = req.query.operator as string | undefined;
-  const type = req.query.type as string | undefined;
+  const parsed = CountryRouteQuery.safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({ error: "Filtres invalides." }); return; }
+  const { country: countryCode, operator: operatorSlug, type } = parsed.data;
 
   const routes = await db.select().from(paymentRoutesTable).orderBy(
     asc(paymentRoutesTable.countryCode),
@@ -599,15 +618,13 @@ router.get("/admin/payment-routing/routes", requireAdmin, async (req: Request, r
 });
 
 router.post("/admin/payment-routing/routes", requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  const parsed = GatewayRouteAssignment.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Configuration de route invalide." }); return; }
   const {
     countryCode, operatorSlug, transactionType,
     primaryGatewayId, secondaryGatewayId, tertiaryGatewayId,
     active, maintenanceMode, maintenanceMessage, notes,
-  } = req.body as {
-    countryCode: string; operatorSlug: string; transactionType?: string;
-    primaryGatewayId?: string; secondaryGatewayId?: string; tertiaryGatewayId?: string;
-    active?: boolean; maintenanceMode?: boolean; maintenanceMessage?: string; notes?: string;
-  };
+  } = parsed.data;
 
   if (!countryCode?.trim() || !operatorSlug?.trim()) {
     res.status(400).json({ error: "Pays et opérateur requis" });
@@ -651,13 +668,17 @@ router.post("/admin/payment-routing/routes", requireAdmin, async (req: Request, 
 
 /* ── Upsert route — create or update for a country+operator+type ─── */
 router.post("/admin/payment-routing/routes/upsert", requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  const parsed = GatewayRouteAssignment.omit({
+    active: true,
+    maintenanceMode: true,
+    maintenanceMessage: true,
+    notes: true,
+  }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Configuration de route invalide." }); return; }
   const {
     countryCode, operatorSlug, transactionType = "deposit",
     primaryGatewayId, secondaryGatewayId, tertiaryGatewayId,
-  } = req.body as {
-    countryCode: string; operatorSlug: string; transactionType?: string;
-    primaryGatewayId?: string | null; secondaryGatewayId?: string | null; tertiaryGatewayId?: string | null;
-  };
+  } = parsed.data;
 
   if (!countryCode?.trim() || !operatorSlug?.trim()) {
     res.status(400).json({ error: "Pays et opérateur requis" });

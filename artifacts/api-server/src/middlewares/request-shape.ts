@@ -74,7 +74,8 @@ export const validateApiInputShape: RequestHandler = (req, res, next) => {
   }
 
   const queryError = getInputShapeError(req.query, MAX_QUERY_STRING_LENGTH);
-  if (queryError) {
+  const paramsError = getInputShapeError(req.params, 512);
+  if (queryError || paramsError) {
     res.status(400).json({ error: "Paramètres de requête invalides." });
     return;
   }

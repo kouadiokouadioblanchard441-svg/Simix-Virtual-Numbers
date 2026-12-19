@@ -28,7 +28,8 @@ if (process.env.FEEXPAY_CARD_ENABLED === undefined) {
 
 /* ── Variables d'environnement requises ────────────────────────── */
 const REQUIRED_ENV = [
-  { key: "DATABASE_URL",     label: "URL de la base de données PostgreSQL",  example: "postgresql://<host>:5432/<database>" },
+  { key: "APP_DATABASE_URL", label: "URL PostgreSQL du rôle applicatif limité", example: "postgresql://<app-user>:<password>@<host>:5432/<database>" },
+  { key: "DATABASE_URL",     label: "URL PostgreSQL propriétaire pour les migrations", example: "postgresql://<migration-user>:<password>@<host>:5432/<database>" },
   { key: "SESSION_SECRET",   label: "Clé secrète pour les sessions",          example: "une-longue-chaine-aleatoire-de-32-caracteres" },
   { key: "ADMIN_JWT_SECRET", label: "Clé secrète JWT pour l'admin",           example: "une-autre-longue-chaine-aleatoire" },
   { key: "ENCRYPTION_KEY",    label: "Clé stable de chiffrement des identifiants fournisseurs", example: "une-clé aléatoire stable configurée dans Plesk" },
@@ -121,7 +122,8 @@ function startDiagnosticServer(missing, buildError) {
     <table>
       <thead><tr><th>Variable</th><th>Valeur</th></tr></thead>
       <tbody>
-        <tr><td><code>DATABASE_URL</code></td><td>URL PostgreSQL de votre base de données (ex: chez Supabase)</td></tr>
+        <tr><td><code>APP_DATABASE_URL</code></td><td>URL Supabase du rôle applicatif limité (connexion du serveur)</td></tr>
+        <tr><td><code>DATABASE_URL</code></td><td>URL Supabase propriétaire réservée aux migrations</td></tr>
         <tr><td><code>SESSION_SECRET</code></td><td>Chaine aléatoire longue (ex: générez avec <code>openssl rand -hex 32</code>)</td></tr>
         <tr><td><code>ADMIN_JWT_SECRET</code></td><td>Autre chaine aléatoire longue pour le panneau admin</td></tr>
         <tr><td><code>APP_URL</code></td><td><code>https://simix.site</code></td></tr>

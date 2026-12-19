@@ -3,6 +3,7 @@
  * Protected by requireAdmin middleware
  */
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
+import { z } from "zod";
 import { eq, desc, asc, count, and, gte, sql } from "drizzle-orm";
 import {
   db,
@@ -18,6 +19,31 @@ import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { decrypt, encrypt, maskApiKey } from "../lib/email-router/crypto";
 
 const router: IRouter = Router();
+const SupportListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  status: z.enum(["active", "takeover", "resolved"]).optional(),
+  search: z.string().trim().max(120).optional(),
+}).strict();
+const ConversationIdParams = z.object({ id: z.string().uuid() }).strict();
+const AdminReplyBody = z.object({
+  content: z.string().max(10_000).optional(),
+  imageData: z.string().max(7_000_000).optional(),
+}).strict();
+const ConversationStatusBody = z.object({
+  status: z.enum(["active", "takeover", "resolved"]).optional(),
+  isHumanTakeover: z.boolean().optional(),
+  agentNote: z.string().max(2_000).nullable().optional(),
+  priority: z.enum(["urgent", "high", "normal"]).optional(),
+}).strict();
+const KnowledgeBody = z.object({
+  category: z.string().trim().max(80).optional(),
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().min(1).max(50_000),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(-1_000_000).max(1_000_000).optional(),
+}).strict();
+const KnowledgeUpdateBody = KnowledgeBody.partial().strict();
 
 /* JWT must be verified first on all admin support routes */
 router.use(requireAdminJwt);
@@ -74,10 +100,9 @@ const DEFAULT_AI_CONFIG: Array<{ key: string; value: string; label: string; grou
 /* ─── CONVERSATIONS ───────────────────────────────────────── */
 
 router.get("/admin/support/conversations", requireAdmin, async (req, res): Promise<void> => {
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const offset = Number(req.query.offset) || 0;
-  const status = req.query.status as string | undefined;
-  const search = req.query.search as string | undefined;
+  const parsed = SupportListQuery.safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({ error: "Paramètres de recherche invalides." }); return; }
+  const { limit, offset, status, search } = parsed.data;
 
   const where = status ? eq(supportConversationsTable.status, status) : undefined;
 
@@ -111,7 +136,9 @@ router.get("/admin/support/conversations", requireAdmin, async (req, res): Promi
 });
 
 router.get("/admin/support/conversations/:id/messages", requireAdmin, async (req, res): Promise<void> => {
-  const { id } = req.params as Record<string, string>;
+  const parsed = ConversationIdParams.safeParse(req.params);
+  if (!parsed.success) { res.status(400).json({ error: "Identifiant invalide." }); return; }
+  const { id } = parsed.data;
   const msgs = await db
     .select()
     .from(supportMessagesTable)
@@ -121,8 +148,11 @@ router.get("/admin/support/conversations/:id/messages", requireAdmin, async (req
 });
 
 router.post("/admin/support/conversations/:id/messages", requireAdmin, async (req, res): Promise<void> => {
-  const { id } = req.params as Record<string, string>;
-  const { content, imageData } = req.body as { content: string; imageData?: string };
+  const parsedParams = ConversationIdParams.safeParse(req.params);
+  const parsedBody = AdminReplyBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) { res.status(400).json({ error: "Message ou identifiant invalide." }); return; }
+  const { id } = parsedParams.data;
+  const { content, imageData } = parsedBody.data;
   if (!content?.trim() && !imageData) { res.status(400).json({ error: "Message requis" }); return; }
 
   const [conv] = await db.select().from(supportConversationsTable).where(eq(supportConversationsTable.id, id)).limit(1);
@@ -145,13 +175,11 @@ router.post("/admin/support/conversations/:id/messages", requireAdmin, async (re
 });
 
 router.put("/admin/support/conversations/:id/status", requireAdmin, async (req, res): Promise<void> => {
-  const { id } = req.params as Record<string, string>;
-  const { status, isHumanTakeover, agentNote, priority } = req.body as {
-    status?: string;
-    isHumanTakeover?: boolean;
-    agentNote?: string;
-    priority?: string;
-  };
+  const parsedParams = ConversationIdParams.safeParse(req.params);
+  const parsedBody = ConversationStatusBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) { res.status(400).json({ error: "Paramètres de conversation invalides." }); return; }
+  const { id } = parsedParams.data;
+  const { status, isHumanTakeover, agentNote, priority } = parsedBody.data;
 
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (status !== undefined) updates.status = status;
@@ -165,7 +193,9 @@ router.put("/admin/support/conversations/:id/status", requireAdmin, async (req, 
 });
 
 router.delete("/admin/support/conversations/:id", requireAdmin, async (req, res): Promise<void> => {
-  const { id } = req.params as Record<string, string>;
+  const parsed = ConversationIdParams.safeParse(req.params);
+  if (!parsed.success) { res.status(400).json({ error: "Identifiant invalide." }); return; }
+  const { id } = parsed.data;
   await db.delete(supportConversationsTable).where(eq(supportConversationsTable.id, id));
   res.json({ success: true });
 });
@@ -213,14 +243,9 @@ router.get("/admin/support/knowledge", requireAdmin, async (req, res): Promise<v
 });
 
 router.post("/admin/support/knowledge", requireAdmin, async (req, res): Promise<void> => {
-  const { category, title, content, isActive, sortOrder } = req.body as {
-    category: string;
-    title: string;
-    content: string;
-    isActive?: boolean;
-    sortOrder?: number;
-  };
-  if (!title?.trim() || !content?.trim()) { res.status(400).json({ error: "Titre et contenu requis" }); return; }
+  const parsed = KnowledgeBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Titre et contenu requis" }); return; }
+  const { category, title, content, isActive, sortOrder } = parsed.data;
 
   const [entry] = await db.insert(aiKnowledgeBaseTable).values({
     category: category || "general",
@@ -234,14 +259,11 @@ router.post("/admin/support/knowledge", requireAdmin, async (req, res): Promise<
 });
 
 router.put("/admin/support/knowledge/:id", requireAdmin, async (req, res): Promise<void> => {
-  const { id } = req.params as Record<string, string>;
-  const { category, title, content, isActive, sortOrder } = req.body as {
-    category?: string;
-    title?: string;
-    content?: string;
-    isActive?: boolean;
-    sortOrder?: number;
-  };
+  const parsedParams = ConversationIdParams.safeParse(req.params);
+  const parsedBody = KnowledgeUpdateBody.safeParse(req.body);
+  if (!parsedParams.success || !parsedBody.success) { res.status(400).json({ error: "Entrée de base de connaissances invalide." }); return; }
+  const { id } = parsedParams.data;
+  const { category, title, content, isActive, sortOrder } = parsedBody.data;
 
   const updates: Record<string, unknown> = {};
   if (category !== undefined) updates.category = category;

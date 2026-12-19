@@ -1,7 +1,7 @@
 import path from "node:path";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import app from "./app";
-import { db, systemSettingsTable } from "@workspace/db";
+import { db, migrationDb, systemSettingsTable } from "@workspace/db";
 import { logger } from "./lib/logger";
 import { startFiveSimPoller } from "./lib/fivesim-poller";
 import { emailService } from "./lib/email-service";
@@ -38,7 +38,7 @@ async function start(): Promise<void> {
 
   if (!isReplitDevEnvironment) try {
     logger.info({ migrationsFolder }, "[startup] Running database migrations…");
-    await migrate(db, { migrationsFolder });
+    await migrate(migrationDb, { migrationsFolder });
     logger.info("[startup] Database migrations applied ✓");
   } catch (err) {
     /* Non-fatal: tables may already exist (e.g. after drizzle-kit push).
