@@ -143161,7 +143161,7 @@ var AMOIN_SETTING_KEYS = {
   lastCampaignMonth: "amoin_last_monthly_campaign_month",
   lastCampaignAttempt: "amoin_last_monthly_campaign_attempt_at"
 };
-var AMOIN_INTRODUCTION = "Je suis Amoin, l\u2019assistante IA du service des ressources humaines de Simix.";
+var AMOIN_INTRODUCTION = "Je suis Amoin, responsable des ressources humaines chez Simix.";
 var AMOIN_SIGNATURE = "Amoin\nService des ressources humaines \u2014 Simix";
 var workerTimer = null;
 var cycleRunning = false;

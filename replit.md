@@ -77,7 +77,7 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 ## Amoin email agent
 
 - Amoin stores its Groq key encrypted in `system_settings` using the shared `ENCRYPTION_KEY`; its model comes from Admin → Support AI. It sends only through the central email provider manager.
-- Each Amoin email introduces her as “l’assistante IA du service des ressources humaines de Simix”; keep the role transparent and the French tone professional.
+- Each Amoin email introduces her as “responsable des ressources humaines chez Simix”; keep the French tone professional.
 - The autonomous worker runs only in the elected Plesk production process; Replit preview must never start its background sender.
 - Keep the agent disabled by default. Admin → Email Campaigns controls deposit follow-ups, the pending-payment delay, the monthly campaign topic, and the daily recipient limit.
 - The Python copywriter is invoked with a minimal environment and receives its Groq request over stdin; never pass database credentials to the Python process or log prompts, keys, or provider response bodies.

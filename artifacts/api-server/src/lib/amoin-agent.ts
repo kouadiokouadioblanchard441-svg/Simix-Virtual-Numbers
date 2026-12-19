@@ -69,7 +69,7 @@ type RecipientRow = {
   fullName: string | null;
 };
 
-const AMOIN_INTRODUCTION = "Je suis Amoin, l’assistante IA du service des ressources humaines de Simix.";
+const AMOIN_INTRODUCTION = "Je suis Amoin, responsable des ressources humaines chez Simix.";
 const AMOIN_SIGNATURE = "Amoin\nService des ressources humaines — Simix";
 
 let workerTimer: ReturnType<typeof setInterval> | null = null;
