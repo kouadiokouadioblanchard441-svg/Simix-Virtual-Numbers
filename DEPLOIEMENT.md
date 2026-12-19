@@ -76,10 +76,10 @@ EMAIL_FROM=noreply@votredomaine.com
 
 #### Agent Amoin
 
-Amoin est désactivé par défaut. Après déploiement de la migration, configurez le
-modèle Groq dans **Administration → Support IA**, enregistrez la clé Groq chiffrée
-dans **Administration → Campagnes Email → Agent Amoin**, activez un fournisseur
-e-mail, puis réglez l’agent et sa limite quotidienne dans ce même panneau.
+Amoin est désactivé par défaut. Après déploiement de la migration, configurez son
+token Groq et son modèle indépendamment de SIMIA dans
+**Administration → Campagnes Email → Agent Amoin**, activez un fournisseur e-mail,
+puis réglez l’agent et sa limite quotidienne dans ce même panneau.
 `ENCRYPTION_KEY` doit être identique dans les environnements qui partagent la base.
 Le worker Python tourne uniquement sur le processus Plesk élu comme leader. Il faut
 que `python3` (Python 3.10 ou plus récent) soit disponible sur l’hôte Plesk. L’aperçu
@@ -125,7 +125,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ```
 
-> **Note :** Les clés des passerelles de paiement supplémentaires (Clapay, etc.) et les clés IA (OpenAI, Gemini) se configurent directement depuis le **panel admin** → Fournisseurs / Support IA. Pas besoin de les mettre dans les variables d'environnement.
+> **Note :** Les clés des passerelles de paiement supplémentaires (Clapay, etc.) et les clés IA (OpenAI, Gemini) se configurent depuis le panneau d’administration. Le token et le modèle Groq d’Amoin se règlent séparément dans **Campagnes Email → Agent Amoin**; ils ne partagent pas la configuration IA de SIMIA.
 
 ---
 

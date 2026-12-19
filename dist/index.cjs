@@ -143147,7 +143147,8 @@ var AMOIN_DEFAULTS = {
   paymentFollowupHours: 3,
   monthlyCampaignsEnabled: false,
   monthlyDailyLimit: 10,
-  monthlyTopic: "Pr\xE9senter les avantages des num\xE9ros virtuels et du parrainage Simix"
+  monthlyTopic: "Pr\xE9senter les avantages des num\xE9ros virtuels et du parrainage Simix",
+  groqModel: ""
 };
 var AMOIN_SETTING_KEYS = {
   enabled: "amoin_enabled",
@@ -143156,6 +143157,7 @@ var AMOIN_SETTING_KEYS = {
   monthlyCampaignsEnabled: "amoin_monthly_campaigns_enabled",
   monthlyDailyLimit: "amoin_monthly_daily_limit",
   monthlyTopic: "amoin_monthly_topic",
+  groqModel: "amoin_groq_model",
   groqApiKeyEncrypted: "amoin_groq_api_key_enc",
   groqApiKeyMasked: "amoin_groq_api_key_masked",
   lastCampaignMonth: "amoin_last_monthly_campaign_month",
@@ -143197,7 +143199,7 @@ async function loadGroqConfig() {
   if (!process.env["ENCRYPTION_KEY"]) return null;
   const [keyRow, modelRow] = await Promise.all([
     db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyEncrypted)).limit(1),
-    db.select({ value: aiSupportConfigTable.value }).from(aiSupportConfigTable).where(eq(aiSupportConfigTable.key, "groq_model")).limit(1)
+    db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqModel)).limit(1)
   ]);
   const apiKey = decrypt(keyRow[0]?.value ?? "");
   const model = modelRow[0]?.value?.trim() ?? "";
@@ -143600,16 +143602,18 @@ function startAmoinAgentWorker() {
   workerTimer.unref?.();
 }
 async function getAmoinReadiness() {
-  const [groq, modelRows, maskedRows, activeProviders] = await Promise.all([
-    loadGroqConfig(),
-    db.select({ value: aiSupportConfigTable.value }).from(aiSupportConfigTable).where(eq(aiSupportConfigTable.key, "groq_model")).limit(1),
+  const [keyRows, modelRows, maskedRows, activeProviders] = await Promise.all([
+    db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyEncrypted)).limit(1),
+    db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqModel)).limit(1),
     db.select({ value: systemSettingsTable.value }).from(systemSettingsTable).where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyMasked)).limit(1),
     db.select({ id: emailProvidersTable.id }).from(emailProvidersTable).where(eq(emailProvidersTable.active, true)).limit(1)
   ]);
   const model = modelRows[0]?.value?.trim() ?? "";
+  const apiKey = process.env["ENCRYPTION_KEY"] ? decrypt(keyRows[0]?.value ?? "") : "";
   return {
     encryptionConfigured: Boolean(process.env["ENCRYPTION_KEY"]),
-    groqConfigured: !!groq,
+    groqConfigured: Boolean(apiKey && model),
+    groqKeyConfigured: Boolean(apiKey),
     groqModelConfigured: !!model,
     groqApiKeyMasked: maskedRows[0]?.value ?? null,
     emailConfigured: activeProviders.length > 0
@@ -143662,6 +143666,7 @@ var AmoinConfigBody = external_exports.object({
   monthlyCampaignsEnabled: external_exports.boolean(),
   monthlyDailyLimit: external_exports.number().int().min(1).max(500),
   monthlyTopic: external_exports.string().trim().min(8).max(500),
+  groqModel: external_exports.string().trim().max(100).optional().default(""),
   groqApiKey: external_exports.string().trim().max(500).optional()
 }).strict();
 function setNoIndexHeaders(res) {
@@ -143739,7 +143744,8 @@ async function getConfigValues() {
     AMOIN_SETTING_KEYS.paymentFollowupHours,
     AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
     AMOIN_SETTING_KEYS.monthlyDailyLimit,
-    AMOIN_SETTING_KEYS.monthlyTopic
+    AMOIN_SETTING_KEYS.monthlyTopic,
+    AMOIN_SETTING_KEYS.groqModel
   ]));
   const values = new Map(rows.map((row) => [row.key, row.value]));
   const intSetting = (key, fallback) => {
@@ -143752,7 +143758,8 @@ async function getConfigValues() {
     paymentFollowupHours: intSetting(AMOIN_SETTING_KEYS.paymentFollowupHours, AMOIN_DEFAULTS.paymentFollowupHours),
     monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
-    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).slice(0, 500)
+    monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).slice(0, 500),
+    groqModel: (values.get(AMOIN_SETTING_KEYS.groqModel) ?? AMOIN_DEFAULTS.groqModel).slice(0, 100)
   };
 }
 adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
@@ -143787,8 +143794,8 @@ adminRouter.put("/admin/amoin", requireAdmin6, async (req, res) => {
       res.status(409).json({ error: "Configurez ENCRYPTION_KEY dans les environnements qui partagent la base avant d\u2019activer Amoin." });
       return;
     }
-    if (!readiness.groqConfigured && !groqApiKey || !readiness.groqModelConfigured) {
-      res.status(409).json({ error: "Enregistrez la cl\xE9 Groq ci-dessous et configurez le mod\xE8le dans Administration \u2192 Support IA." });
+    if (!readiness.groqKeyConfigured && !groqApiKey || !config2.groqModel.trim()) {
+      res.status(409).json({ error: "Configurez le token et le mod\xE8le Groq d\u2019Amoin dans ce panneau." });
       return;
     }
     if (!readiness.emailConfigured) {
@@ -143802,7 +143809,8 @@ adminRouter.put("/admin/amoin", requireAdmin6, async (req, res) => {
     [AMOIN_SETTING_KEYS.paymentFollowupHours, String(config2.paymentFollowupHours), "D\xE9lai avant relance d'une recharge en attente"],
     [AMOIN_SETTING_KEYS.monthlyCampaignsEnabled, String(config2.monthlyCampaignsEnabled), "Campagnes mensuelles Amoin"],
     [AMOIN_SETTING_KEYS.monthlyDailyLimit, String(config2.monthlyDailyLimit), "Nombre maximum de destinataires Amoin par jour"],
-    [AMOIN_SETTING_KEYS.monthlyTopic, config2.monthlyTopic, "Th\xE8me de la campagne mensuelle Amoin"]
+    [AMOIN_SETTING_KEYS.monthlyTopic, config2.monthlyTopic, "Th\xE8me de la campagne mensuelle Amoin"],
+    [AMOIN_SETTING_KEYS.groqModel, config2.groqModel.trim(), "Mod\xE8le Groq propre \xE0 Amoin"]
   ];
   if (groqApiKey) {
     if (!process.env["ENCRYPTION_KEY"]) {

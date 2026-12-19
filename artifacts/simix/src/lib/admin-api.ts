@@ -356,10 +356,12 @@ export const adminApi = {
       monthlyCampaignsEnabled: boolean;
       monthlyDailyLimit: number;
       monthlyTopic: string;
+      groqModel: string;
     };
     readiness: {
       encryptionConfigured: boolean;
       groqConfigured: boolean;
+      groqKeyConfigured: boolean;
       groqModelConfigured: boolean;
       groqApiKeyMasked: string | null;
       emailConfigured: boolean;
@@ -379,10 +381,12 @@ export const adminApi = {
     monthlyCampaignsEnabled: boolean;
     monthlyDailyLimit: number;
     monthlyTopic: string;
+    groqModel: string;
     groqApiKey?: string;
   }) => req<{ success: boolean; config: Omit<typeof data, "groqApiKey">; readiness: {
     encryptionConfigured: boolean;
     groqConfigured: boolean;
+    groqKeyConfigured: boolean;
     groqModelConfigured: boolean;
     groqApiKeyMasked: string | null;
     emailConfigured: boolean;

@@ -878,6 +878,7 @@ type AmoinConfig = {
   monthlyCampaignsEnabled: boolean;
   monthlyDailyLimit: number;
   monthlyTopic: string;
+  groqModel: string;
 };
 
 function AmoinControlPanel() {
@@ -968,7 +969,7 @@ function AmoinControlPanel() {
           )}>
             {ready
               ? "Clé Groq chiffrée, modèle Groq et fournisseur e-mail actif."
-              : `Configuration manquante : ${!data.readiness.encryptionConfigured ? "ENCRYPTION_KEY partagée" : ""}${!data.readiness.encryptionConfigured && !data.readiness.groqConfigured ? ", " : ""}${!data.readiness.groqConfigured ? "clé Groq Amoin" : ""}${!data.readiness.groqModelConfigured ? ", modèle Groq dans Support IA" : ""}${!data.readiness.emailConfigured ? ", fournisseur e-mail actif" : ""}.`}
+              : `Configuration manquante : ${!data.readiness.encryptionConfigured ? "ENCRYPTION_KEY partagée" : ""}${!data.readiness.encryptionConfigured && !data.readiness.groqConfigured ? ", " : ""}${!data.readiness.groqKeyConfigured ? "token Groq Amoin" : ""}${!data.readiness.groqModelConfigured ? ", modèle Groq d’Amoin" : ""}${!data.readiness.emailConfigured ? ", fournisseur e-mail actif" : ""}.`}
           </div>
 
           <div className="rounded-xl border border-zinc-700/40 bg-black/15 p-4 space-y-2">
@@ -977,7 +978,7 @@ function AmoinControlPanel() {
               {data.readiness.groqApiKeyMasked
                 ? `Clé enregistrée : ${data.readiness.groqApiKeyMasked}. Saisissez une nouvelle clé uniquement pour la remplacer.`
                 : "La clé sera chiffrée avant son enregistrement et ne sera plus affichée."}
-              {" "}Le modèle reste celui configuré dans Support IA.
+              {" "}Ces identifiants sont propres à Amoin et ne reprennent pas ceux de SIMIA.
             </p>
             <input
               id="amoin-groq-key"
@@ -987,6 +988,17 @@ function AmoinControlPanel() {
               onChange={event => setGroqApiKeyDraft(event.target.value)}
               placeholder={data.readiness.groqApiKeyMasked ? "Laisser vide pour conserver la clé" : "Clé API Groq"}
               maxLength={500}
+              className="block w-full rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60"
+            />
+            <label htmlFor="amoin-groq-model" className="block pt-2 text-sm text-white font-medium">Modèle Groq d’Amoin</label>
+            <input
+              id="amoin-groq-model"
+              type="text"
+              autoComplete="off"
+              value={form.groqModel}
+              onChange={event => update("groqModel", event.target.value.slice(0, 100))}
+              placeholder="Identifiant exact du modèle Groq"
+              maxLength={100}
               className="block w-full rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60"
             />
           </div>

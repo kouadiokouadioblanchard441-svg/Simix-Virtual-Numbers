@@ -24,6 +24,7 @@ const AmoinConfigBody = z.object({
   monthlyCampaignsEnabled: z.boolean(),
   monthlyDailyLimit: z.number().int().min(1).max(500),
   monthlyTopic: z.string().trim().min(8).max(500),
+  groqModel: z.string().trim().max(100).optional().default(""),
   groqApiKey: z.string().trim().max(500).optional(),
 }).strict();
 
@@ -105,6 +106,7 @@ async function getConfigValues(): Promise<{
   monthlyCampaignsEnabled: boolean;
   monthlyDailyLimit: number;
   monthlyTopic: string;
+  groqModel: string;
 }> {
   const rows = await db.select().from(systemSettingsTable).where(inArray(systemSettingsTable.key, [
     AMOIN_SETTING_KEYS.enabled,
@@ -113,6 +115,7 @@ async function getConfigValues(): Promise<{
     AMOIN_SETTING_KEYS.monthlyCampaignsEnabled,
     AMOIN_SETTING_KEYS.monthlyDailyLimit,
     AMOIN_SETTING_KEYS.monthlyTopic,
+    AMOIN_SETTING_KEYS.groqModel,
   ]));
   const values = new Map(rows.map(row => [row.key, row.value]));
   const intSetting = (key: string, fallback: number) => {
@@ -127,6 +130,7 @@ async function getConfigValues(): Promise<{
     monthlyCampaignsEnabled: values.get(AMOIN_SETTING_KEYS.monthlyCampaignsEnabled) === "true",
     monthlyDailyLimit: Math.min(intSetting(AMOIN_SETTING_KEYS.monthlyDailyLimit, AMOIN_DEFAULTS.monthlyDailyLimit), 500),
     monthlyTopic: (values.get(AMOIN_SETTING_KEYS.monthlyTopic) ?? AMOIN_DEFAULTS.monthlyTopic).slice(0, 500),
+    groqModel: (values.get(AMOIN_SETTING_KEYS.groqModel) ?? AMOIN_DEFAULTS.groqModel).slice(0, 100),
   };
 }
 
@@ -166,8 +170,8 @@ adminRouter.put("/admin/amoin", requireAdmin, async (req: Request, res: Response
       res.status(409).json({ error: "Configurez ENCRYPTION_KEY dans les environnements qui partagent la base avant d’activer Amoin." });
       return;
     }
-    if ((!readiness.groqConfigured && !groqApiKey) || !readiness.groqModelConfigured) {
-      res.status(409).json({ error: "Enregistrez la clé Groq ci-dessous et configurez le modèle dans Administration → Support IA." });
+    if ((!readiness.groqKeyConfigured && !groqApiKey) || !config.groqModel.trim()) {
+      res.status(409).json({ error: "Configurez le token et le modèle Groq d’Amoin dans ce panneau." });
       return;
     }
     if (!readiness.emailConfigured) {
@@ -183,6 +187,7 @@ adminRouter.put("/admin/amoin", requireAdmin, async (req: Request, res: Response
     [AMOIN_SETTING_KEYS.monthlyCampaignsEnabled, String(config.monthlyCampaignsEnabled), "Campagnes mensuelles Amoin"],
     [AMOIN_SETTING_KEYS.monthlyDailyLimit, String(config.monthlyDailyLimit), "Nombre maximum de destinataires Amoin par jour"],
     [AMOIN_SETTING_KEYS.monthlyTopic, config.monthlyTopic, "Thème de la campagne mensuelle Amoin"],
+    [AMOIN_SETTING_KEYS.groqModel, config.groqModel.trim(), "Modèle Groq propre à Amoin"],
   ];
 
   if (groqApiKey) {

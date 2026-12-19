@@ -3,7 +3,6 @@ import { createHmac } from "node:crypto";
 import path from "node:path";
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
-  aiSupportConfigTable,
   db,
   emailCampaignsTable,
   emailLogsTable,
@@ -37,6 +36,7 @@ export const AMOIN_DEFAULTS = {
   monthlyCampaignsEnabled: false,
   monthlyDailyLimit: 10,
   monthlyTopic: "Présenter les avantages des numéros virtuels et du parrainage Simix",
+  groqModel: "",
 } as const;
 
 export const AMOIN_SETTING_KEYS = {
@@ -46,6 +46,7 @@ export const AMOIN_SETTING_KEYS = {
   monthlyCampaignsEnabled: "amoin_monthly_campaigns_enabled",
   monthlyDailyLimit: "amoin_monthly_daily_limit",
   monthlyTopic: "amoin_monthly_topic",
+  groqModel: "amoin_groq_model",
   groqApiKeyEncrypted: "amoin_groq_api_key_enc",
   groqApiKeyMasked: "amoin_groq_api_key_masked",
   lastCampaignMonth: "amoin_last_monthly_campaign_month",
@@ -113,9 +114,9 @@ async function loadGroqConfig(): Promise<{ apiKey: string; model: string } | nul
       .from(systemSettingsTable)
       .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyEncrypted))
       .limit(1),
-    db.select({ value: aiSupportConfigTable.value })
-      .from(aiSupportConfigTable)
-      .where(eq(aiSupportConfigTable.key, "groq_model"))
+    db.select({ value: systemSettingsTable.value })
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqModel))
       .limit(1),
   ]);
   const apiKey = decrypt(keyRow[0]?.value ?? "");
@@ -622,15 +623,19 @@ export function startAmoinAgentWorker(): void {
 export async function getAmoinReadiness(): Promise<{
   encryptionConfigured: boolean;
   groqConfigured: boolean;
+  groqKeyConfigured: boolean;
   groqModelConfigured: boolean;
   groqApiKeyMasked: string | null;
   emailConfigured: boolean;
 }> {
-  const [groq, modelRows, maskedRows, activeProviders] = await Promise.all([
-    loadGroqConfig(),
-    db.select({ value: aiSupportConfigTable.value })
-      .from(aiSupportConfigTable)
-      .where(eq(aiSupportConfigTable.key, "groq_model"))
+  const [keyRows, modelRows, maskedRows, activeProviders] = await Promise.all([
+    db.select({ value: systemSettingsTable.value })
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqApiKeyEncrypted))
+      .limit(1),
+    db.select({ value: systemSettingsTable.value })
+      .from(systemSettingsTable)
+      .where(eq(systemSettingsTable.key, AMOIN_SETTING_KEYS.groqModel))
       .limit(1),
     db.select({ value: systemSettingsTable.value })
       .from(systemSettingsTable)
@@ -642,9 +647,11 @@ export async function getAmoinReadiness(): Promise<{
       .limit(1),
   ]);
   const model = modelRows[0]?.value?.trim() ?? "";
+  const apiKey = process.env["ENCRYPTION_KEY"] ? decrypt(keyRows[0]?.value ?? "") : "";
   return {
     encryptionConfigured: Boolean(process.env["ENCRYPTION_KEY"]),
-    groqConfigured: !!groq,
+    groqConfigured: Boolean(apiKey && model),
+    groqKeyConfigured: Boolean(apiKey),
     groqModelConfigured: !!model,
     groqApiKeyMasked: maskedRows[0]?.value ?? null,
     emailConfigured: activeProviders.length > 0,
