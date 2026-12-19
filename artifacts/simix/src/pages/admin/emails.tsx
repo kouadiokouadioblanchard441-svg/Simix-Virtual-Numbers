@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AdminGuard } from "@/components/admin-guard";
 import { AdminLayout } from "@/components/admin-layout";
 import { adminApi } from "@/lib/admin-api";
@@ -113,38 +113,73 @@ function UserSelector({
 }) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const loadingNextPageRef = useRef(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 300);
     return () => clearTimeout(t);
   }, [search]);
 
-  const { data, isLoading } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useInfiniteQuery({
     queryKey: ["email-recipients", debouncedSearch],
-    queryFn: () => adminApi.getEmailRecipients({ search: debouncedSearch || undefined, limit: 100 }),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => adminApi.getEmailRecipients({
+      search: debouncedSearch || undefined,
+      limit: 50,
+      offset: pageParam,
+    }),
+    getNextPageParam: lastPage => {
+      const nextOffset = lastPage.offset + lastPage.recipients.length;
+      return lastPage.hasMore && lastPage.recipients.length > 0 ? nextOffset : undefined;
+    },
     staleTime: 10000,
   });
 
-  const recipients = data?.recipients ?? [];
+  const recipientPages = data?.pages ?? [];
+  const recipients = recipientPages.flatMap(page => page.recipients);
+  const totalRecipients = recipientPages[0]?.total ?? 0;
+
+  const loadNextPage = () => {
+    if (!hasNextPage || isFetchingNextPage || loadingNextPageRef.current) return;
+    loadingNextPageRef.current = true;
+    void fetchNextPage().finally(() => {
+      loadingNextPageRef.current = false;
+    });
+  };
 
   return (
     <div className="rounded-2xl border border-zinc-700/50 overflow-hidden mt-2">
       {/* Header */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 bg-zinc-800/60 border-b border-zinc-700/40">
-        <span className="text-sm text-white font-semibold flex items-center gap-2">
-          <UserCheck className="w-4 h-4 text-violet-400" />
-          Sélectionner des destinataires
-        </span>
+        <div className="min-w-0">
+          <span className="text-sm text-white font-semibold flex items-center gap-2">
+            <UserCheck className="w-4 h-4 text-violet-400" />
+            Sélectionner des destinataires
+          </span>
+          <p className="text-[10px] text-zinc-500 mt-1" data-testid="text-email-recipient-count">
+            {recipients.length.toLocaleString("fr-FR")} / {totalRecipients.toLocaleString("fr-FR")} chargés
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => onSelectAll(recipients.map(r => r.id))}
-            className="text-xs text-violet-400 hover:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2.5 py-1 rounded-lg transition-all"
+            disabled={recipients.length === 0}
+            data-testid="button-select-email-recipients"
+            className="text-xs text-violet-400 hover:text-violet-300 bg-violet-500/10 border border-violet-500/20 px-2.5 py-1 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            Tout sélectionner
+            {hasNextPage ? "Sélectionner les chargés" : "Tout sélectionner"}
           </button>
           {selectedIds.size > 0 && (
             <button
               onClick={onClear}
+              data-testid="button-clear-email-recipients"
               className="text-xs text-zinc-400 hover:text-white bg-zinc-700/40 border border-zinc-600/30 px-2.5 py-1 rounded-lg transition-all"
             >
               Tout désélectionner
@@ -161,10 +196,11 @@ function UserSelector({
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Rechercher par nom, email ou téléphone…"
+            data-testid="input-email-recipient-search"
             className="w-full bg-zinc-700/60 text-white text-sm rounded-xl pl-9 pr-4 py-2 outline-none border border-zinc-600/40 focus:border-violet-500/60 placeholder-zinc-500"
           />
           {search && (
-            <button onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">
+            <button onClick={() => setSearch("")} data-testid="button-clear-email-recipient-search" className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white">
               <X className="w-3.5 h-3.5" />
             </button>
           )}
@@ -172,15 +208,25 @@ function UserSelector({
       </div>
 
       {/* List */}
-      <div className="max-h-64 overflow-y-auto">
+      <div
+        className="max-h-64 overflow-y-auto"
+        onScroll={event => {
+          const element = event.currentTarget;
+          if (element.scrollHeight - element.scrollTop - element.clientHeight <= 40) loadNextPage();
+        }}
+      >
         {isLoading ? (
           <div className="flex justify-center py-6">
             <Loader2 className="w-5 h-5 animate-spin text-violet-400" />
           </div>
+        ) : isError ? (
+          <div className="text-center py-8 text-red-400 text-sm" role="alert" data-testid="error-email-recipients">
+            Impossible de charger les utilisateurs. Réessayez dans un instant.
+          </div>
         ) : recipients.length === 0 ? (
           <div className="text-center py-8">
             <UserX className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
-            <p className="text-zinc-500 text-sm">Aucun utilisateur trouvé</p>
+            <p className="text-zinc-500 text-sm" data-testid="empty-email-recipients">Aucun utilisateur trouvé</p>
             {search && <p className="text-zinc-600 text-xs mt-1">Essayez avec un autre terme</p>}
           </div>
         ) : (
@@ -190,6 +236,7 @@ function UserSelector({
               <button
                 key={r.id}
                 onClick={() => onToggle(r.id)}
+                data-testid={`button-toggle-email-recipient-${r.id}`}
                 className={cn(
                   "w-full flex items-center gap-3 px-4 py-2.5 border-b border-zinc-800/50 last:border-0 text-left transition-all",
                   selected ? "bg-violet-500/10" : "hover:bg-zinc-700/30"
@@ -223,6 +270,16 @@ function UserSelector({
               </button>
             );
           })
+        )}
+        {isFetchingNextPage && (
+          <div className="flex justify-center py-3" aria-label="Chargement d’autres utilisateurs" data-testid="loading-more-email-recipients">
+            <Loader2 className="w-4 h-4 animate-spin text-violet-400" />
+          </div>
+        )}
+        {!isLoading && !isError && recipients.length > 0 && !hasNextPage && (
+          <p className="text-center text-[10px] text-zinc-600 py-2" data-testid="end-email-recipients">
+            Fin de la liste
+          </p>
         )}
       </div>
 
@@ -458,7 +515,7 @@ function ComposeForm() {
                 return next;
               });
             }}
-            onSelectAll={ids => setSelectedIds(new Set(ids))}
+            onSelectAll={ids => setSelectedIds(previous => new Set([...previous, ...ids]))}
             onClear={() => setSelectedIds(new Set())}
           />
         )}

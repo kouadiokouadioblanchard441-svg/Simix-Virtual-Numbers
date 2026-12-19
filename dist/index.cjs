@@ -142513,30 +142513,42 @@ Les emails utilisateurs passent par cette m\xEAme infrastructure.`,
 });
 router18.get("/admin/emails/recipients", requireAdmin5, async (req, res) => {
   const search = req.query.search?.trim();
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
-  const rows = await db.select({
+  const requestedLimit = Number(req.query.limit);
+  const requestedOffset = Number(req.query.offset);
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0 ? Math.min(Math.floor(requestedLimit), 200) : 50;
+  const offset = Number.isFinite(requestedOffset) && requestedOffset > 0 ? Math.floor(requestedOffset) : 0;
+  const baseCondition = and(
+    ne(usersTable.status, "Bloqu\xE9"),
+    isNotNull(usersTable.email),
+    ilike(usersTable.email, "%@%"),
+    not(ilike(usersTable.email, "%@simix.site")),
+    not(ilike(usersTable.email, "%@example.com")),
+    not(ilike(usersTable.email, "%@test.com"))
+  );
+  const where = search ? and(
+    baseCondition,
+    or(
+      ilike(usersTable.fullName, `%${search}%`),
+      ilike(usersTable.email, `%${search}%`),
+      ilike(usersTable.phone, `%${search}%`)
+    )
+  ) : baseCondition;
+  const [totalRow] = await db.select({ count: count() }).from(usersTable).where(where);
+  const recipients = await db.select({
     id: usersTable.id,
     fullName: usersTable.fullName,
     email: usersTable.email,
     phone: usersTable.phone,
     status: usersTable.status
-  }).from(usersTable).where(
-    search ? and(
-      ne(usersTable.status, "Bloqu\xE9"),
-      isNotNull(usersTable.email),
-      or(
-        ilike(usersTable.fullName, `%${search}%`),
-        ilike(usersTable.email, `%${search}%`),
-        ilike(usersTable.phone ?? "", `%${search}%`)
-      )
-    ) : and(ne(usersTable.status, "Bloqu\xE9"), isNotNull(usersTable.email))
-  ).limit(limit);
-  const eligible = rows.filter((r2) => {
-    if (!r2.email?.includes("@")) return false;
-    const e2 = r2.email.trim().toLowerCase();
-    return !e2.endsWith("@simix.site") && !e2.endsWith("@example.com") && !e2.endsWith("@test.com");
+  }).from(usersTable).where(where).orderBy(desc(usersTable.createdAt), desc(usersTable.id)).limit(limit).offset(offset);
+  const total = Number(totalRow?.count ?? 0);
+  res.json({
+    recipients,
+    total,
+    limit,
+    offset,
+    hasMore: offset + recipients.length < total
   });
-  res.json({ recipients: eligible, total: eligible.length });
 });
 router18.get("/admin/emails/stats", requireAdmin5, async (_req, res) => {
   const [total] = await db.select({ count: count() }).from(emailCampaignsTable);

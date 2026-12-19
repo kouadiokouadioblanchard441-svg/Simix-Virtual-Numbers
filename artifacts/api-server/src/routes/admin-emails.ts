@@ -6,7 +6,7 @@
  * GET  /admin/emails/preview    — preview rendered template
  */
 import { Router, type IRouter, type Request, type Response } from "express";
-import { eq, desc, count, ne, isNotNull, and, ilike, or } from "drizzle-orm";
+import { eq, desc, count, ne, not, isNotNull, and, ilike, or } from "drizzle-orm";
 import { db, emailCampaignsTable, emailLogsTable, usersTable, emailProvidersTable } from "@workspace/db";
 import { requireAdminJwt } from "../lib/admin-jwt-middleware";
 import { logger } from "../lib/logger";
@@ -451,9 +451,37 @@ router.post("/admin/emails/test", requireAdmin, async (req: Request, res: Respon
 /* ── GET /admin/emails/recipients ────────────────────────── */
 router.get("/admin/emails/recipients", requireAdmin, async (req: Request, res: Response): Promise<void> => {
   const search = (req.query.search as string | undefined)?.trim();
-  const limit = Math.min(Number(req.query.limit) || 50, 200);
+  const requestedLimit = Number(req.query.limit);
+  const requestedOffset = Number(req.query.offset);
+  const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+    ? Math.min(Math.floor(requestedLimit), 200)
+    : 50;
+  const offset = Number.isFinite(requestedOffset) && requestedOffset > 0
+    ? Math.floor(requestedOffset)
+    : 0;
 
-  const rows = await db
+  /* Filter before pagination so pages contain only sendable recipients. */
+  const baseCondition = and(
+    ne(usersTable.status, "Bloqué"),
+    isNotNull(usersTable.email),
+    ilike(usersTable.email, "%@%"),
+    not(ilike(usersTable.email, "%@simix.site")),
+    not(ilike(usersTable.email, "%@example.com")),
+    not(ilike(usersTable.email, "%@test.com")),
+  );
+  const where = search
+    ? and(
+        baseCondition,
+        or(
+          ilike(usersTable.fullName, `%${search}%`),
+          ilike(usersTable.email, `%${search}%`),
+          ilike(usersTable.phone, `%${search}%`),
+        ),
+      )
+    : baseCondition;
+
+  const [totalRow] = await db.select({ count: count() }).from(usersTable).where(where);
+  const recipients = await db
     .select({
       id: usersTable.id,
       fullName: usersTable.fullName,
@@ -462,29 +490,19 @@ router.get("/admin/emails/recipients", requireAdmin, async (req: Request, res: R
       status: usersTable.status,
     })
     .from(usersTable)
-    .where(
-      search
-        ? and(
-            ne(usersTable.status, "Bloqué"),
-            isNotNull(usersTable.email),
-            or(
-              ilike(usersTable.fullName, `%${search}%`),
-              ilike(usersTable.email, `%${search}%`),
-              ilike(usersTable.phone ?? "", `%${search}%`),
-            )
-          )
-        : and(ne(usersTable.status, "Bloqué"), isNotNull(usersTable.email))
-    )
-    .limit(limit);
+    .where(where)
+    .orderBy(desc(usersTable.createdAt), desc(usersTable.id))
+    .limit(limit)
+    .offset(offset);
+  const total = Number(totalRow?.count ?? 0);
 
-  /* Exclure les emails placeholder @simix.site et domaines de test */
-  const eligible = rows.filter(r => {
-    if (!r.email?.includes("@")) return false;
-    const e = r.email.trim().toLowerCase();
-    return !e.endsWith("@simix.site") && !e.endsWith("@example.com") && !e.endsWith("@test.com");
+  res.json({
+    recipients,
+    total,
+    limit,
+    offset,
+    hasMore: offset + recipients.length < total,
   });
-
-  res.json({ recipients: eligible, total: eligible.length });
 });
 
 /* ── GET /admin/emails/stats ─────────────────────────────── */

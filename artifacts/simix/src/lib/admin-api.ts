@@ -316,11 +316,18 @@ export const adminApi = {
     }>("GET", `/admin/emails/campaigns/${campaignId}/progress`),
   getEmailStats: () =>
     req<{ totalCampaigns: number; totalSent: number; totalFailed: number; totalPending: number; emailConfigured: boolean }>("GET", "/admin/emails/stats"),
-  getEmailRecipients: (params?: { search?: string; limit?: number }) => {
+  getEmailRecipients: (params?: { search?: string; limit?: number; offset?: number }) => {
     const q = new URLSearchParams();
     if (params?.search) q.set("search", params.search);
     if (params?.limit) q.set("limit", String(params.limit));
-    return req<{ recipients: Array<{ id: string; fullName: string; email: string; phone?: string; status: string }>; total: number }>(
+    if (params?.offset !== undefined) q.set("offset", String(params.offset));
+    return req<{
+      recipients: Array<{ id: string; fullName: string; email: string; phone?: string; status: string }>;
+      total: number;
+      limit: number;
+      offset: number;
+      hasMore: boolean;
+    }>(
       "GET", `/admin/emails/recipients?${q}`
     );
   },
