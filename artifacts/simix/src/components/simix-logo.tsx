@@ -16,7 +16,8 @@ export function SimixLogo({ size = 32, showText = true, className = "" }: SimixL
         viewBox="0 0 40 40"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        aria-label="Simix"
+        role="img"
+        aria-label="Simix - Numéros virtuels"
         style={{ flexShrink: 0 }}
       >
         <defs>
@@ -91,7 +92,7 @@ export function SimixLogo({ size = 32, showText = true, className = "" }: SimixL
             backgroundClip: "text",
           }}
         >
-          imix
+          Simix
         </span>
       )}
     </div>

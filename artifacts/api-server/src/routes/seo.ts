@@ -17,6 +17,7 @@ export interface SeoPublicPage {
   heading: string;
   summary: string;
   sections: Array<{ title: string; text: string }>;
+  faqs?: Array<{ question: string; answer: string }>;
   links: Array<{ label: string; href: string }>;
 }
 
@@ -71,6 +72,57 @@ function schemasFor(page: SeoPublicPage): unknown[] {
     url: `${SEO_CANONICAL_ORIGIN}/`,
     publisher: { "@id": `${SEO_CANONICAL_ORIGIN}/#organization` },
   };
+
+  if (page.path === "/") {
+    const schemas: unknown[] = [
+      organization,
+      website,
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "@id": `${SEO_CANONICAL_ORIGIN}/#application`,
+        name: "Simix",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url: `${SEO_CANONICAL_ORIGIN}/`,
+        description: page.description,
+        offers: {
+          "@type": "Offer",
+          priceCurrency: "XOF",
+          availability: "https://schema.org/InStock",
+          url: `${SEO_CANONICAL_ORIGIN}/register`,
+        },
+      },
+    ];
+    if (page.faqs?.length) {
+      schemas.push({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: page.faqs.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      });
+    }
+    return schemas;
+  }
+
+  if (page.faqs?.length) {
+    return [
+      organization,
+      website,
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: page.faqs.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      },
+    ];
+  }
 
   if (!page.path.startsWith("/legal/")) return [organization, website];
 
@@ -134,6 +186,11 @@ function renderSeoSnapshot(page: SeoPublicPage): string {
   const sections = page.sections
     .map(({ title, text }) => `<section class="mt-8"><h2 class="text-xl font-semibold">${escapeHtml(title)}</h2><p class="mt-2 leading-7 text-zinc-300">${escapeHtml(text)}</p></section>`)
     .join("");
+  const faqs = page.faqs?.length
+    ? `<section class="mt-10" aria-labelledby="seo-faq-heading"><h2 id="seo-faq-heading" class="text-2xl font-semibold">Questions fréquentes</h2>${page.faqs
+      .map(({ question, answer }) => `<article class="mt-5"><h3 class="text-lg font-medium">${escapeHtml(question)}</h3><p class="mt-2 leading-7 text-zinc-300">${escapeHtml(answer)}</p></article>`)
+      .join("")}</section>`
+    : "";
   const links = page.links
     .map(({ label, href }) => `<a class="underline underline-offset-4 text-violet-300 hover:text-violet-200" href="${escapeHtml(href)}">${escapeHtml(label)}</a>`)
     .join('<span aria-hidden="true" class="text-zinc-600"> · </span>');
@@ -144,8 +201,12 @@ function renderSeoSnapshot(page: SeoPublicPage): string {
       <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">${escapeHtml(page.heading)}</h1>
       <p class="mt-5 max-w-3xl text-lg leading-8 text-zinc-300">${escapeHtml(page.summary)}</p>
       ${sections}
+      ${faqs}
     </article>
-    <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">${links}</nav>
+    <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">
+      ${links}
+      <p class="mt-6"><a class="inline-flex rounded-lg bg-violet-700 px-5 py-3 font-semibold text-white" href="/register">Créer un compte Simix</a></p>
+    </nav>
   </main>`;
 }
 

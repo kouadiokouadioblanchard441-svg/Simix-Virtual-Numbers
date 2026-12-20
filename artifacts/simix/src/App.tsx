@@ -32,6 +32,7 @@ import NotFound from "@/pages/not-found";
 import { AdminSecureGuard } from "@/components/admin-secure-guard";
 import { MaintenanceGuard } from "@/components/maintenance-guard";
 import MaintenancePage from "@/pages/maintenance";
+import { SeoPublicPage, marketingSeoPaths } from "@/pages/seo-public-page";
 
 // Landing
 import Landing from "@/pages/landing";
@@ -216,6 +217,10 @@ function InnerRouter() {
 
   if (isLanding) {
     return <Landing />;
+  }
+
+  if (marketingSeoPaths.has(location)) {
+    return <SeoPublicPage path={location} />;
   }
 
   if (location === "/toast-demo") {

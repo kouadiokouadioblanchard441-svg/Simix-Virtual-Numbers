@@ -205,7 +205,7 @@ const STEPS = [
     imgKey: "stepGlobe" as const,
     contentKey: "content_img_step_globe",
     title: "Choisissez un pays et un service",
-    desc: "Sélectionnez le pays du numéro désiré parmi 54 nations africaines et au-delà, puis choisissez le service à vérifier.",
+    desc: "Sélectionnez un pays et un service parmi les options actuellement affichées dans le catalogue, puis vérifiez la disponibilité du numéro.",
     color: "#7C3AED",
   },
   {
@@ -235,84 +235,21 @@ const SECURITY_FEATURES = [
   { imgKey: "iconCheck" as const,   contentKey: "content_icon_check",   title: "Numéros vérifiés actifs", desc: "Chaque numéro est testé et vérifié avant d'être proposé à la vente." },
 ];
 
-const TESTIMONIALS = [
+const USE_CASES = [
   {
-    name: "Kofi Mensah",
-    role: "Développeur web",
-    city: "Accra, Ghana",
-    flag: "gh",
-    initials: "KM",
-    color: "#7C3AED",
-    avatar: "/man-3.jpg",
-    text: "En tant que développeur, je teste mes apps avec plusieurs comptes. Simix m'a simplifié la vie : paiement MTN MoMo instantané, numéro reçu en moins de 20 secondes. Je l'utilise au quotidien depuis 6 mois sans aucun souci.",
-    stars: 5,
-    service: "WhatsApp & Binance",
-    date: "Mars 2026",
-  },
-  {
-    name: "Aminata Diallo",
-    role: "Entrepreneuse",
-    city: "Dakar, Sénégal",
-    flag: "sn",
-    initials: "AD",
-    color: "#EC4899",
-    avatar: "/woman-1.jpg",
-    text: "J'avais du mal à vérifier mon WhatsApp Business sans exposer mon numéro personnel. Simix m'a fourni un numéro valide en secondes, payé avec Wave. Service irréprochable, je recommande à toutes les entrepreneuses africaines.",
-    stars: 5,
+    title: "Séparer un test de sa ligne personnelle",
     service: "WhatsApp Business",
-    date: "Avril 2026",
+    description: "Consultez le catalogue pour vérifier si un numéro compatible est disponible. La plateforme WhatsApp reste décisionnaire pour l’envoi du code et l’acceptation du numéro.",
   },
   {
-    name: "Chukwuemeka Obi",
-    role: "Trader crypto",
-    city: "Lagos, Nigeria",
-    flag: "ng",
-    initials: "CO",
-    color: "#10B981",
-    avatar: "/man-1.jpg",
-    text: "Pour vérifier Binance et Coinbase, Simix est tout simplement parfait. Numéro livré en temps record, SMS reçu aussitôt. Prix très raisonnable en FCFA. Je l'utilise chaque semaine depuis 4 mois, jamais eu le moindre problème.",
-    stars: 5,
-    service: "Binance & Coinbase",
-    date: "Février 2026",
+    title: "Vérifier une messagerie",
+    service: "Telegram",
+    description: "Choisissez le service et le pays dans le catalogue, puis suivez le statut du SMS depuis votre compte Simix. Le stock et le délai peuvent varier.",
   },
   {
-    name: "Fatou Coulibaly",
-    role: "Designer freelance",
-    city: "Abidjan, Côte d'Ivoire",
-    flag: "ci",
-    initials: "FC",
-    color: "#10B981",
-    avatar: "/woman-2.jpg",
-    text: "Je crée des comptes TikTok et Instagram pour mes clients. Grâce à Simix, plus aucun souci de vérification. Orange Money marche parfaitement. Les codes arrivent en moins d'une minute — c'est bluffant de rapidité.",
-    stars: 5,
-    service: "TikTok & Instagram",
-    date: "Janvier 2026",
-  },
-  {
-    name: "Jean-Pierre Mbeki",
-    role: "Étudiant en informatique",
-    city: "Douala, Cameroun",
-    flag: "cm",
-    initials: "JM",
-    color: "#3B82F6",
-    avatar: "/man-2.jpg",
-    text: "J'utilisais des VPN coûteux pour accéder à Discord et Steam. Avec Simix, problème résolu en 2 minutes, paiement MTN. Le support répond très rapidement. Vraiment indispensable pour tous les gamers et étudiants africains.",
-    stars: 5,
-    service: "Discord & Steam",
-    date: "Mars 2026",
-  },
-  {
-    name: "Grace Achieng",
-    role: "Comptable certifiée",
-    city: "Nairobi, Kenya",
-    flag: "ke",
-    initials: "GA",
-    color: "#8B5CF6",
-    avatar: "/woman-3.jpg",
-    text: "J'avais besoin de vérifier mon compte Google pour Google Workspace. Simix m'a fourni un numéro kenyan valide, payé via M-Pesa. Simple, rapide et 100% sécurisé. J'ai recommandé le service à toute mon équipe comptable.",
-    stars: 5,
-    service: "Google Workspace",
-    date: "Avril 2026",
+    title: "Comparer le prix avant de commander",
+    service: "Catalogue Simix",
+    description: "Le tarif en FCFA et la disponibilité sont affichés avant la validation. L’inscription permet de consulter les options sans déclencher automatiquement un achat.",
   },
 ];
 
@@ -323,7 +260,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Quels opérateurs Mobile Money sont acceptés ?",
-    a: "Nous acceptons Orange Money, MTN MoMo, Wave, Moov Money, M-Pesa, Airtel Money, Free Money et bien d'autres — soit plus de 11 opérateurs couvrant 54 pays africains. Aucune carte bancaire requise.",
+    a: "Les options affichées dans le formulaire de paiement dépendent du pays et de la configuration active. Wave, Orange Money, MTN Mobile Money ou Moov Money peuvent être proposés selon la disponibilité. Vérifiez les moyens accessibles dans votre compte avant de commencer.",
   },
   {
     q: "Que se passe-t-il si je ne reçois pas le SMS ?",
@@ -335,11 +272,11 @@ const FAQ_ITEMS = [
   },
   {
     q: "Puis-je utiliser Simix sans carte bancaire ?",
-    a: "Absolument. Simix est conçu exclusivement pour les paiements Mobile Money africains. Payez en FCFA, KES, GHS, NGN et toutes les devises locales. Aucune carte bancaire internationale n'est requise.",
+    a: "Les moyens proposés dans votre parcours de paiement sont visibles avant confirmation. Les prix du catalogue Simix sont affichés en FCFA. Vérifiez le montant final et le moyen de paiement disponible pour votre pays.",
   },
   {
     q: "Est-ce légal d'utiliser des numéros virtuels ?",
-    a: "Oui, totalement légal. Les services de numéros virtuels SMS sont légaux et utilisés dans le monde entier pour la vérification d'identité en ligne. Simix opère en conformité totale avec les réglementations locales.",
+    a: "L’usage doit respecter les lois applicables et les conditions de Simix ainsi que celles du service tiers. Un numéro virtuel ne doit pas servir à contourner des contrôles, usurper une identité ou créer des comptes frauduleux.",
   },
 ];
 
@@ -421,13 +358,14 @@ function CountriesTicker() {
   return (
     <div className="py-8 overflow-hidden border-y border-zinc-800/60 bg-zinc-950/50">
       <div className="flex items-center gap-6 mb-3 px-4 sm:px-8 lg:px-16 xl:px-24">
-        <span className="text-zinc-400 text-sm font-semibold uppercase tracking-widest whitespace-nowrap">54 pays africains couverts</span>
+        <span className="text-zinc-400 text-sm font-semibold uppercase tracking-widest whitespace-nowrap">Exemples de pays à consulter dans le catalogue</span>
         <div className="h-px flex-1 bg-gradient-to-r from-violet-600/40 to-transparent" />
       </div>
+      <p className="px-4 pb-3 text-xs text-zinc-500 sm:px-8 lg:px-16 xl:px-24">La disponibilité des numéros varie selon le service et le stock affiché au moment de la commande.</p>
       <div className="overflow-hidden mb-2.5">
         <div className="marquee-track">
           {doubled.map((c, i) => (
-            <div key={i} className="flex items-center gap-2.5 px-4 py-2 mx-1.5 bg-zinc-900/80 border border-zinc-800/60 rounded-full whitespace-nowrap flex-shrink-0">
+            <div key={i} aria-hidden={i >= AFRICA_COUNTRIES.length} className="flex items-center gap-2.5 px-4 py-2 mx-1.5 bg-zinc-900/80 border border-zinc-800/60 rounded-full whitespace-nowrap flex-shrink-0">
               <FlagImg code={c.code} size={22} />
               <span className="text-sm text-zinc-300 font-medium">{c.name}</span>
             </div>
@@ -437,7 +375,7 @@ function CountriesTicker() {
       <div className="overflow-hidden">
         <div className="marquee-track-reverse">
           {doubled2.map((c, i) => (
-            <div key={i} className="flex items-center gap-2.5 px-4 py-2 mx-1.5 bg-zinc-900/60 border border-violet-900/30 rounded-full whitespace-nowrap flex-shrink-0">
+            <div key={i} aria-hidden={i >= AFRICA_COUNTRIES.length} className="flex items-center gap-2.5 px-4 py-2 mx-1.5 bg-zinc-900/60 border border-violet-900/30 rounded-full whitespace-nowrap flex-shrink-0">
               <FlagImg code={c.code} size={22} />
               <span className="text-sm text-zinc-400 font-medium">{c.name}</span>
             </div>
@@ -455,14 +393,14 @@ function OperatorsTicker() {
       <div className="overflow-hidden mb-2.5">
         <div className="marquee-track">
           {[0, 1, 2, 3].map((k) => (
-            <img key={k} src="/operator-logos.png" alt="Opérateurs Mobile Money" className="h-10 object-contain flex-shrink-0 mx-8 select-none" draggable={false} />
+            <img key={k} src="/operator-logos.png" alt={k === 0 ? "Logos de moyens de paiement Mobile Money" : ""} aria-hidden={k !== 0} className="h-10 object-contain flex-shrink-0 mx-8 select-none" draggable={false} />
           ))}
         </div>
       </div>
       <div className="overflow-hidden">
-        <div className="marquee-track-reverse">
+        <div className="marquee-track-reverse" aria-hidden="true">
           {[0, 1, 2, 3].map((k) => (
-            <img key={k} src="/operator-logos.png" alt="Opérateurs Mobile Money" className="h-10 object-contain flex-shrink-0 mx-8 select-none opacity-70" draggable={false} />
+            <img key={k} src="/operator-logos.png" alt="" className="h-10 object-contain flex-shrink-0 mx-8 select-none opacity-70" draggable={false} />
           ))}
         </div>
       </div>
@@ -612,7 +550,7 @@ function Hero() {
 
             <p className="text-base text-zinc-400 leading-relaxed mb-7 max-w-xl">
               Des numéros virtuels temporaires pour vérifier vos comptes WhatsApp, Telegram, Google et bien plus,
-              payés en <strong className="text-white">FCFA via Orange Money, MTN, Wave</strong> et tous les opérateurs Mobile Money du continent.
+              avec les prix affichés en <strong className="text-white">FCFA</strong>. Les moyens de paiement disponibles dépendent du pays et sont indiqués avant confirmation.
             </p>
 
             <div className="flex flex-wrap gap-3 mb-4">
@@ -634,26 +572,15 @@ function Hero() {
               <PWAInstallBanner />
             </div>
 
-            <div className="flex items-center gap-3 mb-6">
-              <div className="flex -space-x-2">
-                {["ci","sn","gh","ng","ke"].map(c => (
-                  <div key={c} className="w-8 h-8 rounded-full border-2 border-black overflow-hidden flex-shrink-0 bg-zinc-800">
-                    <FlagImg code={c} size={32} />
-                  </div>
-                ))}
-              </div>
-              <div className="text-xs text-zinc-400 leading-tight">
-                <span className="text-white font-semibold">5 000+</span> utilisateurs actifs en Afrique<br />
-                <span className="text-emerald-400">★★★★★</span>{" "}
-                <span className="text-zinc-500">Note 4.8/5</span>
-              </div>
-            </div>
+            <p className="mb-6 max-w-xl text-xs leading-5 text-zinc-500">
+              Les numéros, pays et moyens de paiement sont à vérifier dans le catalogue avant chaque commande.
+            </p>
 
             <div className="grid grid-cols-3 gap-3">
               {[
-                { value: "54", label: "Pays africains", icon: "/3d/step-globe.png" },
-                { value: "11+", label: "Opérateurs MoMo", icon: "/3d/step-phone.png" },
-                { value: "500+", label: "Services supportés", icon: "/3d/icon-check.png" },
+                { value: "Catalogue", label: "Pays disponibles", icon: "/3d/step-globe.png" },
+                { value: "FCFA", label: "Prix affichés", icon: "/3d/step-payment.png" },
+                { value: "Suivi", label: "État de commande", icon: "/3d/icon-check.png" },
               ].map((s, i) => (
                 <div key={i} className="text-center p-3 rounded-xl bg-zinc-900/60 border border-zinc-800/60 hover:border-zinc-700 transition-colors">
                   <div className="flex justify-center mb-1.5">
@@ -693,26 +620,34 @@ function StatsBar() {
       <Section>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-zinc-800/40">
           {[
-            { el: <AnimatedStat target={54} icon={<img src="/3d/step-globe.png" alt="pays" className="w-8 h-8 object-contain drop-shadow-md" />} label="Pays africains couverts" /> },
-            { el: <AnimatedStat target={11} suffix="+" icon={<img src="/3d/step-phone.png" alt="opérateurs" className="w-8 h-8 object-contain drop-shadow-md" />} label="Opérateurs Mobile Money" /> },
-            { el: <AnimatedStat target={500} suffix="+" icon={<img src="/3d/services/whatsapp.png" alt="services" className="w-8 h-8 object-contain drop-shadow-md" />} label="Services vérifiables" /> },
+            { icon: "/3d/step-globe.png", value: "Catalogue", label: "Pays affichés avant commande" },
+            { icon: "/3d/step-phone.png", value: "Selon pays", label: "Moyens Mobile Money disponibles" },
+            { icon: "/3d/services/whatsapp.png", value: "Services", label: "Disponibilité selon catalogue" },
             { el: (
               <div className="flex flex-col items-center py-5 gap-1.5 text-center px-2">
-                <img src="/3d/icon-lightning.png" alt="rapide" className="w-8 h-8 object-contain drop-shadow-md" />
-                <div className="text-xl font-extrabold text-white">&lt; 30s</div>
-                <div className="text-xs text-zinc-400 leading-tight">Réception du SMS</div>
+                <img src="/3d/icon-lightning.png" alt="" aria-hidden="true" className="w-8 h-8 object-contain drop-shadow-md" />
+                <div className="text-xl font-extrabold text-white">Variable</div>
+                <div className="text-xs text-zinc-400 leading-tight">Délai du fournisseur</div>
               </div>
             )},
-            { el: <AnimatedStat target={100} suffix="%" icon={<img src="/3d/icon-shield.png" alt="sécurité" className="w-8 h-8 object-contain drop-shadow-md" />} label="Paiement Mobile Money" /> },
+            { icon: "/3d/step-payment.png", value: "FCFA", label: "Prix du catalogue" },
             { el: (
               <div className="flex flex-col items-center py-5 gap-1.5 text-center px-2">
-                <img src="/3d/icon-lock.png" alt="ssl" className="w-8 h-8 object-contain drop-shadow-md" />
-                <div className="text-xl font-extrabold text-white">SSL</div>
+                <img src="/3d/icon-lock.png" alt="" aria-hidden="true" className="w-8 h-8 object-contain drop-shadow-md" />
+                <div className="text-xl font-extrabold text-white">HTTPS</div>
                 <div className="text-xs text-zinc-400 leading-tight">Connexion sécurisée</div>
               </div>
             )},
           ].map((item, i) => (
-            <div key={i} className="bg-zinc-950">{item.el}</div>
+            <div key={i} className="bg-zinc-950">
+              {item.el ?? (
+                <div className="flex flex-col items-center py-5 gap-1.5 text-center px-2">
+                  <img src={item.icon} alt="" aria-hidden="true" className="w-8 h-8 object-contain drop-shadow-md" />
+                  <div className="text-xl font-extrabold text-white">{item.value}</div>
+                  <div className="text-xs text-zinc-400 leading-tight">{item.label}</div>
+                </div>
+              )}
+            </div>
           ))}
         </div>
       </Section>
@@ -777,7 +712,7 @@ function PaymentOperators() {
           <SectionPill label="Mobile Money" color="emerald" />
           <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-3">Payez avec votre opérateur local</h2>
           <p className="text-zinc-400 text-base max-w-2xl mx-auto">
-            Tous les grands opérateurs Mobile Money d'Afrique acceptés. Aucune carte bancaire, aucune devise étrangère requise.
+            Les options de paiement affichées dépendent du pays et de la configuration active. Vérifiez votre parcours avant confirmation.
           </p>
         </div>
       </Section>
@@ -787,8 +722,7 @@ function PaymentOperators() {
       <Section className="mt-8">
         <div className="text-center">
           <p className="text-zinc-400 text-sm">
-            Disponible dans <strong className="text-white">54 pays africains</strong>, paiements en{" "}
-            <strong className="text-violet-400">FCFA, KES, GHS, NGN</strong> et toutes monnaies locales
+            Les prix du catalogue sont affichés en <strong className="text-violet-400">FCFA</strong>. Le stock est vérifié au moment de la commande.
           </p>
         </div>
       </Section>
@@ -814,7 +748,7 @@ function AppShowcase() {
               {[
                 { icon: "/3d/step-phone.png", text: "Interface mobile-first, compatible tous smartphones" },
                 { icon: "/3d/icon-lightning.png", text: "Optimisé pour les réseaux 3G et 4G africains" },
-                { icon: "/3d/step-globe.png", text: "Disponible en français et anglais, couvrant 54 pays africains" },
+                { icon: "/3d/step-globe.png", text: "Consultez les pays et numéros actuellement affichés dans le catalogue" },
                 { icon: "/3d/icon-check.png", text: "Adapté aux usages quotidiens des Africains connectés" },
               ].map((item, i) => (
                 <li key={i} className="flex items-start gap-3">
@@ -1054,9 +988,9 @@ function Security() {
         {/* Security indicators bar */}
         <div className="mt-8 grid grid-cols-3 gap-4 max-w-2xl mx-auto">
           {[
-            { val: "256-bit", label: "Chiffrement AES", color: "sky" },
-            { val: "99.9%", label: "Disponibilité garantie", color: "emerald" },
-            { val: "0€", label: "Frais cachés", color: "violet" },
+            { val: "FCFA", label: "Prix affichés avant validation", color: "sky" },
+            { val: "Catalogue", label: "Disponibilité à vérifier", color: "emerald" },
+            { val: "0 FCFA", label: "Frais Simix affichés", color: "violet" },
           ].map(({ val, label, color }) => (
             <div key={label} className={`text-center p-3 rounded-xl bg-${color}-900/10 border border-${color}-800/20`}>
               <div className={`text-xl font-extrabold text-${color}-400`}>{val}</div>
@@ -1069,121 +1003,34 @@ function Security() {
   );
 }
 
-/* ─── Testimonials ─── */
-function TestimonialAvatar({ t }: { t: typeof TESTIMONIALS[0] }) {
-  const [err, setErr] = useState(false);
-  if (!err) {
-    return (
-      <div className="relative flex-shrink-0">
-        <div
-          className="w-14 h-14 rounded-full p-0.5 flex-shrink-0"
-          style={{ background: `linear-gradient(135deg, ${t.color}, ${t.color}55)` }}
-        >
-          <img
-            src={t.avatar}
-            alt={t.name}
-            onError={() => setErr(true)}
-            className="w-full h-full rounded-full object-cover object-top"
-          />
-        </div>
-        <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-zinc-900 flex items-center justify-center">
-          <CheckCircle className="w-2.5 h-2.5 text-white" />
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="relative flex-shrink-0">
-      <div
-        className="w-14 h-14 rounded-full flex items-center justify-center text-white font-bold text-base flex-shrink-0 shadow-lg"
-        style={{ background: `linear-gradient(135deg, ${t.color}, ${t.color}88)` }}
-      >
-        {t.initials}
-      </div>
-      <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-zinc-900 flex items-center justify-center">
-        <CheckCircle className="w-2.5 h-2.5 text-white" />
-      </div>
-    </div>
-  );
-}
-
+/* ─── Exemples de parcours, sans faux avis attribués ─── */
 function Testimonials() {
   return (
-    <Section className="py-20" id="avis">
+    <Section className="py-20" id="exemples">
       <div className="text-center mb-12">
-        <SectionPill label="Avis clients vérifiés" color="emerald" />
+        <SectionPill label="Exemples d’utilisation" color="emerald" />
         <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-4">
-          Ce qu'ils disent de{" "}
+          Un parcours clair pour{" "}
           <span className="bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">Simix</span>
         </h2>
         <p className="text-zinc-400 text-base max-w-2xl mx-auto leading-relaxed">
-          Plus de 5 000 Africains utilisent Simix chaque jour pour accéder aux services numériques du monde entier, payés en Mobile Money local.
+          Voici des exemples d’usage du catalogue, pas des avis clients. Les stocks, les délais et l’acceptation d’un numéro dépendent des services concernés.
         </p>
-        {/* Overall rating bar */}
-        <div className="inline-flex items-center gap-3 mt-5 px-5 py-2.5 rounded-full bg-zinc-900/80 border border-zinc-800/60">
-          <div className="flex text-emerald-400 text-sm gap-0.5">{"★".repeat(5)}</div>
-          <span className="text-white font-bold text-sm">4.9/5</span>
-          <span className="text-zinc-500 text-xs">sur 1 247 avis</span>
-        </div>
       </div>
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {TESTIMONIALS.map((t, i) => (
+        {USE_CASES.map((item, i) => (
           <motion.div
-            key={i}
+            key={item.title}
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ delay: i * 0.1, duration: 0.5 }}
-            className="group relative flex flex-col rounded-2xl overflow-hidden border border-zinc-800/60 bg-zinc-900/50 hover:bg-zinc-900/80 hover:border-zinc-700/80 transition-all duration-300"
-            style={{ boxShadow: "0 0 0 0 transparent" }}
+            className="rounded-2xl border border-zinc-800/60 bg-zinc-900/50 p-6"
           >
-            {/* Top accent bar */}
-            <div className="h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${t.color}99, ${t.color}22)` }} />
-
-            <div className="flex flex-col gap-4 p-6 flex-1">
-              {/* Header: stars + service badge + date */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex text-emerald-400 text-base gap-0.5 leading-none">
-                  {"★".repeat(t.stars)}
-                </div>
-                <span
-                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap flex-shrink-0"
-                  style={{ background: `${t.color}18`, color: t.color, border: `1px solid ${t.color}33` }}
-                >
-                  {t.service}
-                </span>
-              </div>
-
-              {/* Quote mark + text */}
-              <div className="relative">
-                <div
-                  className="absolute -top-1 -left-0.5 text-5xl font-serif leading-none select-none"
-                  style={{ color: `${t.color}30` }}
-                >
-                  "
-                </div>
-                <p className="text-zinc-300 text-sm leading-relaxed pt-4 relative z-10">
-                  {t.text}
-                </p>
-              </div>
-
-              {/* Spacer */}
-              <div className="flex-1" />
-
-              {/* Footer: avatar + name + role + date */}
-              <div className="flex items-center gap-3 pt-4 border-t border-zinc-800/50">
-                <TestimonialAvatar t={t} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-bold text-white truncate">{t.name}</span>
-                    <FlagImg code={t.flag} size={16} />
-                  </div>
-                  <div className="text-xs text-zinc-400 mt-0.5 truncate">{t.role} · {t.city}</div>
-                </div>
-                <div className="text-xs text-zinc-600 flex-shrink-0 hidden sm:block">{t.date}</div>
-              </div>
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">{item.service}</p>
+            <h3 className="mt-3 text-lg font-bold text-white">{item.title}</h3>
+            <p className="mt-3 text-sm leading-6 text-zinc-300">{item.description}</p>
           </motion.div>
         ))}
       </div>
