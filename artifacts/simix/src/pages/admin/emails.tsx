@@ -9,7 +9,7 @@ import {
   Mail, Send, Users, Globe, Loader2, BarChart3, CheckCircle2,
   XCircle, Eye, EyeOff, ChevronDown, ChevronRight, AlertCircle,
   Shield, Gift, Star, Megaphone, Info, Zap, Clock, Settings,
-  Search, X, UserCheck, UserX,
+  Search, X, UserCheck, UserX, FlaskConical, RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -1192,6 +1192,204 @@ function AmoinControlPanel() {
   );
 }
 
+function amoinTestErrorLabel(code: string): string {
+  const labels: Record<string, string> = {
+    groq_not_configured: "La clé ou le modèle Groq d’Amoin manque.",
+    groq_config_unreadable: "La configuration Groq n’a pas pu être déchiffrée.",
+    provider_auth_rejected: "Groq a refusé la clé API.",
+    provider_rate_limited: "La limite de requêtes Groq est atteinte.",
+    provider_request_rejected: "Groq a refusé la requête ou le modèle.",
+    provider_server_error: "Groq rencontre une erreur serveur.",
+    provider_timeout: "La requête Groq a dépassé le délai d’attente.",
+    provider_network_error: "Plesk n’a pas pu joindre Groq.",
+    provider_response_read_failed: "La réponse de Groq n’a pas pu être lue.",
+    invalid_provider_response: "Groq a renvoyé une réponse invalide.",
+    invalid_draft: "Le brouillon généré n’est pas exploitable.",
+    empty_draft: "Groq a renvoyé un brouillon vide.",
+    unverified_campaign_price: "Le brouillon contient un prix non vérifié.",
+    catalog_examples_unavailable: "Le catalogue Simix n’a pas pu être chargé.",
+    sender_unavailable: "L’adresse d’expédition n’est pas configurée.",
+    email_waiting_for_retry: "Le message est en file d’attente pour une nouvelle tentative.",
+    email_retry_exhausted: "Les nouvelles tentatives d’envoi e-mail sont épuisées.",
+    email_delivery_failed: "Aucun fournisseur e-mail n’a accepté le test.",
+    email_send_failed: "L’envoi auprès du fournisseur e-mail a échoué.",
+    test_internal_error: "Le test a échoué. Consultez les journaux serveur.",
+  };
+  const httpFailure = /^provider_http_(\d{3})$/.exec(code);
+  if (httpFailure) return `Groq a refusé la requête avec le statut HTTP ${httpFailure[1]}.`;
+  return labels[code] ?? "Erreur pendant le test Amoin.";
+}
+
+function amoinTestStageLabel(stage: string): string {
+  switch (stage) {
+    case "configuration": return "Configuration";
+    case "groq": return "Génération Groq";
+    case "catalog": return "Catalogue";
+    case "email": return "Envoi e-mail";
+    default: return stage;
+  }
+}
+
+function formatAmoinTestStatus(status: string): { label: string; color: string } {
+  switch (status) {
+    case "sent": return { label: "Accepté par le fournisseur", color: "text-green-300 border-green-500/20 bg-green-500/10" };
+    case "queued": return { label: "En attente de nouvelle tentative", color: "text-amber-200 border-amber-500/20 bg-amber-500/10" };
+    case "running": return { label: "En cours", color: "text-violet-200 border-violet-500/20 bg-violet-500/10" };
+    default: return { label: "Échec", color: "text-red-300 border-red-500/20 bg-red-500/10" };
+  }
+}
+
+function AmoinTestPanel() {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["amoin-test-runs"],
+    queryFn: () => adminApi.getAmoinTestRuns({ limit: 20 }),
+    refetchInterval: 15000,
+  });
+  const testMutation = useMutation({
+    mutationFn: (email: string) => adminApi.runAmoinTest({ recipientEmail: email }),
+    onSuccess: ({ run }) => {
+      void qc.invalidateQueries({ queryKey: ["amoin-test-runs"] });
+      if (run.status === "sent") {
+        toast({ title: "Test Amoin accepté par le fournisseur", description: "Vérifiez la boîte de réception et le dossier indésirable." });
+      } else if (run.status === "queued") {
+        toast({ title: "Test Amoin mis en attente", description: "Consultez le journal pour suivre les nouvelles tentatives." });
+      } else {
+        toast({
+          title: "Le test Amoin a échoué",
+          description: run.errorCode ? `${amoinTestErrorLabel(run.errorCode)} (${run.errorCode})` : "Consultez le journal du test.",
+          variant: "destructive",
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({ title: "Test Amoin non lancé", description: error.message, variant: "destructive" });
+      void qc.invalidateQueries({ queryKey: ["amoin-test-runs"] });
+    },
+  });
+
+  const submitTest = () => {
+    if (!inputRef.current?.reportValidity()) return;
+    const email = recipientEmail.trim().toLowerCase();
+    if (email) testMutation.mutate(email);
+  };
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-zinc-700/40 bg-zinc-800/40">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-700/40 px-5 py-4">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <FlaskConical className="h-4 w-4 text-violet-400" />
+            Tester Amoin
+          </h3>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            Vérifie Groq puis l’envoi e-mail, sans activer Amoin ni contacter les clients.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refetch()}
+          disabled={isLoading}
+          className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-xs text-zinc-300 hover:bg-zinc-700/50 disabled:opacity-50"
+          data-testid="button-refresh-amoin-test-logs"
+        >
+          <RefreshCw className={cn("h-3.5 w-3.5", isLoading && "animate-spin")} />
+          Actualiser
+        </button>
+      </div>
+
+      <div className="grid gap-3 border-b border-zinc-700/30 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+        <div>
+          <label htmlFor="amoin-test-email" className="mb-1.5 block text-xs font-medium text-white">
+            Adresse e-mail de test
+          </label>
+          <input
+            ref={inputRef}
+            id="amoin-test-email"
+            type="email"
+            autoComplete="email"
+            required
+            maxLength={254}
+            value={recipientEmail}
+            onChange={event => setRecipientEmail(event.target.value)}
+            placeholder="vous@exemple.com"
+            className="block w-full rounded-xl border border-zinc-600/50 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-violet-500/60"
+            data-testid="input-amoin-test-email"
+          />
+          <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
+            Un seul message de test est envoyé à cette adresse. Nouvelle tentative possible après une minute.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={submitTest}
+          disabled={testMutation.isPending || !recipientEmail.trim()}
+          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-50"
+          data-testid="button-run-amoin-test"
+        >
+          {testMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {testMutation.isPending ? "Test en cours…" : "Lancer un test complet"}
+        </button>
+      </div>
+
+      <div className="px-4 py-3">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <h4 className="text-xs font-semibold text-zinc-200">Journal des tests</h4>
+          <span className="text-[10px] text-zinc-500">{data?.runs.length ?? 0} récent(s)</span>
+        </div>
+        {isLoading ? (
+          <div className="flex justify-center py-5"><Loader2 className="h-4 w-4 animate-spin text-violet-400" /></div>
+        ) : isError ? (
+          <p className="py-4 text-center text-xs text-red-300" role="alert">Impossible de charger les journaux de test.</p>
+        ) : !data?.runs.length ? (
+          <p className="py-4 text-center text-xs text-zinc-500">Aucun test exécuté pour le moment.</p>
+        ) : (
+          <div className="divide-y divide-zinc-700/30">
+            {data.runs.map(run => {
+              const status = formatAmoinTestStatus(run.status);
+              return (
+                <article key={run.id} className="space-y-2 py-3 first:pt-1" data-testid={`amoin-test-run-${run.id}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-white">{run.recipientEmail}</p>
+                      <p className="mt-0.5 text-[10px] text-zinc-500">
+                        {formatAmoinHistoryDate(run.createdAt)} · {amoinTestStageLabel(run.stage)}
+                      </p>
+                    </div>
+                    <span className={cn("rounded-full border px-2 py-1 text-[10px] font-medium", status.color)}>
+                      {status.label}
+                    </span>
+                  </div>
+                  {run.subject && <p className="text-xs text-zinc-300">{run.subject}</p>}
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-zinc-500">
+                    {run.model && <span>Modèle : {run.model}</span>}
+                    {run.provider && <span>Fournisseur : {run.provider}</span>}
+                    {run.latestEmailAttempt && (
+                      <span>
+                        Tentative e-mail : {run.latestEmailAttempt.status}
+                        {run.latestEmailAttempt.latencyMs !== null ? ` · ${run.latestEmailAttempt.latencyMs} ms` : ""}
+                      </span>
+                    )}
+                  </div>
+                  {run.errorCode && (
+                    <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-[11px] text-red-200" role="alert">
+                      {amoinTestErrorLabel(run.errorCode)}{" "}
+                      <code className="ml-1 text-red-300/80">{run.errorCode}</code>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function formatAmoinHistoryDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -1360,6 +1558,7 @@ export default function AdminEmails() {
 
           <EmailProviderWarning />
           <AmoinControlPanel />
+          <AmoinTestPanel />
           <AmoinFollowupHistory />
           <StatsSection />
           <ComposeForm />

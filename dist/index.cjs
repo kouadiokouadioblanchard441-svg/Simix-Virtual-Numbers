@@ -143493,6 +143493,117 @@ function buildAmoinEmailHtml(input2) {
   const unsubscribe = input2.unsubscribeUrl ? `<p style="margin:22px 0 0;font-size:12px;line-height:1.5;color:#777;">Vous pouvez vous d\xE9sabonner des e-mails promotionnels <a href="${escapeHtml2(input2.unsubscribeUrl)}" style="color:#6d28d9;">ici</a>.</p>` : "";
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeSubject} \u2014 Simix</title></head><body style="margin:0;background:#f4f4f7;color:#222;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;background:#f4f4f7"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px"><tr><td style="padding:24px 28px;border-bottom:1px solid #eee"><a href="${escapeHtml2(appUrl)}" style="color:#6d28d9;text-decoration:none;font-weight:700">Simix</a></td></tr><tr><td style="padding:30px 28px"><h1 style="font-size:24px;line-height:1.3;margin:0 0 20px;color:#17171c">${safeSubject}</h1><p style="margin:0 0 16px">${greeting}</p><p style="margin:0 0 16px">${AMOIN_INTRODUCTION}</p><div style="font-size:16px;line-height:1.65">${safeBody}</div>${unsubscribe}<p style="margin:26px 0 0;color:#555;white-space:pre-line">${AMOIN_SIGNATURE}</p></td></tr></table></td></tr></table></body></html>`;
 }
+var AmoinTestFailure = class extends Error {
+  constructor(stage, code) {
+    super(code);
+    this.stage = stage;
+    this.code = code;
+    this.name = "AmoinTestFailure";
+  }
+  stage;
+  code;
+};
+var SAFE_GROQ_TEST_ERRORS = /* @__PURE__ */ new Set([
+  "provider_auth_rejected",
+  "provider_rate_limited",
+  "provider_request_rejected",
+  "provider_server_error",
+  "provider_timeout",
+  "provider_network_error",
+  "provider_response_read_failed",
+  "invalid_provider_response",
+  "invalid_draft",
+  "empty_draft",
+  "unverified_campaign_price",
+  "provider_not_configured"
+]);
+function safeAmoinTestError(error62) {
+  if (error62 instanceof AmoinTestFailure) return { stage: error62.stage, code: error62.code };
+  const message = error62 instanceof Error ? error62.message : "";
+  if (SAFE_GROQ_TEST_ERRORS.has(message)) return { stage: "groq", code: message };
+  if (/^provider_http_\d{3}$/.test(message)) return { stage: "groq", code: message };
+  return { stage: "configuration", code: "test_internal_error" };
+}
+async function runAmoinTestDelivery(recipientEmail, testRunId) {
+  let groq;
+  try {
+    groq = await loadGroqConfig();
+  } catch {
+    throw new AmoinTestFailure("configuration", "groq_config_unreadable");
+  }
+  if (!groq) throw new AmoinTestFailure("configuration", "groq_not_configured");
+  let draft;
+  try {
+    draft = await generateDraft("monthly_campaign", {
+      month: (/* @__PURE__ */ new Date()).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
+    }, groq);
+  } catch (error62) {
+    const safeFailure = safeAmoinTestError(error62);
+    throw new AmoinTestFailure("groq", safeFailure.code);
+  }
+  let campaignBody;
+  try {
+    campaignBody = appendAmoinCatalogExamples(draft.body, await getAmoinCampaignCatalogExamples());
+  } catch {
+    throw new AmoinTestFailure("catalog", "catalog_examples_unavailable");
+  }
+  const subject = `[Test Amoin] ${draft.subject}`.slice(0, 140);
+  const body = [
+    "MESSAGE DE TEST \u2014 cet e-mail v\xE9rifie la configuration d\u2019Amoin et n\u2019est pas une campagne destin\xE9e aux clients.",
+    "",
+    campaignBody
+  ].join("\n");
+  let from;
+  try {
+    from = await getFromEmail();
+  } catch {
+    throw new AmoinTestFailure("email", "sender_unavailable");
+  }
+  try {
+    const result = await emailService.send({
+      from,
+      to: recipientEmail,
+      subject,
+      html: buildAmoinEmailHtml({ subject, body, firstName: "Administrateur" }),
+      text: `${greetingFor("Administrateur")}
+
+${AMOIN_INTRODUCTION}
+
+${body}
+
+${AMOIN_SIGNATURE}`,
+      idempotencyKey: `amoin-test-${testRunId}`,
+      metadata: {
+        source: "amoin_test",
+        type: "amoin_test",
+        testRunId,
+        model: groq.model
+      }
+    });
+    if (result.success) {
+      return {
+        status: "sent",
+        stage: "email",
+        errorCode: null,
+        model: groq.model,
+        provider: result.provider ?? null,
+        emailQueueId: result.queueId ?? null,
+        subject
+      };
+    }
+    return {
+      status: result.queued ? "queued" : "failed",
+      stage: "email",
+      errorCode: result.queued ? "email_waiting_for_retry" : "email_delivery_failed",
+      model: groq.model,
+      provider: result.provider ?? null,
+      emailQueueId: result.queueId ?? null,
+      subject
+    };
+  } catch {
+    throw new AmoinTestFailure("email", "email_send_failed");
+  }
+}
 function createUnsubscribeToken(userId) {
   const secret = process.env["SESSION_SECRET"];
   if (!secret) throw new Error("amoin_unsubscribe_signing_unavailable");
@@ -144052,6 +144163,12 @@ var AmoinFollowupsQuery = external_exports.object({
   limit: external_exports.coerce.number().int().min(1).max(100).default(25),
   offset: external_exports.coerce.number().int().min(0).max(1e6).default(0)
 });
+var AmoinTestBody = external_exports.object({
+  recipientEmail: external_exports.string().trim().email().max(254)
+}).strict();
+var AmoinTestRunsQuery = external_exports.object({
+  limit: external_exports.coerce.number().int().min(1).max(50).default(20)
+});
 function setNoIndexHeaders(res) {
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("Cache-Control", "no-store");
@@ -144156,6 +144273,129 @@ adminRouter.get("/admin/amoin", requireAdmin6, async (_req, res) => {
     readiness,
     stats,
     lastCampaignMonth: lastCampaignMonth[0]?.value ?? null
+  });
+});
+adminRouter.post("/admin/amoin/test", requireAdmin6, async (req, res) => {
+  const parsed = AmoinTestBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Saisissez une adresse e-mail valide pour recevoir le test." });
+    return;
+  }
+  const recipientEmail = parsed.data.recipientEmail.toLowerCase();
+  const recentRun = await db.select({ id: adminLogsTable.id }).from(adminLogsTable).where(and(
+    eq(adminLogsTable.action, "amoin_test"),
+    gte(adminLogsTable.createdAt, new Date(Date.now() - 6e4)),
+    sql`${adminLogsTable.details}->>'recipientEmail' = ${recipientEmail}`
+  )).limit(1);
+  if (recentRun.length > 0) {
+    res.status(429).json({ error: "Un test vient d\xE9j\xE0 d\u2019\xEAtre lanc\xE9 vers cette adresse. R\xE9essayez dans une minute." });
+    return;
+  }
+  const initialDetails = {
+    recipientEmail,
+    status: "running",
+    stage: "configuration",
+    errorCode: null,
+    model: null,
+    provider: null,
+    emailQueueId: null,
+    subject: null,
+    completedAt: null
+  };
+  const [run] = await db.insert(adminLogsTable).values({
+    adminId: req.user?.id ?? null,
+    action: "amoin_test",
+    targetType: "amoin",
+    details: initialDetails
+  }).returning({ id: adminLogsTable.id, createdAt: adminLogsTable.createdAt });
+  if (!run) {
+    res.status(500).json({ error: "Impossible d\u2019enregistrer le test Amoin." });
+    return;
+  }
+  let details;
+  try {
+    const result = await runAmoinTestDelivery(recipientEmail, run.id);
+    details = {
+      recipientEmail,
+      ...result,
+      completedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  } catch (error62) {
+    const failure2 = safeAmoinTestError(error62);
+    details = {
+      ...initialDetails,
+      status: "failed",
+      stage: failure2.stage,
+      errorCode: failure2.code,
+      completedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+  }
+  await db.update(adminLogsTable).set({ details, targetId: details.emailQueueId }).where(eq(adminLogsTable.id, run.id));
+  res.json({
+    run: {
+      id: run.id,
+      ...details,
+      createdAt: run.createdAt,
+      latestEmailAttempt: null
+    }
+  });
+});
+adminRouter.get("/admin/amoin/test-runs", requireAdmin6, async (req, res) => {
+  const parsed = AmoinTestRunsQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Param\xE8tres de l\u2019historique de test invalides." });
+    return;
+  }
+  const rows = await db.select({
+    id: adminLogsTable.id,
+    details: adminLogsTable.details,
+    createdAt: adminLogsTable.createdAt
+  }).from(adminLogsTable).where(eq(adminLogsTable.action, "amoin_test")).orderBy(desc(adminLogsTable.createdAt), desc(adminLogsTable.id)).limit(parsed.data.limit);
+  const queueIds = rows.flatMap((row) => {
+    const details = row.details;
+    const queueId = details?.emailQueueId;
+    return typeof queueId === "string" && uuidSchema.safeParse(queueId).success ? [queueId] : [];
+  });
+  const queueStates = queueIds.length > 0 ? await db.select({
+    id: emailQueueTable.id,
+    status: emailQueueTable.status
+  }).from(emailQueueTable).where(inArray(emailQueueTable.id, queueIds)) : [];
+  const queueStatusById = new Map(queueStates.map((row) => [row.id, row.status]));
+  const attempts = queueIds.length > 0 ? await db.select({
+    queueId: emailSendLogsTable.queueId,
+    attemptedAt: emailSendLogsTable.attemptedAt,
+    status: emailSendLogsTable.status,
+    latencyMs: emailSendLogsTable.latencyMs,
+    provider: emailProvidersTable.slug
+  }).from(emailSendLogsTable).leftJoin(emailProvidersTable, eq(emailSendLogsTable.providerId, emailProvidersTable.id)).where(inArray(emailSendLogsTable.queueId, queueIds)).orderBy(desc(emailSendLogsTable.attemptedAt), desc(emailSendLogsTable.id)) : [];
+  const latestAttemptByQueue = /* @__PURE__ */ new Map();
+  for (const attempt of attempts) {
+    if (attempt.queueId && !latestAttemptByQueue.has(attempt.queueId)) {
+      latestAttemptByQueue.set(attempt.queueId, attempt);
+    }
+  }
+  res.json({
+    runs: rows.map((row) => {
+      const details = row.details ?? {};
+      const queueId = typeof details.emailQueueId === "string" ? details.emailQueueId : null;
+      const queuedStatus = queueId ? queueStatusById.get(queueId) : null;
+      const status = queuedStatus === "sent" ? "sent" : queuedStatus === "failed" || queuedStatus === "cancelled" ? "failed" : queuedStatus === "pending" || queuedStatus === "processing" ? "queued" : typeof details.status === "string" ? details.status : "failed";
+      const errorCode = queuedStatus === "sent" ? null : queuedStatus === "failed" || queuedStatus === "cancelled" ? "email_retry_exhausted" : typeof details.errorCode === "string" ? details.errorCode : null;
+      return {
+        id: row.id,
+        recipientEmail: typeof details.recipientEmail === "string" ? details.recipientEmail : "",
+        status,
+        stage: typeof details.stage === "string" ? details.stage : "configuration",
+        errorCode,
+        model: typeof details.model === "string" ? details.model : null,
+        provider: typeof details.provider === "string" ? details.provider : null,
+        emailQueueId: queueId,
+        subject: typeof details.subject === "string" ? details.subject : null,
+        createdAt: row.createdAt,
+        completedAt: typeof details.completedAt === "string" ? details.completedAt : null,
+        latestEmailAttempt: queueId ? latestAttemptByQueue.get(queueId) ?? null : null
+      };
+    })
   });
 });
 adminRouter.get("/admin/amoin/followups", requireAdmin6, async (req, res) => {

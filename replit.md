@@ -87,6 +87,7 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - The Node server calls Groq directly for Amoin copywriting; Plesk does not need Python or an Amoin-specific executable. Never log prompts, keys, recipient data, or provider response bodies.
 - Payment follow-ups are idempotent per deposit and re-check the transaction immediately before sending. A pending payment over the configured delay must not be described as failed.
 - Monthly campaigns use the existing email queue and campaign logs, obey the daily recipient limit, resume on later UTC days, and include a signed unsubscribe link.
+- The admin Amoin test sends one clearly labelled campaign-style email only to the explicitly entered test address; it must never activate the agent or target customer recipients. Store safe test stages, status, and error codes in the admin log, never credentials or raw provider bodies.
 
 ## Clapay payments
 

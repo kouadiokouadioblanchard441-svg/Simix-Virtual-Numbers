@@ -420,6 +420,45 @@ export const adminApi = {
       hasMore: boolean;
     }>("GET", `/admin/amoin/followups?${q}`);
   },
+  runAmoinTest: (data: { recipientEmail: string }) =>
+    req<{ run: {
+      id: string;
+      recipientEmail: string;
+      status: "running" | "sent" | "queued" | "failed";
+      stage: "configuration" | "groq" | "catalog" | "email";
+      errorCode: string | null;
+      model: string | null;
+      provider: string | null;
+      emailQueueId: string | null;
+      subject: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      latestEmailAttempt: null;
+    } }>("POST", "/admin/amoin/test", data),
+  getAmoinTestRuns: (params?: { limit?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.limit) q.set("limit", String(params.limit));
+    return req<{ runs: Array<{
+      id: string;
+      recipientEmail: string;
+      status: "running" | "sent" | "queued" | "failed";
+      stage: "configuration" | "groq" | "catalog" | "email";
+      errorCode: string | null;
+      model: string | null;
+      provider: string | null;
+      emailQueueId: string | null;
+      subject: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      latestEmailAttempt: {
+        queueId: string | null;
+        attemptedAt: string;
+        status: string;
+        latencyMs: number | null;
+        provider: string | null;
+      } | null;
+    }> }>("GET", `/admin/amoin/test-runs?${q}`);
+  },
   updateAmoinConfig: (data: {
     enabled: boolean;
     paymentFollowupsEnabled: boolean;

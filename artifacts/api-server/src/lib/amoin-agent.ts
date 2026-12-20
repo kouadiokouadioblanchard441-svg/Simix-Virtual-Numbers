@@ -234,6 +234,139 @@ function buildAmoinEmailHtml(input: {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeSubject} — Simix</title></head><body style="margin:0;background:#f4f4f7;color:#222;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;background:#f4f4f7"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px"><tr><td style="padding:24px 28px;border-bottom:1px solid #eee"><a href="${escapeHtml(appUrl)}" style="color:#6d28d9;text-decoration:none;font-weight:700">Simix</a></td></tr><tr><td style="padding:30px 28px"><h1 style="font-size:24px;line-height:1.3;margin:0 0 20px;color:#17171c">${safeSubject}</h1><p style="margin:0 0 16px">${greeting}</p><p style="margin:0 0 16px">${AMOIN_INTRODUCTION}</p><div style="font-size:16px;line-height:1.65">${safeBody}</div>${unsubscribe}<p style="margin:26px 0 0;color:#555;white-space:pre-line">${AMOIN_SIGNATURE}</p></td></tr></table></td></tr></table></body></html>`;
 }
 
+export type AmoinTestStage = "configuration" | "groq" | "catalog" | "email";
+
+export class AmoinTestFailure extends Error {
+  constructor(
+    readonly stage: AmoinTestStage,
+    readonly code: string,
+  ) {
+    super(code);
+    this.name = "AmoinTestFailure";
+  }
+}
+
+const SAFE_GROQ_TEST_ERRORS = new Set([
+  "provider_auth_rejected",
+  "provider_rate_limited",
+  "provider_request_rejected",
+  "provider_server_error",
+  "provider_timeout",
+  "provider_network_error",
+  "provider_response_read_failed",
+  "invalid_provider_response",
+  "invalid_draft",
+  "empty_draft",
+  "unverified_campaign_price",
+  "provider_not_configured",
+]);
+
+export function safeAmoinTestError(error: unknown): { stage: AmoinTestStage; code: string } {
+  if (error instanceof AmoinTestFailure) return { stage: error.stage, code: error.code };
+  const message = error instanceof Error ? error.message : "";
+  if (SAFE_GROQ_TEST_ERRORS.has(message)) return { stage: "groq", code: message };
+  if (/^provider_http_\d{3}$/.test(message)) return { stage: "groq", code: message };
+  return { stage: "configuration", code: "test_internal_error" };
+}
+
+export type AmoinTestDeliveryResult = {
+  status: "sent" | "queued" | "failed";
+  stage: "email";
+  errorCode: string | null;
+  model: string;
+  provider: string | null;
+  emailQueueId: string | null;
+  subject: string;
+};
+
+/**
+ * Generate one real Amoin campaign-style email and send it only to the
+ * administrator-provided test address. This does not enable Amoin or touch
+ * customer campaign recipients.
+ */
+export async function runAmoinTestDelivery(
+  recipientEmail: string,
+  testRunId: string,
+): Promise<AmoinTestDeliveryResult> {
+  let groq: { apiKey: string; model: string } | null;
+  try {
+    groq = await loadGroqConfig();
+  } catch {
+    throw new AmoinTestFailure("configuration", "groq_config_unreadable");
+  }
+  if (!groq) throw new AmoinTestFailure("configuration", "groq_not_configured");
+
+  let draft: AmoinDraft;
+  try {
+    draft = await generateDraft("monthly_campaign", {
+      month: new Date().toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" }),
+    }, groq);
+  } catch (error) {
+    const safeFailure = safeAmoinTestError(error);
+    throw new AmoinTestFailure("groq", safeFailure.code);
+  }
+
+  let campaignBody: string;
+  try {
+    campaignBody = appendAmoinCatalogExamples(draft.body, await getAmoinCampaignCatalogExamples());
+  } catch {
+    throw new AmoinTestFailure("catalog", "catalog_examples_unavailable");
+  }
+
+  const subject = `[Test Amoin] ${draft.subject}`.slice(0, 140);
+  const body = [
+    "MESSAGE DE TEST — cet e-mail vérifie la configuration d’Amoin et n’est pas une campagne destinée aux clients.",
+    "",
+    campaignBody,
+  ].join("\n");
+  let from: string;
+  try {
+    from = await getFromEmail();
+  } catch {
+    throw new AmoinTestFailure("email", "sender_unavailable");
+  }
+
+  try {
+    const result = await emailService.send({
+      from,
+      to: recipientEmail,
+      subject,
+      html: buildAmoinEmailHtml({ subject, body, firstName: "Administrateur" }),
+      text: `${greetingFor("Administrateur")}\n\n${AMOIN_INTRODUCTION}\n\n${body}\n\n${AMOIN_SIGNATURE}`,
+      idempotencyKey: `amoin-test-${testRunId}`,
+      metadata: {
+        source: "amoin_test",
+        type: "amoin_test",
+        testRunId,
+        model: groq.model,
+      },
+    });
+
+    if (result.success) {
+      return {
+        status: "sent",
+        stage: "email",
+        errorCode: null,
+        model: groq.model,
+        provider: result.provider ?? null,
+        emailQueueId: result.queueId ?? null,
+        subject,
+      };
+    }
+    return {
+      status: result.queued ? "queued" : "failed",
+      stage: "email",
+      errorCode: result.queued ? "email_waiting_for_retry" : "email_delivery_failed",
+      model: groq.model,
+      provider: result.provider ?? null,
+      emailQueueId: result.queueId ?? null,
+      subject,
+    };
+  } catch {
+    throw new AmoinTestFailure("email", "email_send_failed");
+  }
+}
+
 function createUnsubscribeToken(userId: string): string {
   const secret = process.env["SESSION_SECRET"];
   if (!secret) throw new Error("amoin_unsubscribe_signing_unavailable");

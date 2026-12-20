@@ -1,9 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
-import { and, count, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   db,
+  adminLogsTable,
+  emailProvidersTable,
   emailQueueTable,
   emailSendLogsTable,
   systemSettingsTable,
@@ -20,6 +22,8 @@ import {
   getAmoinReadiness,
   getAmoinStats,
   getAmoinUnsubscribeToken,
+  runAmoinTestDelivery,
+  safeAmoinTestError,
   unsubscribeFromAmoinMarketing,
 } from "../lib/amoin-agent";
 
@@ -38,6 +42,12 @@ const AmoinConfigBody = z.object({
 const AmoinFollowupsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+const AmoinTestBody = z.object({
+  recipientEmail: z.string().trim().email().max(254),
+}).strict();
+const AmoinTestRunsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
 function setNoIndexHeaders(res: Response): void {
@@ -159,6 +169,173 @@ adminRouter.get("/admin/amoin", requireAdmin, async (_req, res): Promise<void> =
     readiness,
     stats,
     lastCampaignMonth: lastCampaignMonth[0]?.value ?? null,
+  });
+});
+
+adminRouter.post("/admin/amoin/test", requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  const parsed = AmoinTestBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Saisissez une adresse e-mail valide pour recevoir le test." });
+    return;
+  }
+  const recipientEmail = parsed.data.recipientEmail.toLowerCase();
+  const recentRun = await db.select({ id: adminLogsTable.id })
+    .from(adminLogsTable)
+    .where(and(
+      eq(adminLogsTable.action, "amoin_test"),
+      gte(adminLogsTable.createdAt, new Date(Date.now() - 60_000)),
+      sql`${adminLogsTable.details}->>'recipientEmail' = ${recipientEmail}`,
+    ))
+    .limit(1);
+  if (recentRun.length > 0) {
+    res.status(429).json({ error: "Un test vient déjà d’être lancé vers cette adresse. Réessayez dans une minute." });
+    return;
+  }
+
+  type AmoinTestLogDetails = {
+    recipientEmail: string;
+    status: string;
+    stage: string;
+    errorCode: string | null;
+    model: string | null;
+    provider: string | null;
+    emailQueueId: string | null;
+    subject: string | null;
+    completedAt: string | null;
+  };
+  const initialDetails: AmoinTestLogDetails = {
+    recipientEmail,
+    status: "running",
+    stage: "configuration",
+    errorCode: null,
+    model: null,
+    provider: null,
+    emailQueueId: null,
+    subject: null,
+    completedAt: null,
+  };
+  const [run] = await db.insert(adminLogsTable).values({
+    adminId: req.user?.id ?? null,
+    action: "amoin_test",
+    targetType: "amoin",
+    details: initialDetails,
+  }).returning({ id: adminLogsTable.id, createdAt: adminLogsTable.createdAt });
+  if (!run) {
+    res.status(500).json({ error: "Impossible d’enregistrer le test Amoin." });
+    return;
+  }
+
+  let details: AmoinTestLogDetails;
+  try {
+    const result = await runAmoinTestDelivery(recipientEmail, run.id);
+    details = {
+      recipientEmail,
+      ...result,
+      completedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    const failure = safeAmoinTestError(error);
+    details = {
+      ...initialDetails,
+      status: "failed",
+      stage: failure.stage,
+      errorCode: failure.code,
+      completedAt: new Date().toISOString(),
+    };
+  }
+  await db.update(adminLogsTable)
+    .set({ details, targetId: details.emailQueueId })
+    .where(eq(adminLogsTable.id, run.id));
+
+  res.json({
+    run: {
+      id: run.id,
+      ...details,
+      createdAt: run.createdAt,
+      latestEmailAttempt: null,
+    },
+  });
+});
+
+adminRouter.get("/admin/amoin/test-runs", requireAdmin, async (req: Request, res: Response): Promise<void> => {
+  const parsed = AmoinTestRunsQuery.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Paramètres de l’historique de test invalides." });
+    return;
+  }
+  const rows = await db.select({
+    id: adminLogsTable.id,
+    details: adminLogsTable.details,
+    createdAt: adminLogsTable.createdAt,
+  }).from(adminLogsTable)
+    .where(eq(adminLogsTable.action, "amoin_test"))
+    .orderBy(desc(adminLogsTable.createdAt), desc(adminLogsTable.id))
+    .limit(parsed.data.limit);
+
+  const queueIds = rows.flatMap(row => {
+    const details = row.details as Record<string, unknown> | null;
+    const queueId = details?.emailQueueId;
+    return typeof queueId === "string" && uuidSchema.safeParse(queueId).success ? [queueId] : [];
+  });
+  const queueStates = queueIds.length > 0
+    ? await db.select({
+        id: emailQueueTable.id,
+        status: emailQueueTable.status,
+      }).from(emailQueueTable)
+        .where(inArray(emailQueueTable.id, queueIds))
+    : [];
+  const queueStatusById = new Map(queueStates.map(row => [row.id, row.status]));
+  const attempts = queueIds.length > 0
+    ? await db.select({
+        queueId: emailSendLogsTable.queueId,
+        attemptedAt: emailSendLogsTable.attemptedAt,
+        status: emailSendLogsTable.status,
+        latencyMs: emailSendLogsTable.latencyMs,
+        provider: emailProvidersTable.slug,
+      }).from(emailSendLogsTable)
+        .leftJoin(emailProvidersTable, eq(emailSendLogsTable.providerId, emailProvidersTable.id))
+        .where(inArray(emailSendLogsTable.queueId, queueIds))
+        .orderBy(desc(emailSendLogsTable.attemptedAt), desc(emailSendLogsTable.id))
+    : [];
+  const latestAttemptByQueue = new Map<string, typeof attempts[number]>();
+  for (const attempt of attempts) {
+    if (attempt.queueId && !latestAttemptByQueue.has(attempt.queueId)) {
+      latestAttemptByQueue.set(attempt.queueId, attempt);
+    }
+  }
+
+  res.json({
+    runs: rows.map(row => {
+      const details = (row.details ?? {}) as Record<string, unknown>;
+      const queueId = typeof details.emailQueueId === "string" ? details.emailQueueId : null;
+      const queuedStatus = queueId ? queueStatusById.get(queueId) : null;
+      const status = queuedStatus === "sent"
+        ? "sent"
+        : queuedStatus === "failed" || queuedStatus === "cancelled"
+          ? "failed"
+          : queuedStatus === "pending" || queuedStatus === "processing"
+            ? "queued"
+            : typeof details.status === "string" ? details.status : "failed";
+      const errorCode = queuedStatus === "sent"
+        ? null
+        : queuedStatus === "failed" || queuedStatus === "cancelled"
+          ? "email_retry_exhausted"
+          : typeof details.errorCode === "string" ? details.errorCode : null;
+      return {
+        id: row.id,
+        recipientEmail: typeof details.recipientEmail === "string" ? details.recipientEmail : "",
+        status,
+        stage: typeof details.stage === "string" ? details.stage : "configuration",
+        errorCode,
+        model: typeof details.model === "string" ? details.model : null,
+        provider: typeof details.provider === "string" ? details.provider : null,
+        emailQueueId: queueId,
+        subject: typeof details.subject === "string" ? details.subject : null,
+        createdAt: row.createdAt,
+        completedAt: typeof details.completedAt === "string" ? details.completedAt : null,
+        latestEmailAttempt: queueId ? latestAttemptByQueue.get(queueId) ?? null : null,
+      };
+    }),
   });
 });
 
