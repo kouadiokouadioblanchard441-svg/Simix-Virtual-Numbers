@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AdminGuard } from "@/components/admin-guard";
 import { AdminLayout } from "@/components/admin-layout";
+import { AmoinFaceScreen } from "@/components/admin/amoin-face-screen";
 import { adminApi } from "@/lib/admin-api";
 import { useToast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
@@ -959,14 +960,7 @@ function AmoinControlPanel() {
             Relances de recharge et campagnes professionnelles générées par Groq.
           </p>
         </div>
-        <span className={cn(
-          "rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-          form?.enabled
-            ? "border-green-500/30 bg-green-500/10 text-green-300"
-            : "border-zinc-600/40 bg-zinc-700/30 text-zinc-400"
-        )}>
-          {form?.enabled ? "Activé pour Plesk" : "En pause"}
-        </span>
+        <AmoinFaceScreen enabled={form?.enabled ?? null} saving={saveMutation.isPending} />
       </div>
 
       {isLoading ? (
