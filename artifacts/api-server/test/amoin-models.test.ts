@@ -5,9 +5,8 @@ import { AMOIN_GROQ_MODELS, amoinGroqModelSchema } from "../src/lib/amoin-models
 
 test("Amoin exposes only the predefined Groq models", () => {
   assert.deepEqual(AMOIN_GROQ_MODELS.map(model => model.id), [
-    "llama-3.3-70b-versatile",
-    "llama-3.1-8b-instant",
-    "mixtral-8x7b-32768",
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
   ]);
   for (const model of AMOIN_GROQ_MODELS) {
     assert.equal(amoinGroqModelSchema.parse(model.id), model.id);

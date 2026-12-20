@@ -143126,14 +143126,12 @@ init_src();
 
 // artifacts/api-server/src/lib/amoin-models.ts
 var AMOIN_GROQ_MODEL_IDS = [
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
-  "mixtral-8x7b-32768"
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b"
 ];
 var AMOIN_GROQ_MODELS = [
-  { id: AMOIN_GROQ_MODEL_IDS[0], label: "Llama 3.3 70B", description: "Polyvalent, recommand\xE9 pour les e-mails professionnels" },
-  { id: AMOIN_GROQ_MODEL_IDS[1], label: "Llama 3.1 8B", description: "R\xE9ponses plus rapides" },
-  { id: AMOIN_GROQ_MODEL_IDS[2], label: "Mixtral 8x7B", description: "Contexte \xE9tendu" }
+  { id: AMOIN_GROQ_MODEL_IDS[0], label: "GPT-OSS 120B", description: "Recommand\xE9 pour les e-mails professionnels" },
+  { id: AMOIN_GROQ_MODEL_IDS[1], label: "GPT-OSS 20B", description: "R\xE9ponses plus rapides" }
 ];
 var amoinGroqModelSchema = external_exports.enum(AMOIN_GROQ_MODEL_IDS);
 

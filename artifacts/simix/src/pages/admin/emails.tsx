@@ -1083,7 +1083,7 @@ function AmoinControlPanel() {
               ))}
             </select>
             <p className="text-[11px] text-zinc-500">
-              Choisissez un modèle dans la liste; Llama 3.3 70B est recommandé pour rédiger les campagnes professionnelles.
+              Choisissez un modèle dans la liste; GPT-OSS 120B est recommandé pour rédiger les campagnes professionnelles.
             </p>
           </div>
 
