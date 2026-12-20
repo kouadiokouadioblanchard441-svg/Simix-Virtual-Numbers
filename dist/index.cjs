@@ -143150,6 +143150,20 @@ var MAX_PROVIDER_RESPONSE_BYTES = 96e3;
 var MAX_SUBJECT_LENGTH2 = 140;
 var MAX_BODY_LENGTH2 = 5e3;
 var UNVERIFIED_PRICE_PATTERN = /(?:\b\d[\d\s.,]*\s*(?:FCFA|CFA|XOF|EUR|euros?)\b|[€$]\s*\d)/i;
+function classifyGroqHttpFailure(status) {
+  if (status === 401 || status === 403) return "provider_auth_rejected";
+  if (status === 429) return "provider_rate_limited";
+  if (status === 400 || status === 404) return "provider_request_rejected";
+  if (status >= 500) return "provider_server_error";
+  return `provider_http_${status}`;
+}
+function classifyGroqNetworkFailure(error62) {
+  if (error62 && typeof error62 === "object" && "name" in error62) {
+    const name2 = String(error62.name);
+    if (name2 === "TimeoutError" || name2 === "AbortError") return "provider_timeout";
+  }
+  return "provider_network_error";
+}
 function buildMessages(task, context) {
   if (task === "payment_followup") {
     const paymentStatus = context.payment_status;
@@ -143246,19 +143260,19 @@ async function generateAmoinDraft(task, context, groq, fetcher = fetch) {
       body: requestBody,
       signal: AbortSignal.timeout(25e3)
     });
-  } catch {
-    throw new Error("provider_unavailable");
+  } catch (error62) {
+    throw new Error(classifyGroqNetworkFailure(error62));
   }
   let responseText;
   try {
     responseText = await response.text();
   } catch {
-    throw new Error("provider_unavailable");
+    throw new Error("provider_response_read_failed");
   }
   if (Buffer.byteLength(responseText, "utf8") > MAX_PROVIDER_RESPONSE_BYTES) {
     throw new Error("invalid_provider_response");
   }
-  if (!response.ok) throw new Error("provider_unavailable");
+  if (!response.ok) throw new Error(classifyGroqHttpFailure(response.status));
   let providerPayload;
   try {
     providerPayload = JSON.parse(responseText);

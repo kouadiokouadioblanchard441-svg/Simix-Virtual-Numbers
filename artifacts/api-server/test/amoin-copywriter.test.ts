@@ -91,19 +91,49 @@ test("invalid states, unsafe campaign prices, and oversized input are rejected",
   );
 });
 
-test("provider failures do not expose provider response bodies", async () => {
+test("provider failures are classified without exposing provider response bodies", async () => {
   await assert.rejects(
     generateAmoinDraft(
       "payment_followup",
       { payment_status: "failed" },
       { apiKey: "key", model: "m" },
-      async () => new Response("private provider diagnostic", { status: 500 }),
+      async () => new Response("private provider diagnostic", { status: 401 }),
     ),
     error => {
-      assert.equal((error as Error).message, "provider_unavailable");
+      assert.equal((error as Error).message, "provider_auth_rejected");
       assert.doesNotMatch((error as Error).message, /private provider diagnostic/);
       return true;
     },
+  );
+
+  for (const [status, reason] of [
+    [400, "provider_request_rejected"],
+    [429, "provider_rate_limited"],
+    [503, "provider_server_error"],
+  ] as const) {
+    await assert.rejects(
+      generateAmoinDraft(
+        "payment_followup",
+        { payment_status: "failed" },
+        { apiKey: "key", model: "m" },
+        async () => new Response("private provider diagnostic", { status }),
+      ),
+      error => (error as Error).message === reason,
+    );
+  }
+
+  await assert.rejects(
+    generateAmoinDraft(
+      "payment_followup",
+      { payment_status: "failed" },
+      { apiKey: "key", model: "m" },
+      async () => {
+        const error = new Error("network details");
+        error.name = "TypeError";
+        throw error;
+      },
+    ),
+    /provider_network_error/,
   );
 
   await assert.rejects(
@@ -112,10 +142,12 @@ test("provider failures do not expose provider response bodies", async () => {
       { payment_status: "failed" },
       { apiKey: "key", model: "m" },
       async () => {
-        throw new Error("network details");
+        const error = new Error("timeout details");
+        error.name = "TimeoutError";
+        throw error;
       },
     ),
-    /provider_unavailable/,
+    /provider_timeout/,
   );
 });
 
