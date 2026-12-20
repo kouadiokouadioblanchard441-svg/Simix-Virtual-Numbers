@@ -9,10 +9,40 @@ const MAX_SUBJECT_LENGTH = 140;
 const MAX_BODY_LENGTH = 5_000;
 const UNVERIFIED_PRICE_PATTERN = /(?:\b\d[\d\s.,]*\s*(?:FCFA|CFA|XOF|EUR|euros?)\b|[€$]\s*\d)/i;
 
-function classifyGroqHttpFailure(status: number): string {
+function classifyGroqHttpFailure(status: number, responseText = ""): string {
   if (status === 401 || status === 403) return "provider_auth_rejected";
   if (status === 429) return "provider_rate_limited";
-  if (status === 400 || status === 404) return "provider_request_rejected";
+  if (status === 400 || status === 404) {
+    let providerError: { code?: unknown; param?: unknown; message?: unknown } = {};
+    try {
+      const payload = JSON.parse(responseText) as { error?: unknown };
+      if (payload.error && typeof payload.error === "object" && !Array.isArray(payload.error)) {
+        providerError = payload.error as typeof providerError;
+      }
+    } catch {
+      // Keep the generic safe category when Groq does not return JSON.
+    }
+
+    const code = typeof providerError.code === "string" ? providerError.code.toLowerCase() : "";
+    const param = typeof providerError.param === "string" ? providerError.param.toLowerCase() : "";
+    const message = typeof providerError.message === "string" ? providerError.message.toLowerCase() : "";
+    if (
+      ["model_decommissioned", "model_not_found", "model_not_available", "invalid_model"].includes(code)
+      || (/\bmodel\b/.test(message) && /\b(decommissioned|retired|not found|does not exist|not available)\b/.test(message))
+    ) {
+      return "provider_model_unavailable";
+    }
+    if (
+      ["json_mode_not_supported", "response_format_not_supported", "unsupported_response_format"].includes(code)
+      || param === "response_format"
+      || (/json/.test(message) && /(unsupported|not supported|not available)/.test(message))
+    ) {
+      return "provider_json_mode_rejected";
+    }
+    if (param === "model") return "provider_model_rejected";
+    if (param === "messages") return "provider_messages_rejected";
+    return "provider_request_rejected";
+  }
   if (status >= 500) return "provider_server_error";
   return `provider_http_${status}`;
 }
@@ -157,7 +187,7 @@ export async function generateAmoinDraft(
   if (Buffer.byteLength(responseText, "utf8") > MAX_PROVIDER_RESPONSE_BYTES) {
     throw new Error("invalid_provider_response");
   }
-  if (!response.ok) throw new Error(classifyGroqHttpFailure(response.status));
+  if (!response.ok) throw new Error(classifyGroqHttpFailure(response.status, responseText));
 
   let providerPayload: unknown;
   try {

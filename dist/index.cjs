@@ -143150,10 +143150,31 @@ var MAX_PROVIDER_RESPONSE_BYTES = 96e3;
 var MAX_SUBJECT_LENGTH2 = 140;
 var MAX_BODY_LENGTH2 = 5e3;
 var UNVERIFIED_PRICE_PATTERN = /(?:\b\d[\d\s.,]*\s*(?:FCFA|CFA|XOF|EUR|euros?)\b|[€$]\s*\d)/i;
-function classifyGroqHttpFailure(status) {
+function classifyGroqHttpFailure(status, responseText = "") {
   if (status === 401 || status === 403) return "provider_auth_rejected";
   if (status === 429) return "provider_rate_limited";
-  if (status === 400 || status === 404) return "provider_request_rejected";
+  if (status === 400 || status === 404) {
+    let providerError = {};
+    try {
+      const payload = JSON.parse(responseText);
+      if (payload.error && typeof payload.error === "object" && !Array.isArray(payload.error)) {
+        providerError = payload.error;
+      }
+    } catch {
+    }
+    const code = typeof providerError.code === "string" ? providerError.code.toLowerCase() : "";
+    const param2 = typeof providerError.param === "string" ? providerError.param.toLowerCase() : "";
+    const message = typeof providerError.message === "string" ? providerError.message.toLowerCase() : "";
+    if (["model_decommissioned", "model_not_found", "model_not_available", "invalid_model"].includes(code) || /\bmodel\b/.test(message) && /\b(decommissioned|retired|not found|does not exist|not available)\b/.test(message)) {
+      return "provider_model_unavailable";
+    }
+    if (["json_mode_not_supported", "response_format_not_supported", "unsupported_response_format"].includes(code) || param2 === "response_format" || /json/.test(message) && /(unsupported|not supported|not available)/.test(message)) {
+      return "provider_json_mode_rejected";
+    }
+    if (param2 === "model") return "provider_model_rejected";
+    if (param2 === "messages") return "provider_messages_rejected";
+    return "provider_request_rejected";
+  }
   if (status >= 500) return "provider_server_error";
   return `provider_http_${status}`;
 }
@@ -143272,7 +143293,7 @@ async function generateAmoinDraft(task, context, groq, fetcher = fetch) {
   if (Buffer.byteLength(responseText, "utf8") > MAX_PROVIDER_RESPONSE_BYTES) {
     throw new Error("invalid_provider_response");
   }
-  if (!response.ok) throw new Error(classifyGroqHttpFailure(response.status));
+  if (!response.ok) throw new Error(classifyGroqHttpFailure(response.status, responseText));
   let providerPayload;
   try {
     providerPayload = JSON.parse(responseText);
@@ -143494,19 +143515,25 @@ function buildAmoinEmailHtml(input2) {
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeSubject} \u2014 Simix</title></head><body style="margin:0;background:#f4f4f7;color:#222;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;background:#f4f4f7"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:14px"><tr><td style="padding:24px 28px;border-bottom:1px solid #eee"><a href="${escapeHtml2(appUrl)}" style="color:#6d28d9;text-decoration:none;font-weight:700">Simix</a></td></tr><tr><td style="padding:30px 28px"><h1 style="font-size:24px;line-height:1.3;margin:0 0 20px;color:#17171c">${safeSubject}</h1><p style="margin:0 0 16px">${greeting}</p><p style="margin:0 0 16px">${AMOIN_INTRODUCTION}</p><div style="font-size:16px;line-height:1.65">${safeBody}</div>${unsubscribe}<p style="margin:26px 0 0;color:#555;white-space:pre-line">${AMOIN_SIGNATURE}</p></td></tr></table></td></tr></table></body></html>`;
 }
 var AmoinTestFailure = class extends Error {
-  constructor(stage, code) {
+  constructor(stage, code, model = null) {
     super(code);
     this.stage = stage;
     this.code = code;
+    this.model = model;
     this.name = "AmoinTestFailure";
   }
   stage;
   code;
+  model;
 };
 var SAFE_GROQ_TEST_ERRORS = /* @__PURE__ */ new Set([
   "provider_auth_rejected",
   "provider_rate_limited",
   "provider_request_rejected",
+  "provider_model_unavailable",
+  "provider_model_rejected",
+  "provider_json_mode_rejected",
+  "provider_messages_rejected",
   "provider_server_error",
   "provider_timeout",
   "provider_network_error",
@@ -143518,11 +143545,11 @@ var SAFE_GROQ_TEST_ERRORS = /* @__PURE__ */ new Set([
   "provider_not_configured"
 ]);
 function safeAmoinTestError(error62) {
-  if (error62 instanceof AmoinTestFailure) return { stage: error62.stage, code: error62.code };
+  if (error62 instanceof AmoinTestFailure) return { stage: error62.stage, code: error62.code, model: error62.model };
   const message = error62 instanceof Error ? error62.message : "";
-  if (SAFE_GROQ_TEST_ERRORS.has(message)) return { stage: "groq", code: message };
-  if (/^provider_http_\d{3}$/.test(message)) return { stage: "groq", code: message };
-  return { stage: "configuration", code: "test_internal_error" };
+  if (SAFE_GROQ_TEST_ERRORS.has(message)) return { stage: "groq", code: message, model: null };
+  if (/^provider_http_\d{3}$/.test(message)) return { stage: "groq", code: message, model: null };
+  return { stage: "configuration", code: "test_internal_error", model: null };
 }
 async function runAmoinTestDelivery(recipientEmail, testRunId) {
   let groq;
@@ -143539,7 +143566,7 @@ async function runAmoinTestDelivery(recipientEmail, testRunId) {
     }, groq);
   } catch (error62) {
     const safeFailure = safeAmoinTestError(error62);
-    throw new AmoinTestFailure("groq", safeFailure.code);
+    throw new AmoinTestFailure("groq", safeFailure.code, groq.model);
   }
   let campaignBody;
   try {
@@ -144327,6 +144354,7 @@ adminRouter.post("/admin/amoin/test", requireAdmin6, async (req, res) => {
       status: "failed",
       stage: failure2.stage,
       errorCode: failure2.code,
+      model: failure2.model,
       completedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
   }

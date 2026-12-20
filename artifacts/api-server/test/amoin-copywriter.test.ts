@@ -122,6 +122,26 @@ test("provider failures are classified without exposing provider response bodies
     );
   }
 
+  for (const [body, reason] of [
+    [JSON.stringify({ error: { code: "model_decommissioned", message: "private provider diagnostic" } }), "provider_model_unavailable"],
+    [JSON.stringify({ error: { param: "response_format", message: "private provider diagnostic" } }), "provider_json_mode_rejected"],
+    [JSON.stringify({ error: { param: "messages", message: "private provider diagnostic" } }), "provider_messages_rejected"],
+  ] as const) {
+    await assert.rejects(
+      generateAmoinDraft(
+        "payment_followup",
+        { payment_status: "failed" },
+        { apiKey: "key", model: "m" },
+        async () => new Response(body, { status: 400 }),
+      ),
+      error => {
+        assert.equal((error as Error).message, reason);
+        assert.doesNotMatch((error as Error).message, /private provider diagnostic/);
+        return true;
+      },
+    );
+  }
+
   await assert.rejects(
     generateAmoinDraft(
       "payment_followup",

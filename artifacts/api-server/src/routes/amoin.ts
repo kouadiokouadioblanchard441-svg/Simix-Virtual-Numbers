@@ -240,6 +240,7 @@ adminRouter.post("/admin/amoin/test", requireAdmin, async (req: Request, res: Re
       status: "failed",
       stage: failure.stage,
       errorCode: failure.code,
+      model: failure.model,
       completedAt: new Date().toISOString(),
     };
   }

@@ -240,6 +240,7 @@ export class AmoinTestFailure extends Error {
   constructor(
     readonly stage: AmoinTestStage,
     readonly code: string,
+    readonly model: string | null = null,
   ) {
     super(code);
     this.name = "AmoinTestFailure";
@@ -250,6 +251,10 @@ const SAFE_GROQ_TEST_ERRORS = new Set([
   "provider_auth_rejected",
   "provider_rate_limited",
   "provider_request_rejected",
+  "provider_model_unavailable",
+  "provider_model_rejected",
+  "provider_json_mode_rejected",
+  "provider_messages_rejected",
   "provider_server_error",
   "provider_timeout",
   "provider_network_error",
@@ -261,12 +266,12 @@ const SAFE_GROQ_TEST_ERRORS = new Set([
   "provider_not_configured",
 ]);
 
-export function safeAmoinTestError(error: unknown): { stage: AmoinTestStage; code: string } {
-  if (error instanceof AmoinTestFailure) return { stage: error.stage, code: error.code };
+export function safeAmoinTestError(error: unknown): { stage: AmoinTestStage; code: string; model: string | null } {
+  if (error instanceof AmoinTestFailure) return { stage: error.stage, code: error.code, model: error.model };
   const message = error instanceof Error ? error.message : "";
-  if (SAFE_GROQ_TEST_ERRORS.has(message)) return { stage: "groq", code: message };
-  if (/^provider_http_\d{3}$/.test(message)) return { stage: "groq", code: message };
-  return { stage: "configuration", code: "test_internal_error" };
+  if (SAFE_GROQ_TEST_ERRORS.has(message)) return { stage: "groq", code: message, model: null };
+  if (/^provider_http_\d{3}$/.test(message)) return { stage: "groq", code: message, model: null };
+  return { stage: "configuration", code: "test_internal_error", model: null };
 }
 
 export type AmoinTestDeliveryResult = {
@@ -303,7 +308,7 @@ export async function runAmoinTestDelivery(
     }, groq);
   } catch (error) {
     const safeFailure = safeAmoinTestError(error);
-    throw new AmoinTestFailure("groq", safeFailure.code);
+    throw new AmoinTestFailure("groq", safeFailure.code, groq.model);
   }
 
   let campaignBody: string;
