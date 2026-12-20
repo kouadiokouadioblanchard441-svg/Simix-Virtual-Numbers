@@ -84,7 +84,7 @@ Workflows are managed by Replit and serve the artifacts on a single shared proxy
 - The explicit Amoin activation button saves immediately. Disabling Amoin pauses new work and Amoin-specific retries; queued monthly recipients remain pending and resume after reactivation. An email already handed to a provider cannot be recalled.
 - Amoin monthly promotions may send at any hour (24/7), as explicitly selected by the user. The worker polls every five minutes; no local-time quiet window or AI-picked send slot should be added without a new decision.
 - Each user should receive no more than one Amoin monthly promotion per UTC calendar month. Reconcile campaign recipients as new users join during the campaign month, preserve oldest-campaign-first order, and keep the daily recipient limit strict. Show the calculated capacity shortfall rather than silently exceeding the limit. Never send marketing messages to unsubscribed, blocked, or invalid-email accounts.
-- The Python copywriter is invoked with a minimal environment and receives its Groq request over stdin; never pass database credentials to the Python process or log prompts, keys, or provider response bodies.
+- The Node server calls Groq directly for Amoin copywriting; Plesk does not need Python or an Amoin-specific executable. Never log prompts, keys, recipient data, or provider response bodies.
 - Payment follow-ups are idempotent per deposit and re-check the transaction immediately before sending. A pending payment over the configured delay must not be described as failed.
 - Monthly campaigns use the existing email queue and campaign logs, obey the daily recipient limit, resume on later UTC days, and include a signed unsubscribe link.
 

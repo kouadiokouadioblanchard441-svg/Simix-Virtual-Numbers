@@ -86,9 +86,10 @@ token Groq et son modèle indépendamment de SIMIA dans
 **Administration → Campagnes Email → Agent Amoin**, activez un fournisseur e-mail,
 puis réglez l’agent et sa limite quotidienne dans ce même panneau.
 `ENCRYPTION_KEY` doit être identique dans les environnements qui partagent la base.
-Le worker Python tourne uniquement sur le processus Plesk élu comme leader. Il faut
-que `python3` (Python 3.10 ou plus récent) soit disponible sur l’hôte Plesk. L’aperçu
-Replit ne démarre jamais ce worker et n’envoie aucun e-mail automatique.
+Le worker Amoin tourne uniquement sur le processus Node.js Plesk élu comme leader et
+appelle Groq directement en Node.js. Aucun interpréteur Python ni commande manuelle
+n’est nécessaire sur Plesk. L’aperçu Replit ne démarre jamais ce worker et n’envoie
+aucun e-mail automatique.
 
 Les campagnes mensuelles reprennent leur file chaque jour selon la limite définie.
 Le worker peut envoyer à toute heure (24 h/24) et synchronise périodiquement les

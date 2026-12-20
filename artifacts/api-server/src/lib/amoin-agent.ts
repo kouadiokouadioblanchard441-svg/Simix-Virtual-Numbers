@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
-import path from "node:path";
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {
   db,
@@ -24,6 +22,7 @@ import { normalizeCampaignRecipientEmail } from "./email-campaign-recipients";
 import { refreshCampaignProgress } from "./email-router/manager";
 import { shouldRunAmoinCycle } from "./amoin-control";
 import { AMOIN_GROQ_MODEL_IDS } from "./amoin-models";
+import { generateAmoinDraft } from "./amoin-copywriter";
 import {
   appendAmoinCatalogExamples,
   campaignMonthKey,
@@ -142,59 +141,12 @@ async function loadGroqConfig(): Promise<{ apiKey: string; model: string } | nul
   return apiKey && model ? { apiKey, model } : null;
 }
 
-function generateDraft(task: string, context: Record<string, unknown>, groq: { apiKey: string; model: string }): Promise<AmoinDraft> {
-  const scriptPath = path.join(process.cwd(), "scripts", "amoin", "agent.py");
-  const executable = process.env["AMOIN_PYTHON_EXECUTABLE"]?.trim() || "python3";
-
-  return new Promise((resolve, reject) => {
-    const child = spawn(executable, [scriptPath], {
-      cwd: process.cwd(),
-      // Do not pass the Node process environment (database URLs and secrets)
-      // into the Python copywriter. The Groq key travels only over stdin.
-      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", PYTHONUNBUFFERED: "1" },
-      stdio: ["pipe", "pipe", "ignore"],
-    });
-    let stdout = "";
-    let settled = false;
-    const timeout = setTimeout(() => {
-      child.kill("SIGKILL");
-      finish(new Error("amoin_generation_timeout"));
-    }, 35_000);
-
-    const finish = (error?: Error, draft?: AmoinDraft) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      if (error) reject(error);
-      else resolve(draft!);
-    };
-
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      stdout += chunk;
-      if (stdout.length > 16_000) {
-        child.kill("SIGKILL");
-        finish(new Error("amoin_output_too_large"));
-      }
-    });
-    child.on("error", () => finish(new Error("amoin_python_unavailable")));
-    child.on("close", (code) => {
-      if (settled) return;
-      try {
-        const response = JSON.parse(stdout.trim()) as { ok?: boolean; subject?: string; body?: string };
-        if (code !== 0 || response.ok !== true || !response.subject || !response.body) {
-          finish(new Error("amoin_generation_failed"));
-          return;
-        }
-        finish(undefined, { subject: response.subject, body: response.body });
-      } catch {
-        finish(new Error("amoin_invalid_response"));
-      }
-    });
-
-    child.stdin.on("error", () => finish(new Error("amoin_input_failed")));
-    child.stdin.end(JSON.stringify({ task, context, api_key: groq.apiKey, model: groq.model }));
-  });
+function generateDraft(
+  task: "payment_followup" | "monthly_campaign",
+  context: Record<string, unknown>,
+  groq: { apiKey: string; model: string },
+): Promise<AmoinDraft> {
+  return generateAmoinDraft(task, context, groq);
 }
 
 function escapeHtml(value: string): string {
