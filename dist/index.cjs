@@ -149448,19 +149448,146 @@ var import_path2 = __toESM(require("path"), 1);
 var seo_public_pages_default = [
   {
     path: "/",
-    title: "Num\xE9ros virtuels et SMS de v\xE9rification en Afrique | SIMIX",
-    description: "Achetez un num\xE9ro virtuel et recevez vos SMS de v\xE9rification pour WhatsApp, Telegram et plus de 500 services. Paiement en FCFA.",
+    title: "Num\xE9ro virtuel pour recevoir un SMS en Afrique | SIMIX",
+    description: "Choisissez un num\xE9ro virtuel disponible, recevez un code SMS et suivez votre commande Simix. Prix en FCFA, catalogue et options \xE0 v\xE9rifier avant paiement.",
     heading: "Recevez vos codes SMS avec un num\xE9ro virtuel",
-    summary: "SIMIX permet d\u2019obtenir des num\xE9ros virtuels temporaires pour recevoir des codes de v\xE9rification en ligne. Consultez les services disponibles et payez en FCFA.",
+    summary: "Simix donne acc\xE8s \xE0 des num\xE9ros virtuels temporaires destin\xE9s \xE0 recevoir des SMS de v\xE9rification pour des services en ligne. Avant l\u2019achat, consultez le catalogue afin de v\xE9rifier les pays, les services et les num\xE9ros r\xE9ellement disponibles. Le prix est affich\xE9 en FCFA et la commande se suit depuis votre compte.",
     sections: [
-      { title: "Un service simple pour vos v\xE9rifications", text: "Choisissez un service, s\xE9lectionnez un num\xE9ro virtuel disponible et consultez les SMS re\xE7us depuis votre espace SIMIX." },
-      { title: "Cr\xE9er un compte ou se connecter", text: "L\u2019inscription et la connexion \xE0 votre compte sont accessibles en quelques \xE9tapes." }
+      { title: "Comment fonctionne un num\xE9ro virtuel ?", text: "Apr\xE8s avoir cr\xE9\xE9 votre compte, ouvrez le catalogue et choisissez le service \xE0 v\xE9rifier. La liste indique les pays propos\xE9s, les tarifs et la disponibilit\xE9 au moment de la consultation. S\xE9lectionnez un num\xE9ro, utilisez-le dans le formulaire du service concern\xE9, puis revenez sur Simix pour suivre l\u2019arriv\xE9e du SMS. La disponibilit\xE9 peut changer selon le pays, le fournisseur et le service demand\xE9. Un num\xE9ro virtuel ne garantit pas que chaque plateforme tierce acceptera le num\xE9ro ni qu\u2019elle enverra imm\xE9diatement un code." },
+      { title: "Un parcours pens\xE9 pour le paiement en FCFA", text: "Le portefeuille Simix est pr\xE9sent\xE9 en FCFA. Les moyens de paiement visibles au moment du rechargement d\xE9pendent du pays et des op\xE9rateurs configur\xE9s pour le service. V\xE9rifiez toujours le montant, le pays et l\u2019op\xE9rateur sur l\u2019\xE9cran de paiement avant de confirmer une op\xE9ration. N\u2019indiquez jamais votre code PIN Mobile Money \xE0 Simix : toute autorisation \xE9ventuelle se fait dans l\u2019interface officielle de votre op\xE9rateur. Vous pouvez consulter l\u2019historique de vos commandes et les SMS re\xE7us dans votre espace personnel." },
+      { title: "Utiliser le service de mani\xE8re responsable", text: "Les num\xE9ros temporaires servent uniquement aux v\xE9rifications autoris\xE9es et aux usages conformes aux r\xE8gles des services tiers. Ils ne remplacent pas une ligne personnelle durable et ne doivent pas servir \xE0 contourner des contr\xF4les, cr\xE9er des comptes frauduleux ou harceler des personnes. L\u2019acceptation d\u2019un num\xE9ro est d\xE9cid\xE9e par la plateforme tierce. Avant de d\xE9marrer, lisez les conditions d\u2019utilisation, la politique de confidentialit\xE9 et les informations affich\xE9es lors de l\u2019achat. En cas de difficult\xE9, contactez l\u2019assistance depuis les options propos\xE9es sur le site." },
+      { title: "Choisir le service adapt\xE9 \xE0 votre besoin", text: "Simix propose des cat\xE9gories telles que WhatsApp, WhatsApp Business, Telegram et d\u2019autres services num\xE9riques lorsque des num\xE9ros compatibles sont disponibles. Les catalogues et tarifs ne sont pas identiques pour tous les pays. Consultez d\u2019abord la page consacr\xE9e \xE0 WhatsApp ou Telegram pour comprendre le parcours, puis comparez avec le catalogue de votre compte. Cette v\xE9rification \xE9vite de supposer qu\u2019un num\xE9ro est en stock ou qu\u2019un code sera accept\xE9. Vous gardez ainsi une vue claire du prix et de l\u2019\xE9tat de la commande avant toute utilisation." },
+      { title: "Cr\xE9er un compte et d\xE9marrer", text: "L\u2019inscription permet d\u2019acc\xE9der au catalogue, de consulter les commandes et de suivre les messages li\xE9s \xE0 vos num\xE9ros. Saisissez les informations demand\xE9es dans le formulaire officiel et prot\xE9gez vos identifiants. Vous pouvez ensuite explorer les pages sur les num\xE9ros WhatsApp, Telegram, la C\xF4te d\u2019Ivoire et le S\xE9n\xE9gal avant de choisir une offre. Si vous n\u2019avez pas encore d\xE9cid\xE9 quel service utiliser, la FAQ r\xE9pond aux questions courantes sur les paiements, les d\xE9lais et les remboursements. La cr\xE9ation du compte ne d\xE9clenche pas automatiquement l\u2019achat d\u2019un num\xE9ro." }
+    ],
+    faqs: [
+      { question: "Comment fonctionne Simix exactement ?", answer: "Simix propose des num\xE9ros virtuels temporaires pour recevoir des SMS de v\xE9rification. Consultez le catalogue, puis suivez la commande depuis votre compte." },
+      { question: "Quels op\xE9rateurs Mobile Money sont accept\xE9s ?", answer: "Les options visibles d\xE9pendent du pays et de la configuration active. V\xE9rifiez les moyens de paiement propos\xE9s dans votre compte avant de commencer." },
+      { question: "Que se passe-t-il si je ne re\xE7ois pas le SMS ?", answer: "Lorsque Simix confirme la fin de la commande sans SMS, le prix du num\xE9ro est automatiquement recr\xE9dit\xE9 sur votre solde, selon les conditions affich\xE9es." },
+      { question: "Combien de temps le num\xE9ro reste-t-il actif ?", answer: "Un num\xE9ro d\u2019activation reste actif jusqu\u2019\xE0 la r\xE9ception du SMS ou la fin confirm\xE9e de la commande. Consultez le statut affich\xE9 dans votre compte." },
+      { question: "Puis-je utiliser Simix sans carte bancaire ?", answer: "Les moyens de paiement disponibles s\u2019affichent dans votre parcours. Les prix du catalogue Simix sont affich\xE9s en FCFA." },
+      { question: "Est-ce l\xE9gal d\u2019utiliser des num\xE9ros virtuels ?", answer: "L\u2019usage doit respecter les lois applicables ainsi que les conditions de Simix et celles du service tiers. N\u2019utilisez pas les num\xE9ros pour contourner des contr\xF4les ou frauder." }
     ],
     links: [
       { label: "Cr\xE9er un compte", href: "/register" },
-      { label: "Se connecter", href: "/login" },
+      { label: "Num\xE9ro virtuel WhatsApp", href: "/numero-virtuel-whatsapp" },
+      { label: "Num\xE9ro virtuel Telegram", href: "/numero-virtuel-telegram" },
+      { label: "FAQ", href: "/faq" },
       { label: "Conditions d\u2019utilisation", href: "/legal/terms" },
       { label: "Politique de confidentialit\xE9", href: "/legal/privacy" }
+    ]
+  },
+  {
+    path: "/numero-virtuel-whatsapp",
+    title: "Num\xE9ro virtuel WhatsApp et WhatsApp Business | SIMIX",
+    description: "D\xE9couvrez comment choisir un num\xE9ro virtuel pour WhatsApp ou WhatsApp Business, v\xE9rifier le pays, le stock et le prix en FCFA avant une commande Simix.",
+    heading: "Num\xE9ro virtuel pour WhatsApp et WhatsApp Business",
+    summary: "Vous cherchez un num\xE9ro virtuel WhatsApp pour recevoir un code de v\xE9rification ? Simix vous permet de consulter les num\xE9ros disponibles, leur pays et leur prix avant de lancer une commande. Le catalogue est \xE9volutif : la disponibilit\xE9 varie selon les fournisseurs et les plateformes.",
+    sections: [
+      { title: "\xC0 quoi sert un num\xE9ro virtuel WhatsApp ?", text: "Un num\xE9ro virtuel temporaire peut \xEAtre utilis\xE9 pour demander un SMS de v\xE9rification lorsque le pays et le service sont propos\xE9s dans le catalogue Simix. Certains utilisateurs souhaitent s\xE9parer un test ou une activit\xE9 professionnelle de leur ligne personnelle. Pour WhatsApp Business, v\xE9rifiez d\u2019abord que le num\xE9ro est indiqu\xE9 comme disponible pour ce service pr\xE9cis. WhatsApp d\xE9cide lui-m\xEAme si un num\xE9ro est accept\xE9 et si un code peut \xEAtre envoy\xE9. Simix ne peut pas garantir l\u2019activation d\u2019un compte ni contourner les r\xE8gles, les contr\xF4les ou les limites impos\xE9s par WhatsApp." },
+      { title: "V\xE9rifier le pays, le prix et le stock", text: "Apr\xE8s votre inscription, ouvrez le catalogue et s\xE9lectionnez WhatsApp ou WhatsApp Business selon votre besoin. Comparez les pays affich\xE9s, puis v\xE9rifiez le prix en FCFA et le stock au moment de l\u2019achat. Les num\xE9ros et tarifs peuvent changer sans pr\xE9avis en fonction du fournisseur. Un pays qui appara\xEEt dans une page d\u2019information n\u2019implique pas qu\u2019un num\xE9ro y soit disponible \xE0 chaque instant : l\u2019\xE9tat affich\xE9 dans le catalogue de commande est la r\xE9f\xE9rence \xE0 consulter avant de payer." },
+      { title: "Suivre le SMS depuis votre compte", text: "Une fois la commande cr\xE9\xE9e, copiez le num\xE9ro attribu\xE9 dans le formulaire de v\xE9rification de WhatsApp, puis revenez sur Simix pour suivre la commande. Si un SMS est re\xE7u, son contenu appara\xEEt dans la commande concern\xE9e. Le d\xE9lai d\xE9pend du r\xE9seau, du fournisseur et du service tiers ; il n\u2019existe pas de dur\xE9e universelle. Si la commande se termine sans SMS, appliquez les conditions de remboursement affich\xE9es par Simix et consultez votre solde ou l\u2019historique avant de recommencer." },
+      { title: "Paiement et s\xE9curit\xE9", text: "Les prix et le portefeuille sont libell\xE9s en FCFA. Les moyens de rechargement r\xE9ellement disponibles sont ceux pr\xE9sent\xE9s dans votre parcours de paiement selon le pays et la configuration active. Ne communiquez jamais votre code PIN Mobile Money \xE0 Simix et ne validez une transaction que depuis l\u2019application ou le menu officiel de votre op\xE9rateur. Prot\xE9gez \xE9galement l\u2019acc\xE8s \xE0 votre compte et \xE9vitez de partager un SMS de v\xE9rification avec une autre personne." },
+      { title: "Utilisation conforme des num\xE9ros", text: "Utilisez les num\xE9ros uniquement pour vos propres d\xE9marches autoris\xE9es et conform\xE9ment aux conditions de WhatsApp, de WhatsApp Business et de Simix. Un num\xE9ro temporaire ne doit pas \xEAtre pr\xE9sent\xE9 comme une ligne permanente ni utilis\xE9 pour usurper une identit\xE9, envoyer du spam ou cr\xE9er des comptes frauduleux. Avant tout achat, lisez les r\xE8gles du service tiers : celui-ci peut refuser un num\xE9ro virtuel ou demander une autre m\xE9thode de v\xE9rification. La d\xE9cision d\u2019acceptation appartient \xE0 WhatsApp, pas \xE0 Simix." },
+      { title: "Cr\xE9er un compte Simix", text: "L\u2019inscription est n\xE9cessaire pour consulter le catalogue, d\xE9marrer une commande et retrouver les SMS li\xE9s \xE0 celle-ci. Elle ne d\xE9clenche aucun achat \xE0 elle seule. Une fois connect\xE9, choisissez le service, le pays et le num\xE9ro apr\xE8s avoir v\xE9rifi\xE9 le prix et la disponibilit\xE9. Vous pouvez ensuite suivre le statut dans votre espace personnel. Pour les autres messageries, consultez aussi notre page consacr\xE9e \xE0 Telegram et la FAQ qui explique les paiements, les d\xE9lais et les commandes sans SMS." }
+    ],
+    links: [
+      { label: "Cr\xE9er un compte Simix", href: "/register" },
+      { label: "Num\xE9ro virtuel Telegram", href: "/numero-virtuel-telegram" },
+      { label: "FAQ Simix", href: "/faq" },
+      { label: "Accueil", href: "/" }
+    ]
+  },
+  {
+    path: "/numero-virtuel-telegram",
+    title: "Num\xE9ro virtuel Telegram pour recevoir un SMS | SIMIX",
+    description: "Consultez les num\xE9ros virtuels Telegram propos\xE9s par Simix, comparez les pays et les prix en FCFA, v\xE9rifiez le stock et suivez la commande depuis votre compte.",
+    heading: "Num\xE9ro virtuel Telegram pour recevoir un code SMS",
+    summary: "Simix permet de consulter un catalogue de num\xE9ros virtuels temporaires pour les v\xE9rifications Telegram. V\xE9rifiez la disponibilit\xE9 du pays, le prix en FCFA et les conditions avant de d\xE9marrer une commande.",
+    sections: [
+      { title: "Comment utiliser un num\xE9ro virtuel Telegram ?", text: "Commencez par cr\xE9er un compte Simix, puis ouvrez le catalogue et recherchez Telegram. Choisissez uniquement un pays et un num\xE9ro affich\xE9s comme disponibles \xE0 cet instant. Apr\xE8s confirmation de la commande, utilisez le num\xE9ro dans le parcours officiel de Telegram. Revenez ensuite sur Simix pour suivre l\u2019\xE9tat de la commande et consulter le SMS lorsqu\u2019il est re\xE7u. La disponibilit\xE9 d\xE9pend des fournisseurs et peut \xE9voluer : la page de commande, plut\xF4t qu\u2019une liste g\xE9n\xE9rale, indique le stock actuel." },
+      { title: "Ce que le service garantit et ne garantit pas", text: "Simix fournit l\u2019acc\xE8s \xE0 un num\xE9ro virtuel temporaire et au suivi de la commande selon les conditions affich\xE9es. Cela ne garantit ni l\u2019envoi d\u2019un SMS par Telegram, ni l\u2019acceptation du num\xE9ro, ni la cr\xE9ation ou la conservation d\u2019un compte. Telegram applique ses propres r\xE8gles, contr\xF4les et limites, qui peuvent changer. N\u2019utilisez pas un num\xE9ro virtuel pour contourner une restriction, acc\xE9der \xE0 un compte qui ne vous appartient pas ou envoyer des messages non sollicit\xE9s." },
+      { title: "Consulter les prix et payer en FCFA", text: "Le catalogue pr\xE9sente les tarifs en FCFA avant le lancement d\u2019une commande. Pour recharger votre solde, utilisez les moyens indiqu\xE9s dans l\u2019interface de paiement de votre pays ; les options peuvent varier selon la disponibilit\xE9 et la configuration des op\xE9rateurs. V\xE9rifiez le montant final et les \xE9ventuels frais avant de confirmer. Ne saisissez jamais votre code PIN Mobile Money sur Simix : une autorisation doit \xEAtre effectu\xE9e dans le canal officiel de l\u2019op\xE9rateur concern\xE9." },
+      { title: "Recevoir et consulter le SMS", text: "Apr\xE8s avoir utilis\xE9 le num\xE9ro sur Telegram, gardez la page de commande Simix accessible et surveillez son statut. Le SMS s\u2019affiche dans votre espace s\u2019il est re\xE7u par le fournisseur pendant la p\xE9riode de validit\xE9 indiqu\xE9e. Les d\xE9lais ne sont pas identiques d\u2019un pays ou d\u2019un r\xE9seau \xE0 l\u2019autre. Si aucun message n\u2019arrive et que la commande se termine, consultez le statut final et les r\xE8gles de remboursement affich\xE9es, puis v\xE9rifiez votre solde avant de lancer une nouvelle commande." },
+      { title: "Prot\xE9ger votre compte et vos donn\xE9es", text: "Ne partagez pas le code re\xE7u avec un tiers et ne publiez pas de capture contenant un SMS ou un num\xE9ro de commande. Un num\xE9ro temporaire n\u2019est pas destin\xE9 \xE0 r\xE9cup\xE9rer durablement un compte ou \xE0 recevoir de futurs messages. Pour un compte personnel important, utilisez une m\xE9thode de v\xE9rification et de r\xE9cup\xE9ration contr\xF4l\xE9e par vous. Prot\xE9gez aussi votre mot de passe Simix, d\xE9connectez-vous des appareils partag\xE9s et consultez la politique de confidentialit\xE9 pour conna\xEEtre les informations li\xE9es au service." },
+      { title: "Passer \xE0 l\u2019inscription", text: "Cr\xE9er un compte permet d\u2019acc\xE9der au catalogue, de visualiser les options de Telegram et de suivre vos commandes sans achat automatique. Avant de confirmer, relisez le pays, le service, le prix et le stock. Si vous comparez plusieurs messageries, la page WhatsApp d\xE9taille un parcours similaire. Notre FAQ r\xE9pond aux questions les plus fr\xE9quentes sur la r\xE9ception des codes, les moyens de paiement et le traitement d\u2019une commande qui se termine sans SMS." }
+    ],
+    links: [
+      { label: "Cr\xE9er un compte Simix", href: "/register" },
+      { label: "Num\xE9ro virtuel WhatsApp", href: "/numero-virtuel-whatsapp" },
+      { label: "FAQ Simix", href: "/faq" },
+      { label: "Accueil", href: "/" }
+    ]
+  },
+  {
+    path: "/numero-virtuel-cote-divoire",
+    title: "Num\xE9ro virtuel en C\xF4te d\u2019Ivoire et paiement Mobile Money | SIMIX",
+    description: "D\xE9couvrez Simix en C\xF4te d\u2019Ivoire : num\xE9ros virtuels, prix en FCFA et options Wave, Orange Money, MTN ou Moov \xE0 v\xE9rifier selon disponibilit\xE9 avant paiement.",
+    heading: "Num\xE9ro virtuel en C\xF4te d\u2019Ivoire : catalogue et paiement en FCFA",
+    summary: "Depuis la C\xF4te d\u2019Ivoire, Simix permet de consulter les num\xE9ros virtuels propos\xE9s pour diff\xE9rents services en ligne. Les prix sont affich\xE9s en FCFA. Les moyens de paiement comme Wave, Orange Money, MTN Mobile Money ou Moov sont \xE0 confirmer dans l\u2019\xE9cran de paiement, car leur disponibilit\xE9 d\xE9pend des routes actives.",
+    sections: [
+      { title: "Consulter les num\xE9ros propos\xE9s en C\xF4te d\u2019Ivoire", text: "Apr\xE8s avoir cr\xE9\xE9 votre compte, choisissez le service souhait\xE9 dans le catalogue et regardez si un num\xE9ro correspondant \xE0 la C\xF4te d\u2019Ivoire est disponible. Le stock peut varier selon le service, le fournisseur et le moment de la consultation. L\u2019\xE9cran de commande affiche les options r\xE9ellement disponibles ainsi que leur prix en FCFA. Une page informative ne constitue pas une promesse de stock permanent : v\xE9rifiez les informations du catalogue juste avant d\u2019acheter." },
+      { title: "Payer avec un moyen Mobile Money disponible", text: "Les utilisateurs ivoiriens recherchent souvent des options locales telles que Wave, Orange Money, MTN Mobile Money ou Moov Money. Les routes de paiement et op\xE9rateurs affich\xE9s peuvent toutefois \xE9voluer. Avant de confirmer un rechargement, s\xE9lectionnez le moyen propos\xE9 dans l\u2019application, v\xE9rifiez l\u2019op\xE9rateur, le num\xE9ro de t\xE9l\xE9phone et le montant total en FCFA. Effectuez toute validation uniquement dans le canal officiel de votre fournisseur Mobile Money. Simix ne demande jamais le code PIN secret de votre portefeuille." },
+      { title: "Utiliser le num\xE9ro pour une v\xE9rification", text: "S\xE9lectionnez WhatsApp, Telegram ou un autre service pr\xE9sent dans le catalogue. La commande indique le num\xE9ro attribu\xE9 et son \xE9tat. Entrez ce num\xE9ro dans le formulaire officiel du service tiers, puis revenez dans votre compte Simix pour surveiller l\u2019arriv\xE9e d\u2019un SMS. Les plateformes tierces d\xE9cident elles-m\xEAmes si un num\xE9ro virtuel est accept\xE9. Le fournisseur, le pays et le service peuvent influer sur les d\xE9lais ; aucun d\xE9lai universel ni r\xE9sultat garanti ne peut \xEAtre promis." },
+      { title: "Suivre une commande et comprendre son r\xE9sultat", text: "L\u2019historique de votre compte rassemble les commandes et les informations de statut associ\xE9es. Si un SMS arrive, consultez-le dans la commande correspondante et utilisez-le uniquement pour votre d\xE9marche autoris\xE9e. Si la commande arrive \xE0 son terme sans message, v\xE9rifiez le statut final et les conditions de remboursement affich\xE9es par Simix. Attendez la confirmation de fin avant de relancer une commande. Cette pr\xE9caution permet d\u2019\xE9viter les achats en double et de conserver une trace claire des op\xE9rations." },
+      { title: "Bonnes pratiques de s\xE9curit\xE9", text: "Gardez votre mot de passe confidentiel, \xE9vitez les appareils partag\xE9s pour consulter un code et ne transf\xE9rez pas vos SMS \xE0 d\u2019autres personnes. Respectez les conditions de Simix ainsi que celles des applications que vous v\xE9rifiez. Un num\xE9ro temporaire ne remplace pas une ligne t\xE9l\xE9phonique personnelle. Les num\xE9ros virtuels ne doivent pas servir \xE0 contourner les contr\xF4les, cr\xE9er des comptes frauduleux ou envoyer des messages non sollicit\xE9s. Pour toute question sur les donn\xE9es trait\xE9es, consultez la politique de confidentialit\xE9." },
+      { title: "D\xE9marrer depuis la C\xF4te d\u2019Ivoire", text: "L\u2019inscription vous permet d\u2019explorer les options accessibles depuis votre compte sans d\xE9clencher un achat imm\xE9diat. Une fois connect\xE9, comparez le service, le pays, le prix et le stock. Pour un parcours cibl\xE9, consultez les pages WhatsApp et Telegram ; la FAQ explique les paiements, les d\xE9lais et la fin d\u2019une commande. Les moyens de paiement visibles dans votre compte restent la r\xE9f\xE9rence : ne supposez pas qu\u2019un op\xE9rateur est disponible avant de le voir dans le formulaire." }
+    ],
+    links: [
+      { label: "Cr\xE9er un compte Simix", href: "/register" },
+      { label: "Num\xE9ro virtuel WhatsApp", href: "/numero-virtuel-whatsapp" },
+      { label: "Num\xE9ro virtuel Telegram", href: "/numero-virtuel-telegram" },
+      { label: "FAQ Simix", href: "/faq" }
+    ]
+  },
+  {
+    path: "/numero-virtuel-senegal",
+    title: "Num\xE9ro virtuel au S\xE9n\xE9gal avec paiement en FCFA | SIMIX",
+    description: "Consultez les num\xE9ros virtuels Simix depuis le S\xE9n\xE9gal, v\xE9rifiez le prix en FCFA et les options Wave ou Orange Money disponibles depuis votre compte Simix.",
+    heading: "Num\xE9ro virtuel au S\xE9n\xE9gal et paiement en FCFA",
+    summary: "Depuis le S\xE9n\xE9gal, consultez le catalogue Simix pour v\xE9rifier les num\xE9ros virtuels disponibles selon le service et le pays. Les prix sont affich\xE9s en FCFA. Wave et Orange Money peuvent \xEAtre propos\xE9s selon les routes actives : seul l\u2019\xE9cran de paiement confirme les options accessibles \xE0 votre compte.",
+    sections: [
+      { title: "V\xE9rifier la disponibilit\xE9 avant l\u2019achat", text: "Une fois inscrit, recherchez le service \xE0 v\xE9rifier et choisissez le pays souhait\xE9 dans le catalogue. La disponibilit\xE9 des num\xE9ros d\xE9pend du fournisseur, du service tiers et du stock \xE0 cet instant. Le tarif affich\xE9 en FCFA avant validation constitue le montant \xE0 examiner pour la commande. Les pages de pr\xE9sentation expliquent le fonctionnement g\xE9n\xE9ral, mais elles ne remplacent pas l\u2019\xE9tat du catalogue en temps r\xE9el. Relisez le pays, le service et le num\xE9ro avant de confirmer." },
+      { title: "Options de paiement au S\xE9n\xE9gal", text: "Wave et Orange Money font partie des options que les clients s\xE9n\xE9galais peuvent rechercher. Leur pr\xE9sence effective d\xE9pend de la configuration de paiement active et de l\u2019op\xE9ration concern\xE9e. Consultez la liste pr\xE9sent\xE9e dans votre parcours de rechargement et confirmez uniquement si l\u2019op\xE9rateur, le num\xE9ro destinataire et le montant en FCFA correspondent \xE0 votre intention. Toute demande d\u2019autorisation doit appara\xEEtre dans l\u2019application ou le menu officiel de l\u2019op\xE9rateur. Ne partagez pas votre code PIN avec Simix ou avec un tiers." },
+      { title: "Suivre la r\xE9ception d\u2019un SMS", text: "Apr\xE8s le lancement d\u2019une commande, utilisez le num\xE9ro attribu\xE9 dans le formulaire officiel de l\u2019application que vous souhaitez v\xE9rifier. Revenez ensuite sur Simix pour suivre le statut et consulter les SMS associ\xE9s. Le d\xE9lai varie selon le fournisseur et le r\xE9seau, et le service tiers peut refuser un num\xE9ro virtuel. Si la commande se termine sans SMS, attendez son statut final et consultez les conditions de remboursement affich\xE9es avant d\u2019effectuer une nouvelle commande." },
+      { title: "Choisir WhatsApp, Telegram ou un autre service", text: "Le catalogue peut proposer plusieurs services, dont WhatsApp et Telegram, avec des pays et des stocks diff\xE9rents. S\xE9lectionnez le service exact au lieu de supposer qu\u2019un num\xE9ro compatible avec une application le sera aussi avec une autre. Pour WhatsApp Business, v\xE9rifiez la disponibilit\xE9 d\xE9di\xE9e dans le catalogue. Le fonctionnement et les crit\xE8res d\u2019acceptation sont d\xE9finis par chaque plateforme externe ; Simix ne garantit pas la cr\xE9ation ou la conservation d\u2019un compte." },
+      { title: "Prot\xE9ger vos informations personnelles", text: "Consultez vos messages depuis votre espace s\xE9curis\xE9 et gardez confidentiels votre mot de passe et les codes re\xE7us. \xC9vitez d\u2019utiliser un num\xE9ro temporaire pour des comptes importants dont vous devez pouvoir assurer la r\xE9cup\xE9ration \xE0 long terme. Respectez les r\xE8gles des services tiers et n\u2019utilisez pas Simix pour contourner une restriction, usurper une identit\xE9 ou envoyer des messages ind\xE9sirables. Les informations relatives aux donn\xE9es et \xE0 leur traitement figurent dans la politique de confidentialit\xE9 accessible sur le site." },
+      { title: "Cr\xE9er un compte et v\xE9rifier les options", text: "L\u2019inscription donne acc\xE8s au catalogue et au suivi des commandes ; elle ne lance pas automatiquement un paiement. Depuis votre compte, v\xE9rifiez le service, le pays, le prix en FCFA et les moyens de rechargement r\xE9ellement pr\xE9sent\xE9s. La FAQ r\xE9pond aux questions sur les commandes et les SMS, tandis que les pages WhatsApp et Telegram d\xE9crivent leurs parcours sp\xE9cifiques. En cas de doute, ne confirmez pas l\u2019op\xE9ration avant d\u2019avoir v\xE9rifi\xE9 les informations affich\xE9es dans l\u2019application." }
+    ],
+    links: [
+      { label: "Cr\xE9er un compte Simix", href: "/register" },
+      { label: "Num\xE9ro virtuel WhatsApp", href: "/numero-virtuel-whatsapp" },
+      { label: "Num\xE9ro virtuel Telegram", href: "/numero-virtuel-telegram" },
+      { label: "FAQ Simix", href: "/faq" }
+    ]
+  },
+  {
+    path: "/faq",
+    title: "FAQ num\xE9ros virtuels : SMS, paiements et compte | SIMIX",
+    description: "R\xE9ponses aux questions sur les num\xE9ros virtuels, les SMS, les paiements en FCFA, la disponibilit\xE9, le suivi des commandes et les remboursements Simix.",
+    heading: "Questions fr\xE9quentes sur les num\xE9ros virtuels Simix",
+    summary: "Retrouvez les r\xE9ponses aux questions courantes avant d\u2019utiliser un num\xE9ro virtuel : choix du service et du pays, r\xE9ception d\u2019un SMS, prix en FCFA, paiements et suivi d\u2019une commande.",
+    sections: [
+      { title: "Comment acheter un num\xE9ro virtuel ?", text: "Cr\xE9ez un compte Simix, ouvrez le catalogue, puis choisissez le service, le pays et un num\xE9ro affich\xE9 comme disponible. V\xE9rifiez le prix en FCFA et les conditions de la commande avant de confirmer. L\u2019inscription seule ne d\xE9clenche aucun achat. Apr\xE8s le lancement, le statut et les messages \xE9ventuels sont consultables depuis votre espace personnel." },
+      { title: "Est-ce que Simix garantit la r\xE9ception d\u2019un code ?", text: "Non. La r\xE9ception d\xE9pend du fournisseur, du r\xE9seau et du service qui envoie le SMS. Une plateforme tierce peut aussi refuser un num\xE9ro virtuel ou appliquer ses propres limites. Le catalogue pr\xE9sente les options propos\xE9es, mais ne garantit pas l\u2019envoi d\u2019un code ni la cr\xE9ation d\u2019un compte externe. Consultez toujours le statut et les conditions affich\xE9s pour la commande concern\xE9e." },
+      { title: "Que faire si aucun SMS n\u2019arrive ?", text: "V\xE9rifiez que le num\xE9ro a \xE9t\xE9 saisi correctement dans le formulaire du service tiers et surveillez le statut dans Simix. \xC9vitez de cr\xE9er une nouvelle commande tant que la premi\xE8re n\u2019est pas termin\xE9e. Si Simix confirme la fin sans SMS, consultez le r\xE9sultat de la commande et les r\xE8gles de remboursement applicables dans votre compte. En cas de question, contactez l\u2019assistance avec les informations de r\xE9f\xE9rence, sans transmettre de mot de passe ni de code PIN." },
+      { title: "Quels sont les prix et la devise ?", text: "Les prix du catalogue et le portefeuille Simix sont affich\xE9s en FCFA. Le tarif varie selon le pays, le service et la disponibilit\xE9 du fournisseur. V\xE9rifiez le montant au moment de la commande et celui du rechargement avant toute confirmation. Les options de paiement et les \xE9ventuels frais doivent \xEAtre lus dans le formulaire affich\xE9 pour votre compte et votre pays." },
+      { title: "Quels moyens de paiement puis-je utiliser ?", text: "Les moyens r\xE9ellement accessibles apparaissent dans le parcours de paiement. Wave, Orange Money, MTN Mobile Money ou Moov Money peuvent \xEAtre recherch\xE9s selon le pays et la configuration active, mais leur disponibilit\xE9 n\u2019est pas identique pour toutes les op\xE9rations. N\u2019effectuez une autorisation que dans le canal officiel de votre op\xE9rateur et ne communiquez jamais votre code PIN Mobile Money \xE0 Simix." },
+      { title: "Un num\xE9ro virtuel peut-il \xEAtre utilis\xE9 pour WhatsApp ou Telegram ?", text: "Un num\xE9ro peut \xEAtre propos\xE9 pour WhatsApp, WhatsApp Business ou Telegram si le catalogue l\u2019indique. Chaque plateforme externe d\xE9cide de son acceptation et de l\u2019envoi du code ; aucun r\xE9sultat ne peut \xEAtre garanti. Choisissez le service exact dans le catalogue, suivez ses conditions d\u2019utilisation et ne vous servez pas d\u2019un num\xE9ro virtuel pour contourner des restrictions ou acc\xE9der \xE0 un compte qui ne vous appartient pas." },
+      { title: "Le num\xE9ro est-il permanent ?", text: "Les num\xE9ros de commande sont temporaires et leur dur\xE9e d\xE9pend des conditions affich\xE9es pour le type de commande. Ils ne remplacent pas une ligne personnelle durable et ne doivent pas \xEAtre utilis\xE9s comme unique m\xE9thode de r\xE9cup\xE9ration d\u2019un compte important. Consultez la page de commande pour conna\xEEtre son \xE9tat et sa p\xE9riode de validit\xE9." },
+      { title: "Comment prot\xE9ger mes donn\xE9es ?", text: "Utilisez un mot de passe unique, gardez vos codes de v\xE9rification confidentiels et d\xE9connectez-vous des appareils partag\xE9s. Simix ne vous demandera pas votre code PIN Mobile Money. Pour comprendre le traitement des informations personnelles li\xE9es \xE0 votre compte, consultez la politique de confidentialit\xE9 et les conditions d\u2019utilisation disponibles sur le site." }
+    ],
+    faqs: [
+      { question: "Comment acheter un num\xE9ro virtuel ?", answer: "Cr\xE9ez un compte, s\xE9lectionnez le service et le pays dans le catalogue, puis v\xE9rifiez la disponibilit\xE9 et le prix en FCFA avant de confirmer." },
+      { question: "Simix garantit-il la r\xE9ception d\u2019un code SMS ?", answer: "Non. Le fournisseur et le service tiers d\xE9terminent l\u2019envoi et l\u2019acceptation du num\xE9ro." },
+      { question: "Que faire si aucun SMS n\u2019arrive ?", answer: "Suivez le statut de la commande et attendez sa fin. Consultez ensuite les conditions de remboursement affich\xE9es dans votre compte." },
+      { question: "Quels moyens de paiement sont disponibles ?", answer: "Les options accessibles apparaissent dans le parcours de paiement et varient selon le pays et la configuration active." },
+      { question: "Un num\xE9ro virtuel est-il permanent ?", answer: "Non. Les num\xE9ros sont temporaires et leur dur\xE9e d\xE9pend des conditions affich\xE9es pour la commande." }
+    ],
+    links: [
+      { label: "Cr\xE9er un compte Simix", href: "/register" },
+      { label: "Num\xE9ro virtuel WhatsApp", href: "/numero-virtuel-whatsapp" },
+      { label: "Num\xE9ro virtuel Telegram", href: "/numero-virtuel-telegram" },
+      { label: "Accueil", href: "/" }
     ]
   },
   {
@@ -149646,6 +149773,49 @@ function schemasFor(page) {
     url: `${SEO_CANONICAL_ORIGIN}/`,
     publisher: { "@id": `${SEO_CANONICAL_ORIGIN}/#organization` }
   };
+  if (page.path === "/") {
+    const schemas = [
+      organization,
+      website,
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "@id": `${SEO_CANONICAL_ORIGIN}/#application`,
+        name: "Simix",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url: `${SEO_CANONICAL_ORIGIN}/`,
+        description: page.description
+      }
+    ];
+    if (page.faqs?.length) {
+      schemas.push({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: page.faqs.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer }
+        }))
+      });
+    }
+    return schemas;
+  }
+  if (page.faqs?.length) {
+    return [
+      organization,
+      website,
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: page.faqs.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer }
+        }))
+      }
+    ];
+  }
   if (!page.path.startsWith("/legal/")) return [organization, website];
   return [
     organization,
@@ -149700,6 +149870,7 @@ function renderSeoHead(page) {
 }
 function renderSeoSnapshot(page) {
   const sections = page.sections.map(({ title, text: text2 }) => `<section class="mt-8"><h2 class="text-xl font-semibold">${escapeHtml3(title)}</h2><p class="mt-2 leading-7 text-zinc-300">${escapeHtml3(text2)}</p></section>`).join("");
+  const faqs = page.faqs?.length ? `<section class="mt-10" aria-labelledby="seo-faq-heading"><h2 id="seo-faq-heading" class="text-2xl font-semibold">Questions fr\xE9quentes</h2>${page.faqs.map(({ question, answer }) => `<article class="mt-5"><h3 class="text-lg font-medium">${escapeHtml3(question)}</h3><p class="mt-2 leading-7 text-zinc-300">${escapeHtml3(answer)}</p></article>`).join("")}</section>` : "";
   const links = page.links.map(({ label, href }) => `<a class="underline underline-offset-4 text-violet-300 hover:text-violet-200" href="${escapeHtml3(href)}">${escapeHtml3(label)}</a>`).join('<span aria-hidden="true" class="text-zinc-600"> \xB7 </span>');
   return `<main class="mx-auto min-h-screen w-full max-w-4xl px-5 py-10 text-white sm:px-8">
     <a class="font-bold tracking-wide text-violet-300" href="/">SIMIX</a>
@@ -149707,8 +149878,12 @@ function renderSeoSnapshot(page) {
       <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">${escapeHtml3(page.heading)}</h1>
       <p class="mt-5 max-w-3xl text-lg leading-8 text-zinc-300">${escapeHtml3(page.summary)}</p>
       ${sections}
+      ${faqs}
     </article>
-    <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">${links}</nav>
+    <nav aria-label="Navigation publique" class="mt-12 border-t border-zinc-800 pt-6 text-sm">
+      ${links}
+      <p class="mt-6"><a class="inline-flex rounded-lg bg-violet-700 px-5 py-3 font-semibold text-white" href="/register">Cr\xE9er un compte Simix</a></p>
+    </nav>
   </main>`;
 }
 function renderSeoDocument(template, requestPath) {
@@ -149731,7 +149906,7 @@ function buildRobotsTxt() {
     "Allow: /",
     "",
     `Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`
-  ].join("\n");
+  ].join("\n") + "\n";
 }
 router36.get("/manifest.webmanifest", (req, res) => {
   const currentDir = globalThis.__dirname ?? __dirname;

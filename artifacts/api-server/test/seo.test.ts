@@ -11,7 +11,21 @@ import {
 test("sitemap contains each canonical public route once and no private routes", () => {
   const xml = buildSitemapXml();
   const locations = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
-  const publicPaths = ["/", "/register", "/login", "/forgot-password", "/legal/cgu", "/legal/politique-confidentialite", "/legal/mentions-legales", "/legal/cookies"];
+  const publicPaths = [
+    "/",
+    "/numero-virtuel-whatsapp",
+    "/numero-virtuel-telegram",
+    "/numero-virtuel-cote-divoire",
+    "/numero-virtuel-senegal",
+    "/faq",
+    "/register",
+    "/login",
+    "/forgot-password",
+    "/legal/cgu",
+    "/legal/politique-confidentialite",
+    "/legal/mentions-legales",
+    "/legal/cookies",
+  ];
 
   assert.equal(new Set(locations).size, locations.length);
   assert.deepEqual(
@@ -23,12 +37,15 @@ test("sitemap contains each canonical public route once and no private routes", 
 
 test("every sitemap entry still exists in the frontend public router", () => {
   const source = readFileSync(new URL("../../simix/src/App.tsx", import.meta.url), "utf8");
+  const marketingPageSource = readFileSync(new URL("../../simix/src/pages/seo-public-page.tsx", import.meta.url), "utf8");
   const paths = [...buildSitemapXml().matchAll(/https:\/\/www\.simix\.site([^<]+)<\/loc>/g)]
     .map((match) => match[1]);
 
   for (const pagePath of paths) {
     if (pagePath === "/") {
       assert.match(source, /location === "\/"/);
+    } else if (pagePath.startsWith("/numero-virtuel-") || pagePath === "/faq") {
+      assert.ok(marketingPageSource.includes(`"${pagePath}"`), `Missing frontend route: ${pagePath}`);
     } else {
       assert.ok(source.includes(`path="${pagePath}"`), `Missing frontend route: ${pagePath}`);
     }
@@ -40,6 +57,11 @@ test("robots.txt allows crawling and names the canonical sitemap", () => {
   assert.match(robots, /^User-agent: \*\nAllow: \/$/m);
   assert.match(robots, /Sitemap: https:\/\/www\.simix\.site\/sitemap\.xml/);
   assert.doesNotMatch(robots, /^Disallow:/m);
+
+  const publicRobots = readFileSync(new URL("../../simix/public/robots.txt", import.meta.url), "utf8");
+  const publicSitemap = readFileSync(new URL("../../simix/public/sitemap.xml", import.meta.url), "utf8");
+  assert.equal(publicRobots, robots);
+  assert.equal(publicSitemap, buildSitemapXml());
 });
 
 test("public page HTML includes unique metadata, structured data and crawlable content", () => {
@@ -50,15 +72,57 @@ test("public page HTML includes unique metadata, structured data and crawlable c
     "/",
   );
 
-  assert.match(html, /<title>Numéros virtuels et SMS de vérification en Afrique \| SIMIX<\/title>/);
+  assert.match(html, /<title>Numéro virtuel pour recevoir un SMS en Afrique \| SIMIX<\/title>/);
   assert.match(html, /<meta name="robots" content="index,follow"/);
   assert.match(html, /<link rel="canonical" href="https:\/\/www\.simix\.site\/"/);
   assert.match(html, /property="og:image"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.match(html, /"@type":"Organization"/);
   assert.match(html, /"@type":"WebSite"/);
+  assert.match(html, /"@type":"SoftwareApplication"/);
+  assert.match(html, /"@type":"FAQPage"/);
   assert.match(html, /<main[^>]*>[\s\S]*<h1[^>]*>Recevez vos codes SMS avec un numéro virtuel<\/h1>/);
   assert.match(html, /href="\/legal\/privacy"/);
+});
+
+test("SEO landing pages have unique metadata, internal signup links and at least 300 words", () => {
+  const expectedPaths = [
+    "/numero-virtuel-whatsapp",
+    "/numero-virtuel-telegram",
+    "/numero-virtuel-cote-divoire",
+    "/numero-virtuel-senegal",
+    "/faq",
+  ];
+  const titles = new Set<string>();
+  for (const path of expectedPaths) {
+    const page = getSeoPublicPage(path);
+    assert.ok(page, `Missing SEO page data: ${path}`);
+    assert.ok(page.title.length > 0 && page.description.length > 0);
+    assert.ok(page.title.length >= 50 && page.title.length <= 65, `${path} title length is outside the SEO target`);
+    assert.ok(page.description.length >= 150 && page.description.length <= 160, `${path} description length is outside the SEO target`);
+    assert.ok(!titles.has(page.title), `Duplicate SEO title: ${page.title}`);
+    titles.add(page.title);
+    const content = [
+      page.heading,
+      page.summary,
+      ...page.sections.flatMap(({ title, text }) => [title, text]),
+      ...(page.faqs ?? []).flatMap(({ question, answer }) => [question, answer]),
+    ].join(" ");
+    assert.ok(content.trim().split(/\s+/).length >= 300, `${path} has fewer than 300 words`);
+    assert.ok(page.links.some((link) => link.href === "/register"), `${path} has no signup link`);
+
+    const html = renderSeoDocument('<head><!-- SEO_HEAD --></head><body><div id="root"><!-- SEO_BODY --></div></body>', path);
+    assert.ok(html.includes(`<link rel="canonical" href="https://www.simix.site${path}"`));
+    assert.match(html, /property="og:title"/);
+    assert.match(html, /property="og:description"/);
+    assert.match(html, /property="og:url"/);
+    assert.ok(html.includes("<main") && html.includes("<h1"));
+    assert.ok(html.includes('href="/register"'));
+  }
+  assert.match(
+    renderSeoDocument('<head><!-- SEO_HEAD --></head><body><div id="root"><!-- SEO_BODY --></div></body>', "/faq"),
+    /"@type":"FAQPage"/,
+  );
 });
 
 test("legal pages include breadcrumb schema and private routes receive noindex HTML", () => {

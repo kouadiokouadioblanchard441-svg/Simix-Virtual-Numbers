@@ -2,7 +2,7 @@
   {
     "path": "/",
     "title": "Numéro virtuel pour recevoir un SMS en Afrique | SIMIX",
-    "description": "Choisissez un numéro virtuel disponible, recevez un code SMS et gérez votre commande depuis votre compte Simix. Paiement en FCFA.",
+    "description": "Choisissez un numéro virtuel disponible, recevez un code SMS et suivez votre commande Simix. Prix en FCFA, catalogue et options à vérifier avant paiement.",
     "heading": "Recevez vos codes SMS avec un numéro virtuel",
     "summary": "Simix donne accès à des numéros virtuels temporaires destinés à recevoir des SMS de vérification pour des services en ligne. Avant l’achat, consultez le catalogue afin de vérifier les pays, les services et les numéros réellement disponibles. Le prix est affiché en FCFA et la commande se suit depuis votre compte.",
     "sections": [
@@ -13,9 +13,12 @@
       { "title": "Créer un compte et démarrer", "text": "L’inscription permet d’accéder au catalogue, de consulter les commandes et de suivre les messages liés à vos numéros. Saisissez les informations demandées dans le formulaire officiel et protégez vos identifiants. Vous pouvez ensuite explorer les pages sur les numéros WhatsApp, Telegram, la Côte d’Ivoire et le Sénégal avant de choisir une offre. Si vous n’avez pas encore décidé quel service utiliser, la FAQ répond aux questions courantes sur les paiements, les délais et les remboursements. La création du compte ne déclenche pas automatiquement l’achat d’un numéro." }
     ],
     "faqs": [
-      { "question": "Un numéro virtuel garantit-il la réception d’un code ?", "answer": "Non. La disponibilité et l’acceptation dépendent du fournisseur et du service tiers. Consultez l’état et les conditions affichés avant l’achat." },
-      { "question": "Dans quelle devise le prix est-il affiché ?", "answer": "Les prix Simix sont affichés en FCFA. Vérifiez le montant présenté dans le catalogue et au paiement avant de confirmer." },
-      { "question": "Comment suivre ma commande ?", "answer": "Connectez-vous à votre compte Simix pour consulter l’état du numéro et les SMS associés à la commande." }
+      { "question": "Comment fonctionne Simix exactement ?", "answer": "Simix propose des numéros virtuels temporaires pour recevoir des SMS de vérification. Consultez le catalogue, puis suivez la commande depuis votre compte." },
+      { "question": "Quels opérateurs Mobile Money sont acceptés ?", "answer": "Les options visibles dépendent du pays et de la configuration active. Vérifiez les moyens de paiement proposés dans votre compte avant de commencer." },
+      { "question": "Que se passe-t-il si je ne reçois pas le SMS ?", "answer": "Lorsque Simix confirme la fin de la commande sans SMS, le prix du numéro est automatiquement recrédité sur votre solde, selon les conditions affichées." },
+      { "question": "Combien de temps le numéro reste-t-il actif ?", "answer": "Un numéro d’activation reste actif jusqu’à la réception du SMS ou la fin confirmée de la commande. Consultez le statut affiché dans votre compte." },
+      { "question": "Puis-je utiliser Simix sans carte bancaire ?", "answer": "Les moyens de paiement disponibles s’affichent dans votre parcours. Les prix du catalogue Simix sont affichés en FCFA." },
+      { "question": "Est-ce légal d’utiliser des numéros virtuels ?", "answer": "L’usage doit respecter les lois applicables ainsi que les conditions de Simix et celles du service tiers. N’utilisez pas les numéros pour contourner des contrôles ou frauder." }
     ],
     "links": [
       { "label": "Créer un compte", "href": "/register" },
@@ -29,7 +32,7 @@
   {
     "path": "/numero-virtuel-whatsapp",
     "title": "Numéro virtuel WhatsApp et WhatsApp Business | SIMIX",
-    "description": "Découvrez comment choisir un numéro virtuel pour WhatsApp ou WhatsApp Business, vérifier le catalogue Simix et suivre un SMS en FCFA.",
+    "description": "Découvrez comment choisir un numéro virtuel pour WhatsApp ou WhatsApp Business, vérifier le pays, le stock et le prix en FCFA avant une commande Simix.",
     "heading": "Numéro virtuel pour WhatsApp et WhatsApp Business",
     "summary": "Vous cherchez un numéro virtuel WhatsApp pour recevoir un code de vérification ? Simix vous permet de consulter les numéros disponibles, leur pays et leur prix avant de lancer une commande. Le catalogue est évolutif : la disponibilité varie selon les fournisseurs et les plateformes.",
     "sections": [
@@ -50,7 +53,7 @@
   {
     "path": "/numero-virtuel-telegram",
     "title": "Numéro virtuel Telegram pour recevoir un SMS | SIMIX",
-    "description": "Consultez les numéros virtuels Telegram disponibles sur Simix, comparez les pays et les prix en FCFA, puis suivez votre SMS.",
+    "description": "Consultez les numéros virtuels Telegram proposés par Simix, comparez les pays et les prix en FCFA, vérifiez le stock et suivez la commande depuis votre compte.",
     "heading": "Numéro virtuel Telegram pour recevoir un code SMS",
     "summary": "Simix permet de consulter un catalogue de numéros virtuels temporaires pour les vérifications Telegram. Vérifiez la disponibilité du pays, le prix en FCFA et les conditions avant de démarrer une commande.",
     "sections": [
@@ -71,7 +74,7 @@
   {
     "path": "/numero-virtuel-cote-divoire",
     "title": "Numéro virtuel en Côte d’Ivoire et paiement Mobile Money | SIMIX",
-    "description": "Découvrez le parcours Simix en Côte d’Ivoire : numéros virtuels, prix en FCFA et options Wave, Orange Money, MTN ou Moov selon disponibilité.",
+    "description": "Découvrez Simix en Côte d’Ivoire : numéros virtuels, prix en FCFA et options Wave, Orange Money, MTN ou Moov à vérifier selon disponibilité avant paiement.",
     "heading": "Numéro virtuel en Côte d’Ivoire : catalogue et paiement en FCFA",
     "summary": "Depuis la Côte d’Ivoire, Simix permet de consulter les numéros virtuels proposés pour différents services en ligne. Les prix sont affichés en FCFA. Les moyens de paiement comme Wave, Orange Money, MTN Mobile Money ou Moov sont à confirmer dans l’écran de paiement, car leur disponibilité dépend des routes actives.",
     "sections": [
@@ -92,7 +95,7 @@
   {
     "path": "/numero-virtuel-senegal",
     "title": "Numéro virtuel au Sénégal avec paiement en FCFA | SIMIX",
-    "description": "Consultez les numéros virtuels Simix depuis le Sénégal, vérifiez le prix en FCFA et les options Wave ou Orange Money affichées.",
+    "description": "Consultez les numéros virtuels Simix depuis le Sénégal, vérifiez le prix en FCFA et les options Wave ou Orange Money disponibles depuis votre compte Simix.",
     "heading": "Numéro virtuel au Sénégal et paiement en FCFA",
     "summary": "Depuis le Sénégal, consultez le catalogue Simix pour vérifier les numéros virtuels disponibles selon le service et le pays. Les prix sont affichés en FCFA. Wave et Orange Money peuvent être proposés selon les routes actives : seul l’écran de paiement confirme les options accessibles à votre compte.",
     "sections": [
@@ -112,8 +115,8 @@
   },
   {
     "path": "/faq",
-    "title": "FAQ : numéros virtuels, SMS et paiements | SIMIX",
-    "description": "Réponses aux questions fréquentes sur les numéros virtuels Simix, la réception des SMS, les paiements en FCFA et les remboursements.",
+    "title": "FAQ numéros virtuels : SMS, paiements et compte | SIMIX",
+    "description": "Réponses aux questions sur les numéros virtuels, les SMS, les paiements en FCFA, la disponibilité, le suivi des commandes et les remboursements Simix.",
     "heading": "Questions fréquentes sur les numéros virtuels Simix",
     "summary": "Retrouvez les réponses aux questions courantes avant d’utiliser un numéro virtuel : choix du service et du pays, réception d’un SMS, prix en FCFA, paiements et suivi d’une commande.",
     "sections": [

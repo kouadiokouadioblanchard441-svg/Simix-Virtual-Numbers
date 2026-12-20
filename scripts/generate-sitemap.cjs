@@ -6,6 +6,7 @@ const path = require("path");
 const root = path.resolve(__dirname, "..");
 const pagesPath = path.join(root, "artifacts/api-server/src/routes/seo-public-pages.json");
 const sitemapPath = path.join(root, "artifacts/simix/public/sitemap.xml");
+const robotsPath = path.join(root, "artifacts/simix/public/robots.txt");
 const canonicalOrigin = "https://www.simix.site";
 const pages = JSON.parse(fs.readFileSync(pagesPath, "utf8"));
 const nonIndexableRoots = new Set([
@@ -46,4 +47,6 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://w
 
 fs.mkdirSync(path.dirname(sitemapPath), { recursive: true });
 fs.writeFileSync(sitemapPath, sitemap, "utf8");
-console.log(`Generated sitemap with ${pages.length} public pages: ${path.relative(root, sitemapPath)}`);
+const robots = `User-agent: *\nAllow: /\n\nSitemap: ${canonicalOrigin}/sitemap.xml\n`;
+fs.writeFileSync(robotsPath, robots, "utf8");
+console.log(`Generated sitemap with ${pages.length} public pages and robots.txt.`);

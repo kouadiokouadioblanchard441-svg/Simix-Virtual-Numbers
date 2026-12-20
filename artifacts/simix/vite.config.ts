@@ -26,6 +26,7 @@ export default defineConfig({
       manifest: false,
       injectManifest: {
         injectionPoint: "self.__WB_MANIFEST",
+        maximumFileSizeToCacheInBytes: 2.5 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff,woff2}"],
         globIgnores: ["**/node_modules/**/*"],
       },

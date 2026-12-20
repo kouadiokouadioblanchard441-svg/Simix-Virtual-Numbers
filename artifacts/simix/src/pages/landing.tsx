@@ -12,6 +12,7 @@ import wallet3d from "@/assets/simix_wallet_3d.png";
 import screenDash from "@/assets/screen-dashboard.png";
 import screenWallet from "@/assets/screen-wallet.png";
 import screenCountries from "@/assets/screen-countries.png";
+import seoPublicPages from "../../../api-server/src/routes/seo-public-pages.json";
 import {
   ArrowRight, ChevronRight, CheckCircle, MessageCircle, Sparkles, Bot, Zap, Clock, BookOpen, ThumbsUp,
   Download, Smartphone,
@@ -56,36 +57,6 @@ function useSiteMedia() {
 
 /* ─── Re-export as I for backwards-compatibility ─── */
 const I = DEFAULT_ICONS;
-
-/* ─── Animated counter hook ─── */
-function useCountUp(target: number, duration = 2000) {
-  const [count, setCount] = useState(0);
-  const triggered = useRef(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !triggered.current) {
-          triggered.current = true;
-          const start = performance.now();
-          const tick = (now: number) => {
-            const p = Math.min((now - start) / duration, 1);
-            const eased = 1 - Math.pow(1 - p, 3);
-            setCount(Math.round(eased * target));
-            if (p < 1) requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        }
-      },
-      { threshold: 0.4 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [target, duration]);
-  return { count, ref };
-}
 
 /* ─── Data ─── */
 const AFRICA_COUNTRIES = [
@@ -227,12 +198,12 @@ const STEPS = [
 ];
 
 const SECURITY_FEATURES = [
-  { imgKey: "iconLock" as const,    contentKey: "content_icon_lock",    title: "Chiffrement bout en bout", desc: "Vos données et transactions sont chiffrées avec les standards les plus élevés." },
-  { imgKey: "iconEye" as const,     contentKey: "content_icon_eye",     title: "Numéros éphémères", desc: "Chaque numéro est temporaire et détruit après usage. Aucun historique conservé." },
-  { imgKey: "iconShield" as const,  contentKey: "content_icon_shield",  title: "Aucune carte bancaire", desc: "Uniquement du Mobile Money local. Vos coordonnées bancaires ne sont jamais sollicitées." },
-  { imgKey: "iconRefresh" as const, contentKey: "content_icon_refresh", title: "Remboursement garanti", desc: "Si aucun SMS n'est reçu dans les délais, votre solde est remboursé automatiquement." },
-  { imgKey: "iconClock" as const,   contentKey: "content_icon_clock",   title: "Disponible 24h/24", desc: "Plateforme opérationnelle à toute heure, tous les jours de l'année, sans interruption." },
-  { imgKey: "iconCheck" as const,   contentKey: "content_icon_check",   title: "Numéros vérifiés actifs", desc: "Chaque numéro est testé et vérifié avant d'être proposé à la vente." },
+  { imgKey: "iconLock" as const,    contentKey: "content_icon_lock",    title: "Connexion sécurisée", desc: "L’accès au site et au compte passe par une connexion HTTPS." },
+  { imgKey: "iconEye" as const,     contentKey: "content_icon_eye",     title: "Numéros temporaires", desc: "La durée et l’état du numéro sont indiqués dans les détails de la commande." },
+  { imgKey: "iconShield" as const,  contentKey: "content_icon_shield",  title: "Paiement contrôlé", desc: "Vérifiez l’opérateur et le montant avant de confirmer dans le canal officiel." },
+  { imgKey: "iconRefresh" as const, contentKey: "content_icon_refresh", title: "Suivi de commande", desc: "Consultez le statut final et les conditions de remboursement dans votre compte." },
+  { imgKey: "iconClock" as const,   contentKey: "content_icon_clock",   title: "État visible", desc: "Le catalogue affiche les numéros disponibles au moment de la consultation." },
+  { imgKey: "iconCheck" as const,   contentKey: "content_icon_check",   title: "Conditions claires", desc: "Consultez le prix en FCFA et les informations de commande avant validation." },
 ];
 
 const USE_CASES = [
@@ -253,32 +224,9 @@ const USE_CASES = [
   },
 ];
 
-const FAQ_ITEMS = [
-  {
-    q: "Comment fonctionne Simix exactement ?",
-    a: "Simix vous fournit des numéros de téléphone virtuels temporaires. Utilisez-les pour recevoir des codes SMS de vérification depuis n'importe quel service (WhatsApp, Google, Binance...), puis payez via votre Mobile Money local en FCFA.",
-  },
-  {
-    q: "Quels opérateurs Mobile Money sont acceptés ?",
-    a: "Les options affichées dans le formulaire de paiement dépendent du pays et de la configuration active. Wave, Orange Money, MTN Mobile Money ou Moov Money peuvent être proposés selon la disponibilité. Vérifiez les moyens accessibles dans votre compte avant de commencer.",
-  },
-  {
-    q: "Que se passe-t-il si je ne reçois pas le SMS ?",
-    a: "Lorsque Simix confirme la fin de la commande sans SMS, le prix du numéro est automatiquement recrédité sur votre solde. Vous pouvez ensuite acheter un autre numéro.",
-  },
-  {
-    q: "Combien de temps le numéro reste-t-il actif ?",
-    a: "Un numéro d'activation reste actif jusqu'à la réception du SMS ou la fin confirmée de la commande par Simix. Si la commande se termine sans SMS, le prix est automatiquement recrédité.",
-  },
-  {
-    q: "Puis-je utiliser Simix sans carte bancaire ?",
-    a: "Les moyens proposés dans votre parcours de paiement sont visibles avant confirmation. Les prix du catalogue Simix sont affichés en FCFA. Vérifiez le montant final et le moyen de paiement disponible pour votre pays.",
-  },
-  {
-    q: "Est-ce légal d'utiliser des numéros virtuels ?",
-    a: "L’usage doit respecter les lois applicables et les conditions de Simix ainsi que celles du service tiers. Un numéro virtuel ne doit pas servir à contourner des contrôles, usurper une identité ou créer des comptes frauduleux.",
-  },
-];
+const homeSeoContent = seoPublicPages.find((page) => page.path === "/");
+if (!homeSeoContent?.faqs) throw new Error("Homepage FAQ content is missing from the public SEO page list.");
+const FAQ_ITEMS = homeSeoContent.faqs.map(({ question, answer }) => ({ q: question, a: answer }));
 
 /* ─── Flag image ─── */
 function FlagImg({ code, size = 24 }: { code: string; size?: number }) {
@@ -427,6 +375,9 @@ function Navbar() {
           <a href="#comment" className="hover:text-white transition-colors whitespace-nowrap">Comment ça marche</a>
           <a href="#operateurs" className="hover:text-white transition-colors whitespace-nowrap">Opérateurs</a>
           <a href="#services" className="hover:text-white transition-colors whitespace-nowrap">Services</a>
+          <a href="/numero-virtuel-whatsapp" className="hover:text-white transition-colors whitespace-nowrap">WhatsApp</a>
+          <a href="/numero-virtuel-telegram" className="hover:text-white transition-colors whitespace-nowrap">Telegram</a>
+          <a href="/faq" className="hover:text-white transition-colors whitespace-nowrap">FAQ</a>
           <a href="#securite" className="hover:text-white transition-colors whitespace-nowrap">Sécurité</a>
         </div>
         <div className="flex items-center gap-2">
@@ -597,18 +548,6 @@ function Hero() {
         </div>
       </Section>
 
-    </div>
-  );
-}
-
-/* ─── Animated stat item ─── */
-function AnimatedStat({ target, suffix = "", icon, label }: { target: number; suffix?: string; icon: React.ReactNode; label: string }) {
-  const { count, ref } = useCountUp(target, 1800);
-  return (
-    <div ref={ref} className="flex flex-col items-center py-5 gap-1.5 text-center px-2">
-      {icon}
-      <div className="text-xl font-extrabold text-white tabular-nums">{count}{suffix}</div>
-      <div className="text-xs text-zinc-400 leading-tight">{label}</div>
     </div>
   );
 }
@@ -789,17 +728,6 @@ function AppShowcase() {
   );
 }
 
-/* ─── Animated stat for Africa section ─── */
-function AfricaStat({ target, suffix, label, color }: { target: number; suffix: string; label: string; color: string }) {
-  const { count, ref } = useCountUp(target, 1800);
-  return (
-    <div ref={ref} className="glass p-4 rounded-xl">
-      <div className={`text-2xl font-extrabold mb-1 tabular-nums ${color}`}>{count}{suffix}</div>
-      <div className="text-xs text-zinc-400 leading-tight">{label}</div>
-    </div>
-  );
-}
-
 /* ─── Africa Vision ─── */
 function AfricaVision() {
   return (
@@ -820,23 +748,27 @@ function AfricaVision() {
               </span>
             </h2>
             <p className="text-zinc-300 text-sm sm:text-base leading-relaxed mb-4">
-              Le Mobile Money est le principal outil financier de centaines de millions d'Africains.
-              Pourtant, la plupart des plateformes numériques exigent une vérification SMS difficile à accomplir sans numéro adapté.
+              Les services numériques peuvent demander une vérification par SMS. Simix présente un catalogue de numéros temporaires et affiche les prix en FCFA avant la commande.
             </p>
             <p className="text-zinc-300 text-sm sm:text-base leading-relaxed mb-6">
-              Simix supprime cette barrière. Chaque Africain peut accéder à l'économie numérique mondiale
-              sans carte bancaire, sans devise étrangère, et sans complications.
+              La disponibilité varie selon le pays et le fournisseur. Consultez les options de paiement réellement proposées dans votre parcours avant de confirmer.
             </p>
             <div className="grid grid-cols-2 gap-3">
-              <AfricaStat target={54} suffix="" label="Nations africaines couvertes" color="text-violet-400" />
-              <AfricaStat target={11} suffix="+" label="Opérateurs Mobile Money" color="text-emerald-400" />
+              <div className="glass p-4 rounded-xl">
+                <div className="text-2xl font-extrabold mb-1 text-violet-400">Catalogue</div>
+                <div className="text-xs text-zinc-400 leading-tight">Pays et numéros à vérifier avant commande</div>
+              </div>
+              <div className="glass p-4 rounded-xl">
+                <div className="text-2xl font-extrabold mb-1 text-emerald-400">Selon pays</div>
+                <div className="text-xs text-zinc-400 leading-tight">Moyens de paiement proposés au compte</div>
+              </div>
               <div className="glass p-4 rounded-xl">
                 <div className="text-2xl font-extrabold mb-1 text-emerald-400">Gratuit</div>
                 <div className="text-xs text-zinc-400 leading-tight">Création de compte sans frais</div>
               </div>
               <div className="glass p-4 rounded-xl">
-                <div className="text-2xl font-extrabold mb-1 text-pink-400">&lt; 30s</div>
-                <div className="text-xs text-zinc-400 leading-tight">Temps moyen de livraison SMS</div>
+                <div className="text-2xl font-extrabold mb-1 text-pink-400">Variable</div>
+                <div className="text-xs text-zinc-400 leading-tight">Délai selon réseau et fournisseur</div>
               </div>
             </div>
           </div>
@@ -865,10 +797,10 @@ function ServicesGrid() {
   return (
     <Section className="py-14" id="services">
       <div className="text-center mb-10">
-        <SectionPill label="Plus de 500 plateformes" color="emerald" />
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-3">Vérifiez n'importe quel service</h2>
+        <SectionPill label="Catalogue de services" color="emerald" />
+        <h2 className="text-3xl sm:text-4xl font-extrabold text-white mb-3">Choisissez un service disponible</h2>
         <p className="text-zinc-400 text-base max-w-2xl mx-auto">
-          WhatsApp, Telegram, Google, TikTok et des centaines d'autres plateformes disponibles dans notre catalogue.
+          WhatsApp, Telegram, Google, TikTok et d’autres services peuvent apparaître selon le catalogue actif. Vérifiez la disponibilité avant de commander.
         </p>
       </div>
 
@@ -960,15 +892,13 @@ function Security() {
         transition={{ delay: 0.2 }}
         className="mt-10 pt-8 border-t border-zinc-800/60"
       >
-        <p className="text-center text-xs text-zinc-600 uppercase tracking-widest font-semibold mb-6">Certifié & approuvé par</p>
+        <p className="text-center text-xs text-zinc-600 uppercase tracking-widest font-semibold mb-6">Repères du service</p>
         <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10">
           {([
-            { label: "SSL 256-bit", img: null, emoji: "🔒", desc: "Chiffrement bancaire" },
-            { label: "RGPD", img: null, emoji: "🇪🇺", desc: "Conformité européenne" },
-            { label: "Orange Money", img: "/logos/orange-money.png", emoji: null, desc: "Partenaire officiel" },
-            { label: "MTN MoMo", img: "/logos/mtn-momo.png", emoji: null, desc: "Réseau certifié" },
-            { label: "Wave", img: "/logos/wave.png", emoji: null, desc: "Intégration directe" },
-            { label: "2FA", img: null, emoji: "🛡️", desc: "Double authentification" },
+            { label: "HTTPS", img: null, emoji: "🔒", desc: "Connexion sécurisée" },
+            { label: "FCFA", img: null, emoji: "F", desc: "Prix visibles avant achat" },
+            { label: "Mobile Money", img: null, emoji: "↗", desc: "Options selon disponibilité" },
+            { label: "Catalogue", img: null, emoji: "◎", desc: "Stock à vérifier" },
           ] as { label: string; img: string | null; emoji: string | null; desc: string }[]).map(({ label, img, emoji, desc }) => (
             <div key={label} className="flex flex-col items-center gap-1.5 group">
               <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 group-hover:border-zinc-600 transition-colors flex items-center justify-center overflow-hidden shadow-lg">
@@ -1087,7 +1017,7 @@ function SimiaSection() {
   const [, setLocation] = useLocation();
   const CHAT_DEMO = [
     { role: "user",      text: "Bonjour, j'ai du mal à recharger mon compte." },
-    { role: "assistant", text: "Bonjour ! 👋 Je suis Simia, votre assistante Simix. Pour recharger, allez dans Portefeuille → Recharger, choisissez Orange Money ou MTN, entrez le montant puis validez avec votre code USSD. Le crédit arrive en moins de 30 secondes ! 🚀" },
+            { role: "assistant", text: "Bonjour ! Je suis Simia, l’assistante Simix. Ouvrez Portefeuille → Recharger, consultez les moyens de paiement proposés pour votre pays et suivez les instructions affichées. Ne partagez jamais votre code PIN Mobile Money." },
     { role: "user",      text: "Et si le paiement échoue ?" },
     { role: "assistant", text: "Pas d'inquiétude — si le paiement échoue, votre solde n'est pas débité. Vérifiez votre solde Mobile Money, puis réessayez. Si le problème persiste, je transmets votre dossier à un agent humain immédiatement. ✅" },
   ];
@@ -1404,7 +1334,7 @@ function CommunitySection() {
             </span>
           </h2>
           <p className="text-zinc-400 text-lg sm:text-xl max-w-2xl mx-auto leading-relaxed">
-            Rejoignez des milliers de membres actifs. Soyez les premiers informés des offres, annonces et actualités exclusives de Simix.
+            Retrouvez les annonces et actualités de Simix sur nos canaux officiels.
           </p>
         </motion.div>
 
@@ -1774,7 +1704,11 @@ function Footer() {
             <ul className="space-y-2 text-sm text-zinc-400">
               <li><a href="#comment" className="hover:text-white transition-colors">Comment ça marche</a></li>
               <li><a href="#securite" className="hover:text-white transition-colors">Sécurité</a></li>
-              <li><span className="cursor-default">FAQ</span></li>
+              <li><a href="/numero-virtuel-whatsapp" className="hover:text-white transition-colors">Numéro virtuel WhatsApp</a></li>
+              <li><a href="/numero-virtuel-telegram" className="hover:text-white transition-colors">Numéro virtuel Telegram</a></li>
+              <li><a href="/numero-virtuel-cote-divoire" className="hover:text-white transition-colors">Numéro virtuel en Côte d’Ivoire</a></li>
+              <li><a href="/numero-virtuel-senegal" className="hover:text-white transition-colors">Numéro virtuel au Sénégal</a></li>
+              <li><a href="/faq" className="hover:text-white transition-colors">FAQ</a></li>
               <li><span className="cursor-default">Support</span></li>
             </ul>
           </div>
@@ -1793,7 +1727,7 @@ function Footer() {
 
         {/* ─ Bottom bar ─ */}
         <div className="border-t border-zinc-800/50 pt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <p className="text-xs text-zinc-500">© 2026 Simix. Tous droits réservés.</p>
+          <p className="text-xs text-zinc-500">© {new Date().getFullYear()} Simix. Tous droits réservés.</p>
           <div className="flex gap-4 text-xs text-zinc-500">
             <a href="/legal/privacy" className="hover:text-zinc-300 cursor-pointer transition-colors">Confidentialité</a>
             <a href="/legal/terms" className="hover:text-zinc-300 cursor-pointer transition-colors">CGU</a>
@@ -1841,8 +1775,8 @@ export default function Landing() {
   return (
     <div className="min-h-[100dvh] bg-black text-white overflow-x-hidden">
       <SeoMeta
-        title="Numéros virtuels et SMS de vérification en Afrique | SIMIX"
-        description="Achetez un numéro virtuel et recevez vos SMS de vérification pour WhatsApp, Telegram et plus de 500 services. Paiement en FCFA."
+        title="Numéro virtuel pour recevoir un SMS en Afrique | SIMIX"
+        description="Choisissez un numéro virtuel disponible, recevez un code SMS et suivez votre commande Simix. Prix en FCFA, catalogue et options à vérifier avant paiement."
         path="/"
       />
       <Navbar />

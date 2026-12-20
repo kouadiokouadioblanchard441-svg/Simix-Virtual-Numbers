@@ -86,12 +86,6 @@ function schemasFor(page: SeoPublicPage): unknown[] {
         operatingSystem: "Web",
         url: `${SEO_CANONICAL_ORIGIN}/`,
         description: page.description,
-        offers: {
-          "@type": "Offer",
-          priceCurrency: "XOF",
-          availability: "https://schema.org/InStock",
-          url: `${SEO_CANONICAL_ORIGIN}/register`,
-        },
       },
     ];
     if (page.faqs?.length) {
@@ -235,7 +229,7 @@ export function buildRobotsTxt(): string {
     "Allow: /",
     "",
     `Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`,
-  ].join("\n");
+  ].join("\n") + "\n";
 }
 
 /* ── GET /manifest.webmanifest — correct MIME type for PWA ──────────────
