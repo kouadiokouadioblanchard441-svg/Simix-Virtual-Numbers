@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>SIMIX — espace sécurisé</title><meta name="robots" content="noindex,nofollow" />
+
+    <!-- PWA -->
+    <meta name="theme-color" content="#5B21B6" />
+    <meta name="application-name" content="SIMIX" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SIMIX" />
+    <meta name="msapplication-TileColor" content="#5B21B6" />
+    <meta name="msapplication-tap-highlight" content="no" />
+
+    <!-- Manifest -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- Favicons & Apple icons -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152x152.png" />
+    <link rel="apple-touch-icon" sizes="144x144" href="/icons/icon-144x144.png" />
+    <link rel="apple-touch-icon" sizes="128x128" href="/icons/icon-128x128.png" />
+
+    <!-- Security -->
+    <meta http-equiv="X-Content-Type-Options" content="nosniff" />
+    <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin" />
+    <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()" />
+
+    <!-- Performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    <!-- crossorigin="anonymous" required for CORP compliance with Google Fonts.
+         SRI (integrity attribute) is intentionally omitted here: Google Fonts
+         returns a dynamic CSS payload that varies by user-agent, making a static
+         hash impossible. Use self-hosted fonts if SRI is a hard requirement. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+      crossorigin="anonymous"
+    />
+
+    <!-- PWA: capture beforeinstallprompt avant que React ne monte.
+         Chargé en externe (pas inline) pour permettre une CSP sans 'unsafe-inline'. -->
+    <script src="/pwa-init.js"></script>
+
+    <!-- Critical CSS: prevent flash of white, enable safe areas -->
+    <style>
+      html, body { background: #09090B; color: #ffffff; margin: 0; padding: 0; }
+      #root { min-height: 100dvh; }
+      body {
+        padding-top: env(safe-area-inset-top);
+        padding-bottom: env(safe-area-inset-bottom);
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+      }
+      * { -webkit-tap-highlight-color: transparent; }
+      html { overscroll-behavior: none; }
+    </style>
+    <script type="module" crossorigin src="/assets/index-DqKgsPgL.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Bzb-iOdR.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

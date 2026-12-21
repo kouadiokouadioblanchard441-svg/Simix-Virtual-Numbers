@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import publicPages from "../../artifacts/api-server/src/routes/seo-public-pages.json";
-import { renderSeoDocument } from "../../artifacts/api-server/src/routes/seo";
+import publicPages from "../routes/seo-public-pages.json";
+import { renderSeoDocument } from "../routes/seo";
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
 const publicDir = path.join(projectRoot, "public");
 const indexPath = path.join(publicDir, "index.html");
 const serviceWorkerPath = path.join(publicDir, "sw.js");

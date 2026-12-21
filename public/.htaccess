@@ -28,6 +28,11 @@
     Header set Content-Type "application/manifest+json; charset=utf-8"
   </Files>
 
+  # Generic client-side routes must not be indexed as copies of the homepage.
+  <Files "spa-shell.html">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </Files>
+
   # ── Assets versionnés : cache long ─────────────────────────────────────────
   <FilesMatch "\-[a-f0-9]{8,}\.(js|css|woff2?)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
@@ -51,11 +56,20 @@
   AddType image/avif                 .avif
 </IfModule>
 
-# ── SPA Fallback : toutes les routes inconnues servent index.html ─────────────
+# ── Routing public pré-rendu et fallback SPA noindex ─────────────────────────
 <IfModule mod_rewrite.c>
   Options -MultiViews
   RewriteEngine On
   RewriteBase /
+
+  # Friendly legal aliases used by public-page links.
+  RewriteRule ^legal/privacy/?$ /legal/politique-confidentialite [R=301,L]
+  RewriteRule ^legal/terms/?$ /legal/cgu [R=301,L]
+
+  # BEGIN GENERATED SEO PUBLIC ROUTES
+  # Send allowlisted pages to their pre-rendered HTML, before the SPA fallback.
+  RewriteRule ^(numero-virtuel-whatsapp|numero-virtuel-telegram|numero-virtuel-cote-divoire|numero-virtuel-senegal|faq|register|login|forgot-password|legal/cgu|legal/politique-confidentialite|legal/mentions-legales|legal/cookies)/?$ seo-pages/$1.html [L]
+# END GENERATED SEO PUBLIC ROUTES
 
   # Ne pas réécrire les fichiers et dossiers existants
   RewriteCond %{REQUEST_FILENAME} !-f
@@ -64,8 +78,8 @@
   # Ne pas intercepter les routes API (proxiées vers Node.js)
   RewriteCond %{REQUEST_URI} !^/api/
 
-  # Fallback SPA
-  RewriteRule ^ index.html [L]
+  # Keep app navigation working without exposing indexable SEO HTML on private routes.
+  RewriteRule ^ spa-shell.html [L]
 </IfModule>
 
 # ── Compression gzip pour les assets ─────────────────────────────────────────

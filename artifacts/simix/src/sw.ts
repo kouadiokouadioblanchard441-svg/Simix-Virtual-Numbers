@@ -25,7 +25,7 @@ registerRoute(
     denylist: [
       /^\/api\//,
       /^\/icons\//,
-      /^\/(?:numero-virtuel-whatsapp|numero-virtuel-telegram|numero-virtuel-cote-divoire|numero-virtuel-senegal|faq)\/?$/,
+      /^\/(?:numero-virtuel-whatsapp|numero-virtuel-telegram|numero-virtuel-cote-divoire|numero-virtuel-senegal|faq|register|login|forgot-password|legal\/(?:cgu|politique-confidentialite|mentions-legales|cookies|privacy|terms))\/?$/,
       /\.(?:png|jpg|jpeg|svg|gif|webp|ico|woff2?)$/i,
     ],
   })

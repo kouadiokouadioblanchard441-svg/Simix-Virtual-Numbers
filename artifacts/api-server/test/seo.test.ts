@@ -157,6 +157,17 @@ test("production build emits pre-rendered public pages and a noindex SPA fallbac
   assert.match(rootHtml, /<h1[^>]*>Recevez vos codes SMS avec un numéro virtuel<\/h1>/);
   assert.doesNotMatch(rootHtml, /simix-seo-head-slot|data-simix-seo-body-slot/);
 
+  const sitemapPaths = [...buildSitemapXml().matchAll(/<loc>https:\/\/www\.simix\.site([^<]+)<\/loc>/g)]
+    .map((match) => match[1]);
+  for (const path of sitemapPaths) {
+    const pageHtml = path === "/"
+      ? rootHtml
+      : readFileSync(new URL(`../../../public/seo-pages${path}.html`, import.meta.url), "utf8");
+    assert.ok(pageHtml.includes(`<link rel="canonical" href="https://www.simix.site${path}"`));
+    assert.match(pageHtml, /<meta name="robots" content="index,follow"/);
+    assert.match(pageHtml, /<h1\b/);
+  }
+
   for (const path of [
     "/numero-virtuel-whatsapp",
     "/numero-virtuel-telegram",
@@ -168,7 +179,7 @@ test("production build emits pre-rendered public pages and a noindex SPA fallbac
       new URL(`../../../public/seo-pages${path}.html`, import.meta.url),
       "utf8",
     );
-    assert.match(pageHtml, new RegExp(`<link rel="canonical" href="https://www\\\\.simix\\\\.site${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+    assert.ok(pageHtml.includes(`<link rel="canonical" href="https://www.simix.site${path}"`));
     assert.match(pageHtml, /<h1\b/);
     assert.match(pageHtml, /href="\/register"/);
     assert.doesNotMatch(pageHtml, /simix-seo-head-slot|data-simix-seo-body-slot/);
@@ -179,8 +190,55 @@ test("production build emits pre-rendered public pages and a noindex SPA fallbac
   assert.doesNotMatch(spaShell, /rel="canonical"/);
   assert.doesNotMatch(spaShell, /data-simix-seo-body-slot/);
 
+  const manifest = JSON.parse(readFileSync(new URL("../../../public/manifest.webmanifest", import.meta.url), "utf8")) as {
+    icons: Array<{ src: string }>;
+  };
+  for (const icon of manifest.icons) {
+    assert.doesNotThrow(
+      () => readFileSync(new URL(`../../../public${icon.src}`, import.meta.url)),
+      `Missing PWA icon: ${icon.src}`,
+    );
+  }
+
+  const htaccess = readFileSync(new URL("../../simix/public/.htaccess", import.meta.url), "utf8");
+  assert.match(htaccess, /RewriteRule \^\(.+\)\/\?\$ seo-pages\/\$1\.html \[L\]/);
+  assert.match(htaccess, /RewriteRule \^ spa-shell\.html \[L\]/);
+  assert.match(htaccess, /Header set X-Robots-Tag "noindex, nofollow"/);
+  for (const publicPath of [
+    "/numero-virtuel-whatsapp",
+    "/numero-virtuel-telegram",
+    "/numero-virtuel-cote-divoire",
+    "/numero-virtuel-senegal",
+    "/faq",
+    "/register",
+    "/login",
+    "/forgot-password",
+    "/legal/cgu",
+    "/legal/politique-confidentialite",
+    "/legal/mentions-legales",
+    "/legal/cookies",
+  ]) {
+    assert.ok(htaccess.includes(publicPath.slice(1)), `Apache route is missing ${publicPath}`);
+  }
+
   const serviceWorker = readFileSync(new URL("../../../public/sw.js", import.meta.url), "utf8");
   const expectedRevision = createHash("md5").update(rootHtml).digest("hex");
   assert.ok(serviceWorker.includes(`{"revision":"${expectedRevision}","url":"index.html"}`));
-  assert.match(serviceWorker, /numero-virtuel-whatsapp/);
+  const normalizedServiceWorker = serviceWorker.replace(/\\\//g, "/");
+  for (const path of [
+    "/numero-virtuel-whatsapp",
+    "/numero-virtuel-telegram",
+    "/numero-virtuel-cote-divoire",
+    "/numero-virtuel-senegal",
+    "/faq",
+    "/register",
+    "/login",
+    "/forgot-password",
+  ]) {
+    assert.ok(normalizedServiceWorker.includes(path.slice(1)), `Service worker should request the pre-rendered route: ${path}`);
+  }
+  assert.match(
+    normalizedServiceWorker,
+    /legal\/\(\?:cgu\|politique-confidentialite\|mentions-legales\|cookies\|privacy\|terms\)/,
+  );
 });

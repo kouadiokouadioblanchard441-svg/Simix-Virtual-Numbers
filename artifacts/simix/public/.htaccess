@@ -56,7 +56,7 @@
   AddType image/avif                 .avif
 </IfModule>
 
-# ── SPA Fallback : toutes les routes inconnues servent index.html ─────────────
+# ── Routing public pré-rendu et fallback SPA noindex ─────────────────────────
 <IfModule mod_rewrite.c>
   Options -MultiViews
   RewriteEngine On
@@ -67,7 +67,9 @@
   RewriteRule ^legal/terms/?$ /legal/cgu [R=301,L]
 
   # BEGIN GENERATED SEO PUBLIC ROUTES
-  # END GENERATED SEO PUBLIC ROUTES
+  # Send allowlisted pages to their pre-rendered HTML, before the SPA fallback.
+  RewriteRule ^(numero-virtuel-whatsapp|numero-virtuel-telegram|numero-virtuel-cote-divoire|numero-virtuel-senegal|faq|register|login|forgot-password|legal/cgu|legal/politique-confidentialite|legal/mentions-legales|legal/cookies)/?$ seo-pages/$1.html [L]
+# END GENERATED SEO PUBLIC ROUTES
 
   # Ne pas réécrire les fichiers et dossiers existants
   RewriteCond %{REQUEST_FILENAME} !-f
