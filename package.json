@@ -12,7 +12,7 @@
     "restart:pm2": "pm2 restart simix",
     "logs:pm2": "pm2 logs simix",
     "prebuild": "node scripts/ensure-pnpm-build-deps.cjs",
-    "build": "node scripts/generate-sitemap.cjs && node artifacts/api-server/build.mjs && cd artifacts/simix && NODE_ENV=production node_modules/.bin/vite build --config vite.config.ts",
+    "build": "node scripts/generate-sitemap.cjs && node artifacts/api-server/build.mjs && cd artifacts/simix && NODE_ENV=production node_modules/.bin/vite build --config vite.config.ts && cd ../.. && pnpm --filter @workspace/scripts exec tsx src/generate-seo-pages.ts",
     "dev:api": "cd artifacts/api-server && PORT=3000 NODE_ENV=development pnpm run build && node --enable-source-maps ../../dist/index.cjs",
     "dev:front": "cd artifacts/simix && pnpm run dev",
     "typecheck:libs": "tsc --build",

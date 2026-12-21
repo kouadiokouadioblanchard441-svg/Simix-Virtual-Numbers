@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
@@ -146,4 +147,40 @@ test("legal pages include breadcrumb schema and private routes receive noindex H
     assert.match(privateHtml, /<meta name="robots" content="noindex,nofollow" \/>/);
     assert.doesNotMatch(privateHtml, /rel="canonical"/);
   }
+});
+
+test("production build emits pre-rendered public pages and a noindex SPA fallback", () => {
+  const rootHtml = readFileSync(new URL("../../../public/index.html", import.meta.url), "utf8");
+  assert.match(rootHtml, /<title>Numéro virtuel pour recevoir un SMS en Afrique \| SIMIX<\/title>/);
+  assert.match(rootHtml, /rel="canonical" href="https:\/\/www\.simix\.site\/"/);
+  assert.match(rootHtml, /"@type":"SoftwareApplication"/);
+  assert.match(rootHtml, /<h1[^>]*>Recevez vos codes SMS avec un numéro virtuel<\/h1>/);
+  assert.doesNotMatch(rootHtml, /simix-seo-head-slot|data-simix-seo-body-slot/);
+
+  for (const path of [
+    "/numero-virtuel-whatsapp",
+    "/numero-virtuel-telegram",
+    "/numero-virtuel-cote-divoire",
+    "/numero-virtuel-senegal",
+    "/faq",
+  ]) {
+    const pageHtml = readFileSync(
+      new URL(`../../../public/seo-pages${path}.html`, import.meta.url),
+      "utf8",
+    );
+    assert.match(pageHtml, new RegExp(`<link rel="canonical" href="https://www\\\\.simix\\\\.site${path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
+    assert.match(pageHtml, /<h1\b/);
+    assert.match(pageHtml, /href="\/register"/);
+    assert.doesNotMatch(pageHtml, /simix-seo-head-slot|data-simix-seo-body-slot/);
+  }
+
+  const spaShell = readFileSync(new URL("../../../public/spa-shell.html", import.meta.url), "utf8");
+  assert.match(spaShell, /<meta name="robots" content="noindex,nofollow" \/>/);
+  assert.doesNotMatch(spaShell, /rel="canonical"/);
+  assert.doesNotMatch(spaShell, /data-simix-seo-body-slot/);
+
+  const serviceWorker = readFileSync(new URL("../../../public/sw.js", import.meta.url), "utf8");
+  const expectedRevision = createHash("md5").update(rootHtml).digest("hex");
+  assert.ok(serviceWorker.includes(`{"revision":"${expectedRevision}","url":"index.html"}`));
+  assert.match(serviceWorker, /numero-virtuel-whatsapp/);
 });

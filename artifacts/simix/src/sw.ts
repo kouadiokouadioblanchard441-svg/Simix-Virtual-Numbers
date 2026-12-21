@@ -22,7 +22,12 @@ cleanupOutdatedCaches();
 // ── SPA navigation fallback ───────────────────────────────────────────────
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL("/index.html"), {
-    denylist: [/^\/api\//, /^\/icons\//, /\.(?:png|jpg|jpeg|svg|gif|webp|ico|woff2?)$/i],
+    denylist: [
+      /^\/api\//,
+      /^\/icons\//,
+      /^\/(?:numero-virtuel-whatsapp|numero-virtuel-telegram|numero-virtuel-cote-divoire|numero-virtuel-senegal|faq)\/?$/,
+      /\.(?:png|jpg|jpeg|svg|gif|webp|ico|woff2?)$/i,
+    ],
   })
 );
 

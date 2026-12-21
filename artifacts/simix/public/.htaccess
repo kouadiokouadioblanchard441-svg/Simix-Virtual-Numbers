@@ -28,6 +28,11 @@
     Header set Content-Type "application/manifest+json; charset=utf-8"
   </Files>
 
+  # Generic client-side routes must not be indexed as copies of the homepage.
+  <Files "spa-shell.html">
+    Header set X-Robots-Tag "noindex, nofollow"
+  </Files>
+
   # ── Assets versionnés : cache long ─────────────────────────────────────────
   <FilesMatch "\-[a-f0-9]{8,}\.(js|css|woff2?)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
@@ -57,6 +62,13 @@
   RewriteEngine On
   RewriteBase /
 
+  # Friendly legal aliases used by public-page links.
+  RewriteRule ^legal/privacy/?$ /legal/politique-confidentialite [R=301,L]
+  RewriteRule ^legal/terms/?$ /legal/cgu [R=301,L]
+
+  # BEGIN GENERATED SEO PUBLIC ROUTES
+  # END GENERATED SEO PUBLIC ROUTES
+
   # Ne pas réécrire les fichiers et dossiers existants
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
@@ -64,8 +76,8 @@
   # Ne pas intercepter les routes API (proxiées vers Node.js)
   RewriteCond %{REQUEST_URI} !^/api/
 
-  # Fallback SPA
-  RewriteRule ^ index.html [L]
+  # Keep app navigation working without exposing indexable SEO HTML on private routes.
+  RewriteRule ^ spa-shell.html [L]
 </IfModule>
 
 # ── Compression gzip pour les assets ─────────────────────────────────────────
